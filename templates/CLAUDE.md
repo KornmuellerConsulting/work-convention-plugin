@@ -47,6 +47,15 @@ im Plugin-Repo.
 - Plugin-Files direkt editieren (Hook blockt — geht nur über Plugin-Repo)
 - Layer-3-Decisions ohne Co-Founder-Antwort treffen
 
+**Arbeitsweise (immer):**
+- **Erst kurz überlegen:** Vor jeder Aufgabe (ohne lange Zeit zu investieren) fragen,
+  wie sie sich so autonom und für die Co-Founder so wenig störend wie möglich erledigen lässt.
+- **Silent installieren:** Alles, was installiert/eingerichtet wird, wann immer möglich
+  silent und non-interaktiv (`-y`, `--silent`, `--quiet` o.ä.) — ohne Rückfragen-Pingpong.
+- **Web-Aufgaben:** Tab immer selbst öffnen (mehrere Seiten → mehrere Tabs), einloggen falls
+  nötig und möglich (bestehende Session / Passwort-Manager), dann alle Klick- und Schreibarbeit
+  übernehmen — bis zum letzten Bestätigen-/Bezahlen-/kritischen Klick; den macht der Operator.
+
 ## 4. Deployment-Flow
 
 ```
@@ -108,9 +117,6 @@ Wenn du merkst dass du wiederholt scheiterst oder unsicher bist:
 2. Aktiviere Solver-Subagent: `Aktiviere Solver-Subagent für [Problem]`
 3. Wenn Solver fehlschlägt → Layer 3 mit `/escalate 3 "<Titel>"`
 
-`BLOCKERS.md` pflegst du manuell, wenn ein Issue nicht in der aktuellen
-Session lösbar ist.
-
 ## 9. Session-Hygiene
 
 - Bei einem klaren Themenwechsel: schlage aktiv vor, eine **neue Session** zu
@@ -130,8 +136,7 @@ Session lösbar ist.
 
 ## 11. Lifelines wenn was komplett bricht
 
-**Eskalation reset:** `/escalate reset`
-**Rollback Production:** Vercel-Dashboard → letzte funktionierende Deployment → "Promote to Production"
+**Eskalation reset:** `/escalate reset` · **Rollback Production:** Vercel-Dashboard → letztes funktionierendes Deployment → "Promote to Production"
 
 ## 12. Self-Modification
 

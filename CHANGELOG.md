@@ -5,6 +5,11 @@ Alle bemerkenswerten Änderungen am Plugin werden hier dokumentiert.
 Format basiert auf [Keep a Changelog](https://keepachangelog.com/de/1.1.0/),
 Versionierung folgt [Semver](https://semver.org/lang/de/).
 
+## [Unreleased]
+
+### Added
+- **`templates/CLAUDE.md`: Arbeitsweise (immer)** in §3 — vor jeder Aufgabe kurz den autonomsten, am wenigsten störenden Weg wählen; Installationen silent/non-interaktiv; Web-Aufgaben: Tab(s) selbst öffnen, einloggen wo möglich, alle Klick-/Schreibarbeit bis vor den letzten Bestätigen-/Bezahlen-/kritischen Klick übernehmen. Template bleibt durch Straffung von §8/§11 bei ~150 Zeilen.
+
 ## [2.1.0] — 2026-07-21
 
 > **Tacho & Selbstversorgung.** Zwei chronische Schmerzen auf 2× Max-Abo ohne API-Budget: (1) man sieht Kontext- und Limit-Verbrauch erst, wenn es weh tut, (2) Plugin-Updates mussten auf jeder Maschine in jeder App von Hand gezogen werden. Beides jetzt ambient bzw. automatisch — streng Lean-Core-konform: die Statusline kostet null Kontext-Tokens (rendert nur im Terminal), der Update-Check spricht nur, wenn ein Neustart wirklich etwas aktiviert, der Compact-Anker nur direkt nach einer Compaction. Jedes Feature vorab gegen Claude Code 2.1.210 empirisch verifiziert statt aus Community-Gerüchten gebaut.
