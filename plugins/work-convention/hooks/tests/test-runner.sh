@@ -975,6 +975,10 @@ run_grund "v2.5 review N1: xargs gh blockt" "unklarer Form" "$(cmd_json "printf 
 run_grund "v2.5 review N1: while-read mit gh \$a blockt" "unklarer Form" "$(cmd_json "echo 'pr ""merge 7' | while read a b c; do gh \$a \$b \$c; done")" "${TOR_ENV[@]}"
 run_grund "v2.5 review N1: \$X mit ganzem Befehl blockt" "unklarer Form" "$(cmd_json "X='gh pr ""merge'; \$X 7")" "${TOR_ENV[@]}"
 run_grund "v2.5 review N2: REST-Pfad mit Variable blockt" "GitHub-API" "$(cmd_json "M=""merge; gh api -X PUT repos/Acme/Widget/pulls/7/\$M")" "${TOR_ENV[@]}"
+# Bewusste, dokumentierte Grenze (docs/MERGE_TOR.md „Grenzen“): ein zur Laufzeit
+# zusammengesetztes "merge" erkennt keine Textprüfung – hier greift nur das Ruleset.
+# Der Test hält die Grenze fest; ändert sie sich, Doku mit anpassen.
+run_test_stdin "v2.5 Grenze: zur Laufzeit zusammengesetztes merge sieht die Wache nicht" 0 "$GUARDS" "$(cmd_json "G=gh; M=mer; \$G pr \${M}ge 7")" "${TOR_ENV[@]}"
 run_test_stdin "v2.5 review N1: brew install gh unberuehrt" 0 "$GUARDS" "$(cmd_json 'brew install gh')" "${TOR_ENV[@]}"
 run_test_stdin "v2.5 review N1: Schleife mit gh pr view \$p unberuehrt" 0 "$GUARDS" "$(cmd_json 'for p in 1 2; do gh pr view $p --json state; done')" "${TOR_ENV[@]}"
 run_test_stdin "v2.5 review N2: gh api pulls/\$N lesen unberuehrt" 0 "$GUARDS" "$(cmd_json 'gh api repos/Acme/Widget/pulls/$N --jq .mergeable_state')" "${TOR_ENV[@]}"

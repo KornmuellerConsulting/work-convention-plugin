@@ -25,7 +25,7 @@
     - der Merge-Text in `echo`, Kommentar oder Here-Doc (Text, der ihn nur erwähnt, per `-F`/`--body-file` aus einer Datei);
     - Variablen/`$(…)` in den Merge-Argumenten (Text per `--body-file`);
     - andere Zuweisungen als `GH_REPO=` vor `gh`, Platzhalter oder Klammer-Expansion (`{-R,x}`) im Merge-Befehl, mehrstellige fd-Umleitung (`42>datei`), offene Anführungszeichen;
-    - ein Unterbefehl als Variable (`gh $X 7`, `gh pr mer${x}ge`) und Indirektion im selben Befehl (`$G $P $M 7`, Funktion mit `gh pr "$@"`, `xargs gh`, Schleife mit `gh $a $b`);
+    - ein Unterbefehl als Variable (`gh $X 7`, `gh pr mer${x}ge`) und Indirektion im selben Befehl (`$G $P $M 7`, Funktion mit `gh pr "$@"`, `xargs gh`, Schleife mit `gh $a $b`), **sofern das Wort „merge“ im Befehlstext steht** (siehe Grenzen);
     - Merge über die API (`…/pulls/<nr>/merge`, auch mit Variable im Pfad, `mergePullRequest`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, auch per curl);
     - Befehle über 64 KB, die gh und merge enthalten (der Leser wäre zu langsam).
   - **Pflicht bei jedem Merge (seit v2.5.0):** eine ausgeschriebene PR-Nummer oder -URL und `--match-head-commit <sha>` des abgenommenen Commits. Fehlt der Commit, nennt die Meldung den passenden SHA. Damit lehnt GitHub selbst jeden anderen Stand ab, etwa einen Push kurz vor dem Merge, einen Branch-Wechsel, ein anderes Repo/einen anderen Host oder einen späteren Stand bei `--auto`.
@@ -33,7 +33,12 @@
   - Beispiel: `gh pr merge 12 --squash --delete-branch --match-head-commit 0123abcd… -R owner/repo`
   - **Vorspann:** ausgewertet wird nur die strenge Form `cd <ordner> && cd <ordner> && [GH_REPO=<owner/repo> ]gh pr merge …`. An der Stelle der weiteren Glieder sind also nur weitere `cd` erlaubt; `cd X && git pull && gh pr merge` braucht `-R`. Ändert ein Vorspann sonst evtl. Ordner oder Repo (`cd`/`pushd`/`chdir`/`source`/`.`/`eval`/`export`, `GH_REPO=`/`GIT_DIR=`, Variable als Befehl, Subshell …), braucht der Merge `-R` oder eine PR-URL. Ein Vorspann ohne solche Teile (`git fetch && gh pr merge 5`) ist ok.
   - **Nichts ermittelbar** (kein PR-Commit, `cd` ins Leere ohne `-R`, Commit nicht 40 Hex-Zeichen): harter Block. **Ohne `jq`** oder ohne `merge-tor.awk` blockt die Wache jeden `gh`-Merge.
-  - **Grenzen:** Aliasse oder Funktionen aus dem Shell-Snapshot der Session, Indirektion in Skript-Dateien oder über Variablen aus früheren Befehlen kann eine Textprüfung nicht sicher sehen. Die harte Grenze ist das Ruleset auf GitHub (unten).
+  - **Grenzen:** Eine Textprüfung sieht Folgendes nicht sicher:
+    - Aliasse oder Funktionen aus dem Shell-Snapshot der Session;
+    - Indirektion in Skript-Dateien oder über Variablen aus früheren Befehlen;
+    - ein Wort „merge“, das erst **zur Laufzeit zusammengesetzt** wird (`G=gh; M=mer; $G pr ${M}ge 7`, Funktion `f $(printf mer)ge 7`, base64, `\x65`). Dann erkennt die Wache keinen Merge, und auch die Pflicht zu `--match-head-commit` greift nicht.
+
+    Die harte Grenze ist das Ruleset auf GitHub (unten). Es verlangt den Status `abnahme` für den Head, egal wie gemergt wird. Die Wache fängt eilige und versehentliche Formen ab, gegen bewusstes Verschleiern schützt nur das Ruleset.
   - Ausnahme pro Repo: `WORK_CONVENTION_MERGE_TOR=off` in der `.env` (nur bewusst, mit Decision-Block).
 - **Auf GitHub:** Ruleset „Merge-Tor“ auf dem Standard-Branch – nur per PR, Pflicht-Prüfung `abnahme`. Anlegen mit `scripts/github-merge-tor.sh <owner/repo> --anwenden` (ohne `--anwenden` nur Probelauf).
 

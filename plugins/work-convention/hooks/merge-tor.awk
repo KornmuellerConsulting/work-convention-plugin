@@ -284,8 +284,10 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
       for (k = w0 + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /(^|[^A-Za-z0-9_-])merge([^A-Za-z0-9_-]|$)/) MENTION = 1
       continue
     }
-    # gh hinter einem anderen Wort ({ gh …, do gh $a …, xargs gh, sudo gh …): Merge oder
-    # unklarer Unterbefehl ($@, $a) blockt; gh ohne Unterbefehl hinter einem Starter auch.
+    # gh hinter einem anderen Wort (do gh $a …, xargs gh, sudo gh …): Merge oder unklarer
+    # Unterbefehl ($@, $a) blockt; gh ohne Unterbefehl hinter einem Starter auch. ("{ gh …"
+    # landet schon oben: "{" trägt das Platzhalter-Flag g.) Alles hier wirkt nur, wenn
+    # "merge" im Text steht (HASMERGE) – zur Laufzeit zusammengesetzt sieht es keiner.
     for (k = w0 + 1; k <= C_nw[c]; k++) {
       if (!isgh(c, k)) continue
       if (ghmerge(c, k)) MENTION = 1
