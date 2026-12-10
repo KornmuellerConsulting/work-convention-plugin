@@ -1,6 +1,6 @@
 ---
 name: lagebild
-description: "Kurzes, belegtes Lagebild eines ganzen Projekts: was läuft, was offen ist, was blockiert und was nur Justin kann. Quellen: HQ.md, git, offene PRs/Issues (gh), Tickets. Nutzen bei „wie stehen wir da“, „Stand?“, „Lage?“, „was ist offen“, „wo hängt es“."
+description: "Kurzes, belegtes Lagebild eines ganzen Projekts: was läuft, was offen ist, was blockiert und was nur der Mensch (Operator) kann. Quellen: HQ.md, git, offene PRs/Issues (gh), Tickets. Nutzen bei „wie stehen wir da“, „Stand?“, „Lage?“, „was ist offen“, „wo hängt es“."
 argument-hint: "[projekt]"
 context: fork
 allowed-tools:
@@ -43,7 +43,7 @@ Nur lesen. Nichts ändern, nichts senden.
 **Läuft:** <Punkt> (Beleg)
 **Offen:** <Punkt> (Beleg)
 **Blockiert:** <Punkt> – woran (Beleg)
-**Nur Justin:** <Punkt> – was genau er tun muss
+**Nur du:** <Punkt> – was genau du tun musst
 **Nächster Schritt:** <ein Satz>
 ```
 
@@ -52,4 +52,4 @@ Nur lesen. Nichts ändern, nichts senden.
 - Keine Vermutungen. Was unklar ist, heißt „unklar“ und bekommt die Quelle, die fehlt.
 - Widersprechen sich HQ.md und git/gh, gilt git/gh. Den Widerspruch nennen.
 - PR mit roter CI oder Konflikt → „Blockiert“.
-- „Nur Justin“ ist nur, was wirklich nur er kann (Entscheidung, Login, Geld, Merge-OK, Versand nach außen).
+- „Nur du“ ist nur, was wirklich nur der Mensch kann (Entscheidung, Login, Geld, Merge-OK, Versand nach außen).

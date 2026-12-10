@@ -1,7 +1,7 @@
 {
   "name": "work-convention",
   "description": "Lean-Core Arbeitskonventionen für Kornmueller Consulting: model-gepinnte Subagents, selbstinstallierende git-Hooks, Secret/Prod-Guards, 3-Layer-Eskalation — bewusst ohne Idle-Kontext-Kosten.",
-  "version": "2.3.1",
+  "version": "2.4.0",
   "author": {
     "name": "Kornmueller Consulting",
     "email": "patrick@kornmueller-consulting.de"
@@ -75,6 +75,12 @@
       "type": "boolean",
       "title": "Push, wenn eine Session wartet",
       "description": "Push aufs Handy, sobald eine Session auf dich wartet (Rückfrage, Freigabe).",
+      "default": true
+    },
+    "regeln_laden": {
+      "type": "boolean",
+      "title": "Arbeitsregeln laden",
+      "description": "Gemeinsame Arbeitsregeln (Deutsch, Merge-Tor, Sprachrohr, Jetzt statt später) beim Sessionstart mitgeben. Aus nur, wenn sie anderswo stehen.",
       "default": true
     }
   }

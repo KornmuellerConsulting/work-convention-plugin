@@ -28,6 +28,17 @@ in den Apps.
 | `abnahme` | `opus` | high | Merge-Tor: unabhängige Abnahme gegen Akzeptanzkriterien. Ihr Urteil ersetzt das manuelle Merge-OK – also das stärkste Modell. (v2.2) |
 | `security-reviewer` | `opus` | high | Sicherheitsprüfung vor PR/Deploy. Ein übersehenes Risiko ist teurer als die Tokens. Nur Bericht, kein Code. (v2.2) |
 
+## Hauptmodell und Aufwand (v2.4)
+
+Vereinbart für Justin und Patrick:
+
+| Wo | Modell | Aufwand | Wie festlegen |
+|---|---|---|---|
+| Claude Code (HQs, Unter-Sessions) | Opus | hoch | `~/.claude/settings.json`: `"model": "opus"`, `"effortLevel": "high"` |
+| Chat | Opus | mittel | im Chat über das Modellmenü der App |
+
+Ein Plugin kann Hauptmodell und Aufwand **nicht** vorgeben (Plugin-`settings.json` kennt nur `agent` und `subagentStatusLine`). Der Healthcheck warnt bei Abweichung. `xhigh` als Standard macht jede Antwort langsamer und teurer, ohne bei Planen, Verteilen, Abnehmen viel zu bringen – die schwere Denkarbeit liegt bei den Agenten mit eigenem Pin (`solver` auf `xhigh`). Fable nur gezielt per `/model` für sehr lange, harte Programmieraufgaben; es verbraucht das Kontingent schneller.
+
 ## Das Prinzip dahinter
 
 Runtergestuft wird, was **häufig** läuft, **viel liest** und **wenig kaputtmachen**

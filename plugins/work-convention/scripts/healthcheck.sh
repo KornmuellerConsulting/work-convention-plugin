@@ -72,6 +72,24 @@ else
 fi
 
 echo ""
+echo "═══ Modell & Aufwand für Code (v2.4) ═══"
+# Vereinbart (Justin + Patrick): Opus, Aufwand hoch. Ein Plugin kann das nicht
+# vorgeben – es steht pro Person in ~/.claude/settings.json. Hier nur prüfen.
+_US="$HOME/.claude/settings.json"
+_M=$(jq -r '.model // empty' "$_US" 2>/dev/null)
+_E=$(jq -r '.effortLevel // empty' "$_US" 2>/dev/null)
+case "$_M" in
+  opus*|claude-opus*) ok "Modell: $_M" ;;
+  "") warn "Kein Modell festgelegt (gilt Konto-Standard) — vereinbart: \"model\": \"opus\" in $_US" ;;
+  *) warn "Modell ist \"$_M\" — vereinbart: \"opus\"" ;;
+esac
+case "$_E" in
+  high) ok "Aufwand: high" ;;
+  "") warn "Kein Aufwand festgelegt — vereinbart: \"effortLevel\": \"high\" in $_US" ;;
+  *) warn "Aufwand ist \"$_E\" — vereinbart: \"high\"" ;;
+esac
+
+echo ""
 echo "═══ Tools ═══"
 for t in git jq; do command -v "$t" >/dev/null 2>&1 && ok "$t" || err "$t fehlt (Hooks brauchen es)"; done
 command -v gitleaks >/dev/null 2>&1 && ok "gitleaks" || warn "gitleaks fehlt — pre-commit Secret-Scan übersprungen (brew install gitleaks)"
