@@ -7,6 +7,24 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.9.0] — 2026-12-10
+
+> **HQ-Wechsel automatisch im Hintergrund (PLUGIN-010).** Justin: Claude soll bei einem bestimmten Füllstand des Kontexts automatisch wechseln, ohne dass er etwas tun muss.
+
+### Changed
+- **`hq-kontext.sh` auch auf `Stop`** (hooks.json: 14 → 15 Registrierungen, über `starter.sh` aus 2.8.0; als neuer Eintrag greift er in laufenden Sessions erst nach einem Neustart bzw. `/reload-plugins`). Am Ende jedes Turns gibt der Hook ab der Grenze (`hq_wechsel_ab`) `{"decision":"block"}` mit dem Anstoß zum Wechsel aus. Das gilt auch, wenn eine Unter-Session oder eine Benachrichtigung den Turn ausgelöst hat; laut Transcript feuert `Stop` nach jeder dieser Turn-Arten. Die HQ macht im selben Turn weiter und wechselt von selbst, ihre laufende Arbeit ist dann schon erledigt. Bei `stop_hook_active` bleibt der Hook still, damit es keine Schleife gibt. Auf `UserPromptSubmit` bleibt der bisherige Hinweis, und beide teilen sich den Merker „einmal je Session“.
+- **Skill `hq` (Wechsel):** Sofort versuchen, in jedem Turn. Neue Reihenfolge: Erst eine Übergabedatei als Kopie anlegen (`cp HQ.md HQ.alt.md`), dann die neue HQ starten, erst danach abgeben (Titel „(alt)“, `rm HQ.md`). Lehnt die App den Start wegen des Auslösers ab, wird nur `HQ.alt.md` gelöscht und `- [ ] HQ-Wechsel steht an` in HQ.md vorgemerkt. Am Ende jedes weiteren Turns stößt der Hook den Wechsel erneut an, bis er klappt. Es gibt also keinen Rückbau und keine Meldung, und es braucht keine Nachricht des Menschen. Die Übergabedatei entsteht deterministisch ohne Vormerkzeile (`grep -v 'HQ-Wechsel steht an' HQ.md > HQ.alt.md`), und die neue HQ streicht eine übrig gebliebene Zeile selbst. So gibt es keinen doppelten Wechsel (Befund aus der Abnahme).
+- **Wechsel-Grenze als Plugin-Einstellung `hq_wechsel_ab`** (Typ `number`, Standard **350000 Tokens**, min 50000, max 1000000; Justin, 10.12.2026). Bisher galten 60 % eines 1M-Fensters, also 600k, und das ließ sich nur über eine Umgebungsvariable ändern. Begründung: Mit wachsendem Kontext lässt die Qualität schleichend nach, und ein Wechsel kostet fast nichts. Justins `autoCompactWindow` steht auf 1000000, die neue Grenze greift also lange vor dem automatischen Zusammenfassen. `WORK_CONVENTION_HQ_SCHWELLE`/`_FENSTER` bleiben als Rückfall, wenn die Einstellung fehlt. Tests: 340k still, 360k Block, eigene Werte 300k/400k, ungültiger Wert → 350k.
+- **Nachgezogen aus der Abnahme von #22:**
+  - Als Vormerkung zählt nur eine offene Aufgabenzeile (`^[[:space:]]*- \[ \] HQ-Wechsel steht an`). Erledigte, durchgestrichene, nur erwähnte oder auskommentierte Varianten blocken nicht mehr.
+  - Der Hook zählt die Versuche selbst (`.claude/state/hq-wechsel-versuche`) und gibt höchstens 3 Anstöße am Turn-Ende. Beim dritten sagt er, was bei erneuter Ablehnung zu tun ist: die Zeile auf „(wartet auf <Mensch>)“ ändern und dem Menschen genau eine Zeile schreiben. Danach kommt nur noch ein Hinweis bei einer Nachricht des Menschen. So entsteht keine stille Dauerschleife.
+  - Der HQ-Ordner kommt zuerst aus `CLAUDE_PROJECT_DIR`. Die Eingabe-cwd zählt nur als Rückfall für den Hinweis, nie für den Stop-Block. So wird eine fremde Session, die per cd im HQ-Worktree steht, nicht mehr geblockt.
+  - Bei einem unklaren Startfehler prüft die HQ zuerst per `list_sessions`, ob die neue HQ doch entstanden ist. Vormerkzeilen werden gelöscht statt gestrichen.
+  - Die Tests greifen jetzt auch gegen den alten Hook (großes Transcript). Gegenprobe: 10 Hook-Tests rot gegen main, die 8 neuen rot gegen 0d66a08.
+- Damit entfällt die Regel „nur im Turn des Menschen“ aus dem ersten Stand dieses PRs. Sie hätte den automatischen Wechsel an Justins nächste Nachricht gebunden.
+- Tests: Stop-Modus (Block über der Schwelle, einmal je Session, still bei `stop_hook_active`, vorgemerkter Wechsel an jedem Turn-Ende, `UserPromptSubmit` still bei Vormerkung, Registrierung in hooks.json). Skill: automatisch am Turn-Ende, vormerken statt zurücknehmen, Vormerkung vor der Übergabe streichen, Übergabedatei vor dem Start. Ein festes „HQ <Projekt>“ darf nur noch in der `<Titel>`-Definition stehen, ohne Rücksicht auf Groß- und Kleinschreibung (Hinweis aus #20). Gegenprobe: Mit dem alten Hook sind die Stop-Tests rot.
+- Doku: `docs/HOOKS.md` und `docs/TROUBLESHOOTING.md` jetzt mit 15 Registrierungen. In `CLAUDE.md` nennt die Versionszeile von 2.7.4 `<Titel>`.
+
 ## [2.8.0] — 2026-12-10
 
 > **Plugin-Updates wirken sofort überall (MIGRATE-025).** Wunsch von Justin: Nach einem Plugin-Update soll er sicher sein, dass es in jeder Session aktiv ist, ohne in jeder `/reload-plugins` zu tippen. Dazu knappere Regeln und eine Lernschleife ins Plugin.

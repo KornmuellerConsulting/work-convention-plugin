@@ -18,7 +18,7 @@ Public Plugin-Repo + private Apps-Repo. Beide bei `KornmuellerConsulting` auf Gi
 .claude-plugin/marketplace.json    Marketplace-Katalog (1 Plugin)
 plugins/work-convention/
   .claude-plugin/plugin.json       Plugin-Manifest
-  hooks/hooks.json                 Hook-Wiring (14 Registrierungen auf 7 Events)
+  hooks/hooks.json                 Hook-Wiring (15 Registrierungen auf 7 Events)
   hooks/*.sh                       18 Hook-Scripts (Starter + 3 Dispatcher + 4 git-Hook-Targets + 10 einzelne)
   hooks/merge-tor.awk              Shell-Leser des Merge-Tors (von pre-bash-guards.sh genutzt)
   agents/*.md                      9 Subagents, alle mit Model-Pin (docs/MODEL_ROUTING.md)
@@ -70,9 +70,11 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.8.0** (2026-12-10) — Plugin-Updates wirken sofort in laufenden Sessions (`hooks/starter.sh` + Regeln einmal nachgereicht), Regeltext auf ~700 Zeichen, `/gelernt` bringt Korrekturen als PR ins Plugin, `github-merge-tor.sh` zählt über alle Seiten, Healthcheck ohne feste Zahlen.
+**v2.9.0** (2026-12-10) — HQ-Wechsel automatisch im Hintergrund: `hq-kontext.sh` auch auf `Stop` (am Ende jedes Turns) ab der Plugin-Einstellung `hq_wechsel_ab` (Standard 350000 Tokens), sofort versuchen, bei Ablehnung still vormerken, höchstens 3 Anstöße.
 
-Davor **v2.7.4** (2026-12-10) — HQ-Wechsel: Vorbedingung (HQ.md + Titel), Auslöser nur hq-kontext oder `/hq … wechsel`, Turn-Regel korrigiert.
+Davor **v2.8.0** (2026-12-10) — Plugin-Updates wirken sofort in laufenden Sessions (`hooks/starter.sh` + Regeln einmal nachgereicht), Regeltext auf ~700 Zeichen, `/gelernt` bringt Korrekturen als PR ins Plugin, `github-merge-tor.sh` zählt über alle Seiten, Healthcheck ohne feste Zahlen.
+
+Davor **v2.7.4** (2026-12-10) — HQ-Wechsel: Anzeigename als `<Titel>` statt „HQ <Projekt>“, Vorbedingung (HQ.md-Kopfzeile + Titel), Auslöser nur hq-kontext oder `/hq … wechsel`, Turn-Regel korrigiert.
 
 Davor **v2.7.3** (2026-12-10) — HQ-Wechsel: neue HQ ruft den HQ-Skill per Skill-Werkzeug auf (Aufruf-Sperre entfernt, Schutzsatz in der Beschreibung).
 
@@ -172,7 +174,7 @@ Vor jedem Release:
    # → /exit
    grep -iE "registered.*hooks|hook.*load|sessionstart" /tmp/claude-debug.log
    ```
-   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.4). Wenn 0: invalid Event in hooks.json.
+   Erwartung: `Registered 15 hooks from 1 plugins` (Stand v2.8). Wenn 0: invalid Event in hooks.json.
 
 ## Debugging
 

@@ -1,31 +1,93 @@
 #!/usr/bin/env bash
 # =============================================================================
-# hq-kontext.sh — UserPromptSubmit (v2.3)
+# hq-kontext.sh — UserPromptSubmit + Stop (v2.3, Stop seit v2.8)
 #
 # Frische HQ statt vollem Kontext: Misst in einer HQ-Session den Kontext-
 # Füllstand aus der usage der letzten Antwort im Transcript (Rückfall:
-# Bytes seit der letzten Compaction / 4). Ab der Schwelle (Standard 60 % eines 1M-Fensters) kommt
-# EINMAL je Session der Hinweis, HQ.md zu aktualisieren und mit
-# "/hq <projekt> wechsel" an eine frische HQ zu übergeben.
+# Bytes seit der letzten Compaction / 4). Ab der Grenze (Plugin-Einstellung
+# hq_wechsel_ab, Standard 350000 Tokens) kommt
+# EINMAL je Session der Anstoß zum HQ-Wechsel (Skill work-convention:hq, "<projekt> wechsel").
+#   - UserPromptSubmit: als Hinweis-Text (wie bisher).
+#   - Stop (v2.8): als {"decision":"block"} am Ende JEDES Turns, auch wenn eine
+#     Unter-Session oder eine Benachrichtigung den Turn ausgelöst hat. So wechselt
+#     die HQ von selbst, ohne auf eine Nachricht des Menschen zu warten.
+#   - Vorgemerkter Wechsel ("- [ ] HQ-Wechsel steht an" in HQ.md, weil die App den Start
+#     abgelehnt hat): am Turn-Ende erneut anstoßen, höchstens 3-mal (Zähler in
+#     .claude/state/hq-wechsel-versuche), danach nur noch als Hinweis bei einer
+#     Nachricht des Menschen (UserPromptSubmit).
+#   - stop_hook_active=true (Fortsetzung durch diesen Hook): still, keine Schleife.
 #
-# Einstellbar: WORK_CONVENTION_HQ_FENSTER (Tokens, Standard 1000000),
-#              WORK_CONVENTION_HQ_SCHWELLE (Prozent, Standard 60).
+# Einstellbar: Plugin-Einstellung hq_wechsel_ab (Tokens, Standard 350000).
+#   Rückfall per Umgebung: WORK_CONVENTION_HQ_SCHWELLE (Prozent von
+#   WORK_CONVENTION_HQ_FENSTER, Standard 1000000) – nur wenn hq_wechsel_ab fehlt.
 # Lean Core: außerhalb von HQs und unter der Schwelle exakt null Ausgabe.
 # =============================================================================
 set -uo pipefail
 
 INPUT="$(cat 2>/dev/null || true)"
-PROJECT_DIR="$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)"
-[ -n "$PROJECT_DIR" ] && [ -d "$PROJECT_DIR" ] || PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}"
-# Unterordner (z. B. nach cd src): auf die Worktree-Wurzel gehen.
-_TOP="$(git -C "$PROJECT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
-[ -n "$_TOP" ] && [ -f "$_TOP/HQ.md" ] && PROJECT_DIR="$_TOP"
-[ -f "$PROJECT_DIR/HQ.md" ] && [ ! -L "$PROJECT_DIR/HQ.md" ] || exit 0
-BRANCH="$(git -C "$PROJECT_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
-case "$(basename "$PROJECT_DIR")|$BRANCH" in
-  hq-*|*"|hq-"*|*"|"*/hq-*) ;;
-  *) exit 0 ;;
-esac
+EVENT="$(printf '%s' "$INPUT" | jq -r '.hook_event_name // empty' 2>/dev/null || true)"
+AKTIV="$(printf '%s' "$INPUT" | jq -r '.stop_hook_active // false' 2>/dev/null || true)"
+[ "$EVENT" = "Stop" ] && [ "$AKTIV" = "true" ] && exit 0
+
+# HQ-Ordner bestimmen: Worktree-Wurzel mit echter HQ.md (kein Symlink) und Name/Branch hq-*.
+_hq_dir() {
+  local d="$1" t b
+  [ -n "$d" ] && [ -d "$d" ] || return 1
+  t="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null || true)"
+  [ -n "$t" ] && [ -f "$t/HQ.md" ] && d="$t"
+  [ -f "$d/HQ.md" ] && [ ! -L "$d/HQ.md" ] || return 1
+  b="$(git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+  case "$(basename "$d")|$b" in hq-*|*"|hq-"*|*"|"*/hq-*) printf '%s' "$d" ;; *) return 1 ;; esac
+}
+# v2.8: CLAUDE_PROJECT_DIR zuerst. Die Eingabe-cwd nur als Rückfall für den Hinweis
+# (UserPromptSubmit), nie für den Stop-Block: Sonst würde eine fremde Session, die
+# per cd im HQ-Worktree steht, an jedem Turn-Ende geblockt.
+PROJECT_DIR="$(_hq_dir "${CLAUDE_PROJECT_DIR:-$(pwd)}")" || PROJECT_DIR=""
+if [ -z "$PROJECT_DIR" ]; then
+  [ "$EVENT" = "Stop" ] && exit 0
+  PROJECT_DIR="$(_hq_dir "$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)")" || exit 0
+fi
+
+# Ausgabe je Event: Stop -> JSON-Block (Claude macht im selben Turn weiter),
+# sonst Klartext (UserPromptSubmit-Kontext).
+melden() {
+  if [ "$EVENT" = "Stop" ]; then
+    jq -n --arg r "$1" '{decision:"block",reason:$r}'
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+# v2.8: Vorgemerkter Wechsel. Zählt nur als offene Aufgabenzeile, nicht als
+# erledigt (- [x]), durchgestrichen, Fließtext oder HTML-Kommentar.
+VORMERK='^[[:space:]]*- \[ \] HQ-Wechsel steht an'
+STATE_DIR="$PROJECT_DIR/.claude/state"
+VERSUCHE="$STATE_DIR/hq-wechsel-versuche"
+_VK="$(printf '%s' "$PROJECT_DIR" | LC_ALL=C tr -c 'A-Za-z0-9' '_' | tail -c 80)"
+VERSUCHE_TMP="${TMPDIR:-/tmp}/hq-wechsel-versuche-${_VK}"
+if grep -qE "$VORMERK" "$PROJECT_DIR/HQ.md" 2>/dev/null; then
+  N="$(cat "$VERSUCHE" 2>/dev/null || cat "$VERSUCHE_TMP" 2>/dev/null || true)"
+  case "$N" in ''|*[!0-9]*) N=0 ;; esac
+  [ "${#N}" -le 3 ] || N=999
+  N=$((10#$N))
+  # Nach 3 abgelehnten Versuchen (oder „wartet auf“ in der Zeile): nur noch bei
+  # einer Nachricht des Menschen anstoßen, nie mehr am Turn-Ende.
+  if [ "$N" -ge 3 ] || grep -qE "${VORMERK}.*wartet auf" "$PROJECT_DIR/HQ.md" 2>/dev/null; then
+    [ "$EVENT" = "Stop" ] && exit 0
+    melden "🔄 Vorgemerkter HQ-Wechsel wartet: Ist DIESE Nachricht vom Menschen selbst getippt (keine <cross-session-message>, keine Benachrichtigung), erledige zuerst ihr Anliegen und führe dann den Wechsel aus (Skill work-convention:hq mit \"<projekt> wechsel\"), ohne Rückfrage und ohne Meldung. Sonst diesen Hinweis ignorieren."
+    exit 0
+  fi
+  [ "$EVENT" = "Stop" ] || exit 0
+  N=$((N + 1))
+  { mkdir -p "$STATE_DIR" && printf '%s\n' "$N" > "$VERSUCHE"; } 2>/dev/null || printf '%s\n' "$N" > "$VERSUCHE_TMP" 2>/dev/null || true
+  if [ "$N" -ge 3 ]; then
+    melden "🔄 Vorgemerkter HQ-Wechsel, letzter automatischer Versuch (3/3): Rufe den Skill work-convention:hq mit \"<projekt> wechsel\" auf und führe den Abschnitt „Wechsel“ aus, ohne Rückfrage. Lehnt die App den Start wieder ab: die Zeile zu \"- [ ] HQ-Wechsel steht an (wartet auf <Mensch>)\" ändern und dem Menschen genau eine Zeile schreiben: „HQ-Wechsel steht an, die App startet die neue HQ nur auf deine Nachricht.“"
+  else
+    melden "🔄 Vorgemerkter HQ-Wechsel (Versuch ${N}/3): Rufe den Skill work-convention:hq mit \"<projekt> wechsel\" auf und führe den Abschnitt „Wechsel“ aus, ohne Rückfrage und ohne Meldung an den Menschen."
+  fi
+  exit 0
+fi
+rm -f "$VERSUCHE" "$VERSUCHE_TMP" 2>/dev/null || true
 
 TRANSCRIPT="$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null || true)"
 SESSION="$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null || true)"
@@ -64,20 +126,33 @@ case "$TOKENS" in ''|*[!0-9]*)
 esac
 
 FENSTER="${WORK_CONVENTION_HQ_FENSTER:-1000000}"
-SCHWELLE="${WORK_CONVENTION_HQ_SCHWELLE:-60}"
 case "$FENSTER" in ''|*[!0-9]*) exit 0 ;; esac
-case "$SCHWELLE" in ''|*[!0-9]*) exit 0 ;; esac
-[ "${#FENSTER}" -le 9 ] && [ "${#SCHWELLE}" -le 3 ] || exit 0
-FENSTER=$((10#$FENSTER)); SCHWELLE=$((10#$SCHWELLE))
-[ "$FENSTER" -gt 0 ] && [ "$SCHWELLE" -gt 0 ] || exit 0
-GRENZE=$((FENSTER * SCHWELLE / 100))
+[ "${#FENSTER}" -le 9 ] || exit 0
+FENSTER=$((10#$FENSTER))
+[ "$FENSTER" -gt 0 ] || exit 0
+# Grenze: Plugin-Einstellung hq_wechsel_ab (Tokens, Standard 350000, v2.8);
+# Rückfall: WORK_CONVENTION_HQ_SCHWELLE (Prozent von FENSTER), sonst 350000.
+AB="${CLAUDE_PLUGIN_OPTION_HQ_WECHSEL_AB:-}"
+AB="${AB%%.*}"
+case "$AB" in ''|*[!0-9]*) AB="" ;; esac
+[ -n "$AB" ] && { [ "${#AB}" -le 9 ] || AB=""; }
+if [ -n "$AB" ] && [ "$((10#$AB))" -gt 0 ]; then
+  GRENZE=$((10#$AB))
+elif [ -n "${WORK_CONVENTION_HQ_SCHWELLE:-}" ]; then
+  SCHWELLE="$WORK_CONVENTION_HQ_SCHWELLE"
+  case "$SCHWELLE" in ''|*[!0-9]*) exit 0 ;; esac
+  [ "${#SCHWELLE}" -le 3 ] || exit 0
+  SCHWELLE=$((10#$SCHWELLE))
+  [ "$SCHWELLE" -gt 0 ] || exit 0
+  GRENZE=$((FENSTER * SCHWELLE / 100))
+else
+  GRENZE=350000
+fi
 [ "$TOKENS" -ge "$GRENZE" ] || exit 0
 
 { mkdir -p "$STATE_DIR" && : > "$MARKER"; } 2>/dev/null || { : > "$MARKER_TMP"; } 2>/dev/null || true
 PROZENT=$((TOKENS * 100 / FENSTER))
-cat <<MSG
-🔄 HQ-Kontext ca. ${PROZENT} % (${ART}). Zeit für eine frische HQ:
+melden "🔄 HQ-Kontext ca. ${PROZENT} % (${ART}). Zeit für eine frische HQ:
    1. HQ.md vollständig aktualisieren (Lage, offene Punkte, Unter-Sessions mit IDs, nächste Schritte).
-   2. "/hq <projekt> wechsel" ausführen – eine frische HQ übernimmt vom HQ.md-Stand.
-MSG
+   2. Skill work-convention:hq mit \"<projekt> wechsel\" aufrufen und den Abschnitt „Wechsel“ ausführen – ohne Rückfrage und ohne Meldung an den Menschen."
 exit 0
