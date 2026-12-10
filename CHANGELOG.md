@@ -7,6 +7,17 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.3.1] — 2026-12-10
+
+> **Merge-Wache auch außerhalb des Ziel-Repos.** Beim Merge von PR #8 fiel auf: Die Wache kannte nur das Session-Verzeichnis und blockte jeden Merge aus einem fremden Arbeitsordner mit „Head-Commit des PRs nicht ermittelbar“.
+
+### Fixed
+- **Merge-Tor (`pre-bash-guards.sh`, Abschnitt 4b):** Ziel-Repo und PR kommen jetzt aus `-R`/`--repo`/`--repo=`, `GH_REPO=…` oder einer PR-URL (werden an `gh pr view` durchgereicht); vorangestellte `cd <ordner> &&` (absolut, relativ, `~`, mit Anführungszeichen, mehrfach) und das `cwd` der Hook-Eingabe bestimmen den Arbeitsordner. Zahlen in `--subject`/`--body` gelten nicht mehr als PR-Nummer. Unauflösbares `cd` ohne `-R`, nicht ermittelbarer oder ungültiger Commit (nicht 40 Hex-Zeichen): weiter harter Block.
+- **Urteil unabhängig vom Arbeitsordner:** zusätzlich zentral unter `~/.claude/work-convention/abnahme/<owner>__<repo>/<sha>.json` (klein geschrieben). Liegen mehrere Urteile vor, müssen alle BESTANDEN sein; eine Freigabe (`<sha>.freigabe`) zählt in jedem der Ordner. `/abnahme` schreibt Urteil und Freigabe an beide Orte.
+- **HQ-Kontext-Hinweis:** sagt „(gemessen)“, wenn die usage der letzten Antwort zählt, und „(Schätzung)“ nur im Byte-Rückfall; direkt nach `/compact` ohne neue Antwort zählt die alte usage nicht mehr (Rückfall auf Bytes seit der Compaction).
+- **Eindeutigkeit (aus zwei Runden Security-Review):** Mehr als ein Merge-Aufruf in einem Befehl (auch `gh pr -R x merge`), Maskierung oder gemischte Anführungszeichen in den Merge-Argumenten oder ein Vorspann mit `cd`/`pushd`/`chdir`/`source`/`.`/`GH_REPO`/`GIT_DIR`/Variablen (auch zitiert wie `'cd'`), der nicht der strengen Form `cd <ordner> && … && [GH_REPO=… ]gh pr merge` entspricht, blocken (ohne `-R`/PR-URL). Sonst hätte die Wache einen anderen PR prüfen können, als gemergt wird. `cd` wird logisch aufgelöst wie in der Shell; `~` in Anführungszeichen nicht.
+- 45 neue Tests (188 gesamt), davon 42 für das Merge-Tor; gh-Stub protokolliert Ordner und Argumente.
+
 ## [2.3.0] — 2026-12-10
 
 > **HQs schlank und dauerhaft.** Eine HQ startet vom Stand in HQ.md statt das ganze Memory neu zu lesen, verliert ihn nach einer Compaction nie und übergibt bei vollem Kontext an eine frische HQ.
