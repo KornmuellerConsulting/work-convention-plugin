@@ -26,7 +26,10 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **Fehlalarme:** Maskierung und gemischte Anführungszeichen werden nicht mehr pauschal geblockt, und Befehlsteile nach dem Merge zählen nicht mehr. Beispiele: `… ; grep '"version"' x | grep "\|"`, Apostroph im Betreff, `2>&1`, Commit-Here-Doc mit Apostroph vor dem Merge. `gh pr view --json mergeable` und `gh pr comment --body "ready to merge"` bleiben unberührt.
 - Längentest der Arbeitsregeln misst jetzt die längste, neutrale Ausgabe ohne Operator (in Bytes, < 2000).
 - `pre-bash-guards.sh`: die übrigen SC2337-Stellen (`echo … | grep -q` unter `pipefail`) auf Here-Strings umgestellt.
-- 78 neue bzw. umgestellte Tests (288 gesamt; ohne zsh entfallen die 13 zsh-Differenzfälle).
+- 79 neue bzw. umgestellte Tests (289 gesamt; ohne zsh entfallen die 13 zsh-Differenzfälle).
+
+### Changed (Arbeitsregeln)
+- **Sprache auch im sichtbaren Denken** (Wunsch von Justin, 10.12.2026): `session-start-regeln.sh` sagt jetzt „Deutsch in jeder Nachricht, Frage, Zusammenfassung und im sichtbaren Denken“. Damit die neutrale Ausgabe unter 2000 Zeichen bleibt, heißt es im Sprachrohr-Punkt kürzer „an die Session, die sie startete“; inhaltlich ist das dasselbe. Neutral sind es jetzt 1991 Bytes, mit Operator 1950–1955.
 
 ### Bekannte Grenzen
 - Aliasse/Funktionen aus dem Shell-Snapshot der Session, Indirektion über Variablen in anderen Befehlen oder Skript-Dateien kann keine Textprüfung sicher erkennen. Die harte Grenze bleibt das GitHub-Ruleset „Merge-Tor“ (Pflicht-Status `abnahme`).
