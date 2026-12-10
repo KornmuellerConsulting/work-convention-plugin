@@ -10,7 +10,7 @@ Gilt für Justin und Patrick. Jeder räumt die eigenen Rechner und das eigene Ko
 ## Harte Regeln
 - Erst nur lesen. Archivieren oder löschen nur nach ausdrücklichem **Ja je Gruppe**. Ein Ja zur einen Gruppe gilt nicht für eine andere.
 - Nichts selbst entscheiden. Unklare Fälle werden gefragt, nicht eingeordnet.
-- Das **Auto-Archiv bleibt aus.** Die Einstellungen `auto_archive_*` nicht einschalten.
+- Das **Auto-Archiv bleibt aus.** Die Einstellungen `auto_archive_*` nicht einschalten. Einzige Ausnahme: `/hq <projekt> wechsel` archiviert die abgelöste HQ selbst.
 - Archivieren ist der Standard, weil es sich rückgängig machen lässt. Löschen nur bei Gesichertem (siehe Tabelle).
 - Wird etwas abgelehnt: nicht umgehen, sondern fragen.
 - Das eigene Claude-Fenster nie per computer-use bedienen. Die Konto-Liste läuft über Claude in Chrome.

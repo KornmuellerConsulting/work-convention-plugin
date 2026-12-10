@@ -7,6 +7,21 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.6.0] — 2026-12-10
+
+> **HQ-Wechsel archiviert die abgelöste HQ (MIGRATE-023).** Wunsch von Justin: Nach `/hq <projekt> wechsel` soll die alte HQ nicht mehr stehen bleiben.
+
+### Changed
+- `skills/hq` (Wechsel): Die alte HQ startet die neue mit `wake_when_done: true` und setzt eine Wartegrenze (Hintergrund-`sleep 1800`). Die neue HQ kopiert HQ.md, prüft die Kopie mit `cmp` und beendet ihren ersten Durchgang sofort mit „HQ übernommen (cmp ok)“. Erst nach „Übergabe bestätigt“ arbeitet sie weiter. Erst nach dieser Erfolgsprüfung leitet die alte HQ um: Bestätigung an die neue HQ, neue HQ-ID an die Unter-Sessions, eine Zeile an den Menschen. Danach koppelt sie die neue HQ und ihre Unter-Sessions ab, gibt einen Pin weiter, benennt HQ.md in `HQ.alt.md` um und archiviert sich selbst (`archive_session` mit `self`). Es gibt keine Rückfrage.
+- **Fehlerpfade getrennt:** Scheitert die Übernahme (kein Start, Fehlermeldung, Wartegrenze ohne Meldung), wird die neue HQ angehalten und in „HQ <Projekt> (gescheitert)“ umbenannt. Die alte HQ heißt wieder „HQ <Projekt>“ und arbeitet weiter. Unter-Sessions waren noch nicht umgeleitet, und der Mensch bekommt Bescheid. Klappt die Übernahme, aber eine Session lässt sich nicht abkoppeln oder die App lehnt das Archiv ab, bleibt die neue HQ die HQ. Die alte behält „(alt)“, wird nicht archiviert, und der Mensch bekommt Bescheid. `HQ.alt.md` kommt in `info/exclude`.
+- **Die neue HQ bekommt einen eigenen Worktree** (`use_worktree: true`, `branch_name: "hq-<projekt>"` → `hq-<projekt>-<kürzel>`) und kopiert HQ.md aus dem Worktree der Vorgängerin. Grund ist ein Test mit Wegwerf-Sessions: Teilt die neue HQ den Worktree der alten (bisher `use_worktree: false`), archiviert die App sie beim Selbst-Archiv der alten mit, und `detach_session` lehnt ab („shares its parent's checkout“). Mit eigenem Worktree ist das Abkoppeln möglich, und die neue HQ läuft nach dem Archiv der alten weiter.
+- `skills/lagebild`: Bei mehreren `hq-*`-Worktrees zählt der mit HQ.md. `skills/aufraeumen`: Der HQ-Wechsel ist als einzige Ausnahme vom ausgeschalteten Auto-Archiv vermerkt.
+- Erfolgsprüfung auf die **letzte Zeile** der Meldung, weil die neue HQ im Test eine Erklärzeile davorsetzte. Belegt mit Wegwerf-HQs im Normal- und Fehlerfall, jeweils angepinnt und mit echter Unter-Session.
+- Tests: `hq-anker` lädt HQ.md in einem Wechsel-Worktree `hq-<projekt>-<kürzel>` und schweigt in einem abgelösten Worktree, in dem nur noch `HQ.alt.md` liegt.
+
+### Unverändert
+- Die App-Einstellungen `auto_archive_*` bleiben aus. Unter-Sessions und alte Worktrees werden nicht automatisch archiviert oder gelöscht. An den Hooks ändert sich nichts, denn `hq-anker`/`hq-kontext` erkennen auch `hq-<projekt>-<kürzel>`.
+
 ## [2.5.2] — 2026-12-10
 
 > **Merge-Wache: kein Fehlalarm mehr bei „merge“ im Pfad (PLUGIN-005).**

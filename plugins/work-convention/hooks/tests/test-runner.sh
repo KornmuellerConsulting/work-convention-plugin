@@ -1130,6 +1130,12 @@ _out() { echo "$2" | env CLAUDE_PROJECT_DIR="$1" bash "$3" 2>/dev/null; }
 run_test_args "v2.3 hq-anker: ausserhalb HQ still" 0 test -z "$(_out "$HQT/normal" '{"source":"startup"}' "$ANKER")"
 run_test_args "v2.3 hq-anker: in HQ laedt HQ.md" 0 bash -c "echo '{\"source\":\"compact\"}' | CLAUDE_PROJECT_DIR='$HQT/hq-test' bash '$ANKER' | grep -q 'Alles gruen'"
 run_test_args "v2.3 hq-anker: HQ ohne HQ.md still" 0 bash -c "rm -f '$HQT/hq-test/HQ.md.bak'; mv '$HQT/hq-test/HQ.md' '$HQT/hq-test/HQ.md.bak'; o=\$(echo '{}' | CLAUDE_PROJECT_DIR='$HQT/hq-test' bash '$ANKER'); mv '$HQT/hq-test/HQ.md.bak' '$HQT/hq-test/HQ.md'; test -z \"\$o\""
+# v2.6 HQ-Wechsel: neue HQ in eigenem App-Worktree hq-<projekt>-<kuerzel>, alte mit HQ.alt.md
+mkdir -p "$HQT/hq-vetting-a55e90" "$HQT/hq-vetting-b2e82c"
+printf '# HQ Vetting\nStand neu\n' > "$HQT/hq-vetting-b2e82c/HQ.md"
+printf '# HQ Vetting\nStand alt\n' > "$HQT/hq-vetting-a55e90/HQ.alt.md"
+run_test_args "v2.6 hq-anker: neuer Wechsel-Worktree laedt HQ.md" 0 bash -c "echo '{\"source\":\"startup\"}' | CLAUDE_PROJECT_DIR='$HQT/hq-vetting-b2e82c' bash '$ANKER' | grep -q 'Stand neu'"
+run_test_args "v2.6 hq-anker: abgeloeste HQ (HQ.alt.md) still" 0 test -z "$(_out "$HQT/hq-vetting-a55e90" '{"source":"startup"}' "$ANKER")"
 # Transcript klein -> still; gross -> einmal Hinweis, danach still
 head -c 1000 /dev/zero | tr '\0' 'a' > "$HQT/t-klein.jsonl"
 head -c 2600000 /dev/zero | tr '\0' 'a' > "$HQT/t-gross.jsonl"

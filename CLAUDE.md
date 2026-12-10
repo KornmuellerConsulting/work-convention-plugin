@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.5.2** (2026-12-10) — Merge-Wache ohne Fehlalarm bei „merge“ nur im Pfad (`$var`- und `[`-Befehle).
+**v2.6.0** (2026-12-10) — `/hq <projekt> wechsel` archiviert die abgelöste HQ selbst, sobald die neue „HQ übernommen“ meldet. Die neue HQ bekommt dafür einen eigenen Worktree, HQ.md zieht mit.
+
+Davor **v2.5.2** (2026-12-10) — Merge-Wache ohne Fehlalarm bei „merge“ nur im Pfad (`$var`- und `[`-Befehle).
 
 Davor **v2.5.1** (2026-12-10) — Migrations-Slot läuft über das Datei-Alter ab statt per Hintergrund-`sleep 1800` (kein Prozess-Leck mehr).
 
