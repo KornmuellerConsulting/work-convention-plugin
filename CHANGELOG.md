@@ -7,12 +7,25 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.7.4] — 2026-12-10
+
+> **HQ-Wechsel: Vorbedingung, klare Auslöser (PLUGIN-009).** Nachtrag aus der Abnahme von PR #19.
+
+### Behoben
+- `skills/hq` (Wechsel): **Vorbedingung.** Weiter geht es nur, wenn im eigenen Worktree eine `HQ.md` liegt und der Titel mit „HQ “ beginnt, weder „(alt)“ noch „(gescheitert)“ enthält und der ersten Zeile von HQ.md entspricht. Groß- und Kleinschreibung zählen dabei nicht. Sonst stoppt die Session, bevor sie „(alt)“ setzt.
+- **`<Titel>` statt „HQ <Projekt>“:** Der Skill unterscheidet jetzt die Projekt-Kennung (`vetting`) vom Anzeigenamen („HQ Vetting und Plattformen“). Den Anzeigenamen liest er aus der ersten Zeile von HQ.md, beim Neuanlegen aus der HQ-Liste in `~/.claude/CLAUDE.md`. Er gilt für die Doppel-HQ-Prüfung, die Identität, „(alt)“, den Start der neuen HQ, den Brief, alle Rücksetzungen und die Vorlage. Bisher hätte die Vorbedingung echte HQs mit mehrwortigem Namen gestoppt, und Ablauf 3 hätte „HQ Vetting und Plattformen“ in „HQ vetting“ umbenannt. Befund aus der Abnahme.
+- Wird `start_session` nur wegen des Auslösers abgelehnt, nimmt die HQ still zurück und schreibt keine Zeile an den Menschen. Die Ablehnung nach der Nachricht einer anderen Session ist jetzt als „laut Fehlertext“ gekennzeichnet.
+- Die Auslöser sind nur noch der `hq-kontext`-Hinweis oder `/hq <projekt> wechsel` vom Menschen. Die Skill-Beschreibung nennt den `hq-kontext`-Weg jetzt ausdrücklich, damit ist der Widerspruch zwischen Hook und „NICHT von selbst aufrufen“ aufgelöst.
+- Der Satz zur Turn-Regel ist korrigiert. Dass die App `start_session` außerhalb eines Turns des Menschen ablehnt, ist nicht verlässlich: Nach dem Ende einer eigenen Unter-Session ließ sie es zu (e2e-live-2.md). Lehnt sie ab, greift der Fehlerpfad aus Schritt 4, und das Paket läuft in der nächsten Nachricht des Menschen.
+- CHANGELOG 2.7.3: Die alte HQ war beim Blocker noch nicht archiviert, sondern steckte noch in ihrem Paket.
+- Tests: Vorbedingung mit HQ.md-Kopfzeile, kein festes „HQ <Projekt>“ beim Umbenennen, `hq-kontext`-Weg in der Beschreibung.
+
 ## [2.7.3] — 2026-12-10
 
 > **HQ-Wechsel: Die neue HQ kann den HQ-Skill wirklich aufrufen (PLUGIN-008).**
 
 ### Behoben
-- `skills/hq`: Die Sperre `disable-model-invocation: true` ist entfernt. Im Live-Wechsel mit 2.7.1 kam der Brief „Führe `/hq testr` aus“ (auch mit `/hq testr` in der ersten Zeile) in der neuen HQ nur als Text an. Das Skill-Werkzeug lehnte den Aufruf ab („cannot be used with Skill tool due to disable-model-invocation … Do not replicate this skill's workflow by other means“). Die neue HQ blieb stehen, während die alte sich schon archiviert hatte. Damit niemand den Skill von selbst aufruft, steht jetzt in der Beschreibung: „NICHT von selbst aufrufen – nur wenn der Mensch /hq tippt oder ein HQ-Wechsel-Brief es ausdrücklich verlangt.“
+- `skills/hq`: Die Sperre `disable-model-invocation: true` ist entfernt. Im Live-Wechsel mit 2.7.1 kam der Brief „Führe `/hq testr` aus“ (auch mit `/hq testr` in der ersten Zeile) in der neuen HQ nur als Text an. Das Skill-Werkzeug lehnte den Aufruf ab („cannot be used with Skill tool due to disable-model-invocation … Do not replicate this skill's workflow by other means“). Die neue HQ blieb stehen, während die alte ihr Paket schon ausführte und sich gleich danach archivierte. Damit niemand den Skill von selbst aufruft, steht jetzt in der Beschreibung: „NICHT von selbst aufrufen – nur wenn der Mensch /hq tippt oder ein HQ-Wechsel-Brief es ausdrücklich verlangt.“
 - Der Wechsel-Brief (Schritt 4) sagt jetzt: „Rufe sofort den Skill `work-convention:hq` mit dem Argument `<projekt>` auf (Skill-Werkzeug)“.
 - Tests: Der HQ-Skill bleibt aufrufbar, die Beschreibung enthält den Schutzsatz, und der Brief nutzt das Skill-Werkzeug. Gegen den Stand von 2.7.2 sind alle drei rot.
 
