@@ -14,8 +14,11 @@
 # App als automatisches Ereignis, dort lehnt sie start_session ab (Live-Test
 # 10.12.2026). Am Turn-Anfang eines Turns, den der Mensch oder das Ende einer eigenen
 # Unter-Session ausgelöst hat, läuft der Wechsel dagegen im zulässigen Turn.
+# v2.10.1: Nur noch Turns des Menschen. Live-Test 10.12.2026: Ein <side-sessions-event>-Turn
+# erlaubt start_session nur direkt nach einem Turn des Menschen; der Anstoß kam, die App
+# lehnte trotzdem ab. Darum bleibt das Ende einer Unter-Session still und ungezählt.
 #   - Auslöser aus der UPS-Eingabe: origin.kind (wenn vorhanden, "human" = Mensch),
-#     sonst der Text von .prompt. Mensch | Unter-Session-Ende | fremd; Unklares = fremd.
+#     sonst der Text von .prompt. Mensch | fremd; Unklares = fremd.
 #   - Höchstens 3 Hinweise je HQ (Zähler .claude/state/hq-wechsel-versuche), danach
 #     oder bei "(wartet auf …)" in der Vormerkung nur noch bei Nachrichten des Menschen.
 #   - Fremd ausgelöste Turns: still, ohne Zählen.
@@ -31,21 +34,20 @@ INPUT="$(cat 2>/dev/null || true)"
 # v2.10: alle Felder in EINEM jq-Aufruf, dazu der Auslöser des Turns. Trenner \037
 # (kein Leerraum, sonst fielen leere Felder weg); Steuerzeichen in den Feldern entfernt.
 #   mensch: origin.kind "human" oder Klartext (nach führenden <system-reminder>-Blöcken),
-#   unter:  am Anfang verankertes Ende einer eigenen Unter-Session + <side-sessions-event>,
-#   fremd:  alles andere – andere Sessions, Hintergrund-/CI-Meldungen, Start-Briefs,
-#           Stop-Hook-Fortsetzungen, App-Meldungen, Leeres und Unbekanntes.
+#   fremd:  alles andere – andere Sessions, Unter-Session-Enden (<side-sessions-event>),
+#           Hintergrund-/CI-Meldungen, Start-Briefs, Stop-Hook-Fortsetzungen,
+#           App-Meldungen (Fortsetzung nach Compaction, abgeschnittene Antwort, Neustart),
+#           Leeres und Unbekanntes.
 IFS=$'\037' read -r EVENT _CWD _TP ANLASS < <(printf '%s' "$INPUT" | jq -r '
   def s: if type=="string" then . else "" end;
   (.origin.kind? // "" | s) as $k
   | (.prompt // "" | s) as $p
   | (if $k == "human" then "mensch"
      elif $k != "" then "fremd"
-     elif ($p | test("^\\s*<system-reminder>\\s*The session \"[^\\n]*\" you started \\(local_[^)]*\\) (finished a turn|was archived)"))
-          and ($p | test("<side-sessions-event>")) then "unter"
-     elif ($p | test("<cross-session-message|<task-notification|<ci-monitor-event|\\[SYSTEM NOTIFICATION|Background \\(from the session that started this one\\)|<side-sessions-event"; "i")) then "fremd"
+     elif ($p | test("<cross-session-message|<task-notification|<ci-monitor-event|\\[SYSTEM NOTIFICATION|Background \\(from the session that started this one\\)|<side-sessions-event|This session is being continued from a previous conversation|Your response above was cut off"; "i")) then "fremd"
      else ($p | sub("^(\\s*<system-reminder>[\\s\\S]*?</system-reminder>)*\\s*"; "")) as $r
        | if ($r | length) == 0 then "fremd"
-         elif ($r | test("^(<|\\[|Another Claude session|Stop hook feedback|The app was quit|Please continue)")) then "fremd"
+         elif ($r | test("^(<|\\[|Another Claude session|Stop hook feedback|The app was quit|Please continue|This session is being continued|Your response above was cut off)")) then "fremd"
          else "mensch" end
      end) as $a
   | [(.hook_event_name // "" | s), (.cwd // "" | s), (.transcript_path // "" | s), $a]
