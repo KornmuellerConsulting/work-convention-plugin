@@ -2,19 +2,13 @@
 # =============================================================================
 # stop-completeness.sh — Stop
 # Diagnose: gibt es ungelöste Issues / unfertige Edits?
-# v2.9: ruft zuerst hq-kontext.sh (HQ-Wechsel-Anstoß am Turn-Ende) aus DERSELBEN
-# Version auf. Weil dieser Stop-Eintrag schon besteht und über starter.sh läuft,
-# wirkt der Anstoß sofort in allen offenen Sessions – ohne Neustart (neue
-# hooks.json-Einträge bräuchten einen Neustart, siehe starter.sh).
+# v2.10: ruft hq-kontext.sh nicht mehr auf. Der HQ-Wechsel wird am Turn-ANFANG
+# (UserPromptSubmit) angestoßen; ein Stop-Block gilt für die App als automatisches
+# Ereignis, dort lehnt sie start_session ab (Live-Test 10.12.2026).
 # =============================================================================
 set -euo pipefail
 
-INPUT="$(cat 2>/dev/null || true)"
-HQK="$(dirname "${BASH_SOURCE[0]}")/hq-kontext.sh"
-if [ -f "$HQK" ]; then
-  # Ausgabe ({"decision":"block",...}) unverändert weiterreichen; Fehler still.
-  printf '%s' "$INPUT" | bash "$HQK" 2>/dev/null || true
-fi
+cat >/dev/null 2>&1 || true
 
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 STATE_DIR="$PROJECT_DIR/.claude/state"

@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.9.1** (2026-12-10) — HQ-Wechsel gehärtet: Positivliste ignorierter Dateien als Befehl, Zeile 2 von HQ.md (Session-ID · Worktree · Branch) für die Echtheitsprüfung, Sicherung mit Basis-Stand.
+**v2.10.0** (2026-12-10) — HQ-Wechsel zuverlässig: `hq-kontext.sh` stößt am Turn-ANFANG an (UserPromptSubmit: erst das Anliegen, dann im selben Turn wechseln), nur bei Turns des Menschen oder nach dem Ende einer eigenen Unter-Session (Auslöser aus `prompt`/`origin.kind`), höchstens 3-mal je HQ. Kein Stop-Block mehr (die App lehnt `start_session` in Stop-Fortsetzungen ab), `stop-completeness.sh` ruft ihn nicht mehr auf. Dazu die Review-Punkte zu #27 (Positivliste scheitert mit git, detached HEAD, Stimmigkeitsprüfung).
+
+Davor **v2.9.1** (2026-12-10) — HQ-Wechsel gehärtet: Hook findet die HQ in App-Worktree-Sessions (cwd + passender Transcript-Ordner, weil `CLAUDE_PROJECT_DIR` dort auf den Haupt-Checkout zeigt), Positivliste ignorierter Dateien als Befehl, Zeile 2 von HQ.md (Session-ID · Worktree · Branch) für die Stimmigkeitsprüfung, Sicherung mit Basis-Stand.
 
 Davor **v2.9.0** (2026-12-10) — HQ-Wechsel automatisch im Hintergrund: ab `hq_wechsel_ab` (Standard 350000 Tokens) stößt `hq-kontext.sh` über den bestehenden Stop-Hook (`stop-completeness.sh`, wirkt ohne Neustart) den Wechsel am Turn-Ende an, nur zu einem sinnvollen Zeitpunkt (Mensch oder Unter-Session-Ende). Dann neue HQ starten, alte sofort entpinnen, sichern und archivieren, die neue HQ löscht den alten Ordner. HQ-Erkennung an der Kopfzeile von HQ.md, keine Startkarte mehr.
 
@@ -178,7 +180,7 @@ Vor jedem Release:
    # → /exit
    grep -iE "registered.*hooks|hook.*load|sessionstart" /tmp/claude-debug.log
    ```
-   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.9). Wenn 0: invalid Event in hooks.json.
+   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.10). Wenn 0: invalid Event in hooks.json.
 
 ## Debugging
 
