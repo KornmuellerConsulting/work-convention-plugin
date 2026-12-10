@@ -2,8 +2,8 @@
 
 18 Hook-Scripts in `plugins/work-convention/hooks/`, Wiring in
 `plugins/work-convention/hooks/hooks.json`. 13 davon sind bei Claude Code
-als Event-Hooks registriert (15 Registrierungen auf 7 Events; `post-tool-state.sh`
-und `hq-kontext.sh` je zweimal), 4 sind git-Hook-Targets (werden
+als Event-Hooks registriert (14 Registrierungen auf 7 Events; `post-tool-state.sh`
+zweimal; `hq-kontext.sh` läuft zusätzlich über `stop-completeness.sh`), 4 sind git-Hook-Targets (werden
 nicht von Claude Code, sondern von echtem `git commit`/`git push` aufgerufen).
 
 **Starter (v2.8):** Jede Registrierung ruft `bash "${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh" <skript.sh>` auf. Der Starter führt das Skript der **gerade installierten** Version aus, aber nur aus dem `user`-Eintrag. Das Ziel muss nach Auflösen der Symlinks im Cache liegen, einen Versionsnamen tragen und mindestens so neu sein wie die eigene Version. Fehlt eine Wache, blockt er mit exit 2. Den Pfad liest er aus `~/.claude/plugins/installed_plugins.json`, und er läuft nur aus dem Plugin-Cache und nur bei einfachen Dateinamen. Claude Code merkt sich `${CLAUDE_PLUGIN_ROOT}` beim Sessionstart, deshalb liefen Hooks offener Sessions nach einem Update sonst bis zu `/reload-plugins` aus der alten Version. Jetzt greifen neue Wachen sofort überall. `userprompt-context-refresh.sh` erkennt das Update und gibt der Session einmal die neuen Regeln samt den Pfaden der neuen Skills. Neue Hook-Ereignisse in `hooks.json` brauchen weiterhin einen Neustart bzw. `/reload-plugins`.
@@ -15,7 +15,7 @@ Session bezahlt. Output nur, wenn er actionable ist. Bewusste Ausnahmen:
 `session-start-regeln.sh` (gemeinsame Arbeitsregeln, < 1000 Bytes,
 abschaltbar), `userprompt-context-refresh.sh` (einmal nach einem Plugin-Update) und `hq-anker.sh` (nur in HQ-Sessions).
 
-## Die 15 Registrierungen (`hooks.json`)
+## Die 14 Registrierungen (`hooks.json`)
 
 | Event | Matcher | Script |
 |-------|---------|--------|
@@ -32,7 +32,7 @@ abschaltbar), `userprompt-context-refresh.sh` (einmal nach einem Plugin-Update) 
 | `PostToolUseFailure` | – | `post-tool-state.sh` (v2.2: zählt immer als Fail) |
 | `SessionStart` | – | `hq-anker.sh` (v2.3: HQ.md in HQ-Sessions laden) |
 | `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ; seit v2.8 ab `hq_wechsel_ab`, Standard 350000 Tokens) |
-| `Stop` | – | `hq-kontext.sh` (v2.8: ab `hq_wechsel_ab`, Standard 350000 Tokens, am Ende jedes Turns, auch nach Unter-Sessions/Benachrichtigungen; `decision: block`, einmal je Session bzw. bei vorgemerktem Wechsel jedes Turn-Ende) |
+| `Stop` | – | `stop-completeness.sh` ruft seit v2.9 zuerst `hq-kontext.sh` auf (HQ-Wechsel-Anstoß am Turn-Ende, nur zu einem sinnvollen Zeitpunkt; kein eigener Eintrag, damit es ohne Neustart in offenen Sessions wirkt) |
 | `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet) |
 
 Nur valide Events sind in `hooks.json` erlaubt zu benutzen (siehe
@@ -115,11 +115,18 @@ das heißt einen eigenen Prozess-Spawn pro Tool-Use. v2.0 bündelt das:
 - `stop-completeness.sh` — warnt bei Session-Ende über uncommitted changes,
   einen noch aktiven Hard-Trigger, oder offene Einträge in `BLOCKERS.md`.
   Warnt nur, blockt nicht.
-- `hq-kontext.sh` (v2.8) — nur in HQ-Sessions. Ab der Grenze der Plugin-Einstellung
-  `hq_wechsel_ab` (Standard 350000 Tokens, einmal je Session) oder solange in HQ.md „HQ-Wechsel steht an“ steht, gibt der Hook am
-  Turn-Ende `{"decision":"block"}` mit dem Anstoß zum HQ-Wechsel aus. Claude
-  macht im selben Turn weiter und wechselt von selbst. Bei `stop_hook_active`
-  bleibt er still, damit es keine Schleife gibt.
+- `hq-kontext.sh` (v2.9, aufgerufen von `stop-completeness.sh` und auf `UserPromptSubmit`) —
+  nur in HQ-Sessions (HQ.md beginnt mit „# HQ “ oder Ordner/Branch `hq-*`). Ab der
+  Grenze der Plugin-Einstellung `hq_wechsel_ab` (Standard 350000 Tokens) oder solange
+  in HQ.md `- [ ] HQ-Wechsel steht an` steht, gibt er am Turn-Ende
+  `{"decision":"block"}` mit dem Anstoß zum Wechsel und dem Pfad der aktuellen
+  HQ-Anleitung aus. Er stößt nur zu einem sinnvollen Zeitpunkt an: wenn der Mensch
+  oder das Ende einer eigenen Unter-Session den Turn ausgelöst hat, abgelesen an der
+  letzten echten Nutzer-Nachricht im Transcript. Nach Nachrichten anderer Sessions
+  (`origin.kind = peer`), Hintergrund-Meldungen oder Start-Briefs bleibt er still,
+  weil die App dort den Start ablehnt. Bei `stop_hook_active` bleibt er ebenfalls
+  still, damit es keine Schleife gibt. Nach 3 abgelehnten Starts kommt der Anstoß nur
+  noch bei einer Nachricht des Menschen.
 
 ### git-Hook-Targets (kein Claude-Code-Event, echte git-Hooks)
 - `precommit-ticket-id-required.sh` — erzwingt Conventional-Commit +

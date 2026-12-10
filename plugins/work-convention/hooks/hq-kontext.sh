@@ -29,13 +29,17 @@ EVENT="$(printf '%s' "$INPUT" | jq -r '.hook_event_name // empty' 2>/dev/null ||
 AKTIV="$(printf '%s' "$INPUT" | jq -r '.stop_hook_active // false' 2>/dev/null || true)"
 [ "$EVENT" = "Stop" ] && [ "$AKTIV" = "true" ] && exit 0
 
-# HQ-Ordner bestimmen: Worktree-Wurzel mit echter HQ.md (kein Symlink) und Name/Branch hq-*.
+# HQ-Ordner bestimmen: Worktree-Wurzel mit echter HQ.md (kein Symlink). HQ ist sie,
+# wenn HQ.md mit "# HQ " beginnt (v2.9, unabhängig vom Ordnernamen – eine über die
+# App-Karte gestartete HQ landete z. B. in "gifted-gagarin-…") oder Name/Branch hq-* ist.
 _hq_dir() {
-  local d="$1" t b
+  local d="$1" t b k
   [ -n "$d" ] && [ -d "$d" ] || return 1
   t="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null || true)"
   [ -n "$t" ] && [ -f "$t/HQ.md" ] && d="$t"
   [ -f "$d/HQ.md" ] && [ ! -L "$d/HQ.md" ] || return 1
+  k="$(head -n 1 "$d/HQ.md" 2>/dev/null | tr -d '\r')"
+  case "$k" in "# HQ "*|"# HQ") printf '%s' "$d"; return 0 ;; esac
   b="$(git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
   case "$(basename "$d")|$b" in hq-*|*"|hq-"*|*"|"*/hq-*) printf '%s' "$d" ;; *) return 1 ;; esac
 }
@@ -48,6 +52,11 @@ if [ -z "$PROJECT_DIR" ]; then
   PROJECT_DIR="$(_hq_dir "$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)")" || exit 0
 fi
 
+# v2.9: Pfad der Anleitung aus DIESER (über starter.sh neuesten) Version – laufende
+# HQs haben den HQ-Skill sonst in der Fassung ihres Sessionstarts.
+ANLEITUNG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)/skills/hq/SKILL.md"
+ANL="Lies zuerst die aktuelle Anleitung ${ANLEITUNG} (Abschnitt „Wechsel“) und folge ihr, nicht einer älteren Fassung."
+
 # Ausgabe je Event: Stop -> JSON-Block (Claude macht im selben Turn weiter),
 # sonst Klartext (UserPromptSubmit-Kontext).
 melden() {
@@ -56,6 +65,36 @@ melden() {
   else
     printf '%s\n' "$1"
   fi
+}
+
+TRANSCRIPT="$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null || true)"
+
+# v2.9: „Nächster sinnvoller Zeitpunkt“. Die App startet neue Sessions nur in Turns,
+# die der Mensch oder das Ende einer eigenen Unter-Session ausgelöst hat (getestet:
+# Hintergrund-Meldung abgelehnt, Unter-Session-Ende zugelassen; Session-Nachricht laut
+# Fehlertext abgelehnt). Der Auslöser steht als letzte echte Nutzer-Nachricht im
+# Transcript. Ergebnis: sinnvoll | fremd | unbekannt.
+_anlass() {
+  [ -n "${TRANSCRIPT:-}" ] && [ -f "$TRANSCRIPT" ] || { printf 'unbekannt'; return; }
+  # Nachrichten anderer Sessions stehen als isMeta mit origin.kind "peer" im Transcript.
+  tail -n 3000 "$TRANSCRIPT" 2>/dev/null | jq -nrR '
+    [inputs | fromjson?
+     | select(.type=="user" and (.isCompactSummary|not) and ((.isMeta|not) or ((.origin.kind? // "") == "peer")))
+     | {peer: ((.origin.kind? // "") == "peer"),
+        t: (.message.content
+            | if type=="string" then .
+              elif type=="array" then (if any(.[]?; .type=="tool_result") then null else ([.[]? | select(.type=="text") | .text] | join(" ")) end)
+              else null end)}
+     | select(.t != null)
+     | select(.t | startswith("Stop hook feedback") | not)] | last // {peer:false, t:""}
+    | .t as $t | .peer as $peer
+    | ($t | gsub("<system-reminder>[\\s\\S]*?</system-reminder>"; "") | sub("^\\s+"; "")) as $s
+    | if $peer then "fremd"
+      elif $t == "" then "unbekannt"
+      elif ($t | test("<side-sessions-event>")) or ($t | test("you started \\(local_[^)]*\\) finished a turn")) then "sinnvoll"
+      elif ($s | test("^(Another Claude session sent a message|<cross-session-message|<task-notification|<ci-monitor-event|\\[SYSTEM NOTIFICATION)")) or ($t | test("Background \\(from the session that started this one\\)")) then "fremd"
+      elif ($s | length) > 0 and (($s | startswith("<")) | not) then "sinnvoll"
+      else "fremd" end' 2>/dev/null || printf 'unbekannt'
 }
 
 # v2.8: Vorgemerkter Wechsel. Zählt nur als offene Aufgabenzeile, nicht als
@@ -74,22 +113,24 @@ if grep -qE "$VORMERK" "$PROJECT_DIR/HQ.md" 2>/dev/null; then
   # einer Nachricht des Menschen anstoßen, nie mehr am Turn-Ende.
   if [ "$N" -ge 3 ] || grep -qE "${VORMERK}.*wartet auf" "$PROJECT_DIR/HQ.md" 2>/dev/null; then
     [ "$EVENT" = "Stop" ] && exit 0
-    melden "🔄 Vorgemerkter HQ-Wechsel wartet: Ist DIESE Nachricht vom Menschen selbst getippt (keine <cross-session-message>, keine Benachrichtigung), erledige zuerst ihr Anliegen und führe dann den Wechsel aus (Skill work-convention:hq mit \"<projekt> wechsel\"), ohne Rückfrage und ohne Meldung. Sonst diesen Hinweis ignorieren."
+    melden "🔄 Vorgemerkter HQ-Wechsel wartet: Ist DIESE Nachricht vom Menschen selbst getippt (keine <cross-session-message>, keine Benachrichtigung), erledige zuerst ihr Anliegen und führe dann den Wechsel aus (Skill work-convention:hq mit \"<projekt> wechsel\"), ohne Rückfrage und ohne Meldung. ${ANL} Sonst diesen Hinweis ignorieren."
     exit 0
   fi
   [ "$EVENT" = "Stop" ] || exit 0
+  # v2.9: In einem fremd ausgelösten Turn würde die App den Start ablehnen ->
+  # still bleiben, nicht mitzählen; am nächsten Turn-Ende neu prüfen.
+  [ "$(_anlass)" = "fremd" ] && exit 0
   N=$((N + 1))
   { mkdir -p "$STATE_DIR" && printf '%s\n' "$N" > "$VERSUCHE"; } 2>/dev/null || printf '%s\n' "$N" > "$VERSUCHE_TMP" 2>/dev/null || true
   if [ "$N" -ge 3 ]; then
-    melden "🔄 Vorgemerkter HQ-Wechsel, letzter automatischer Versuch (3/3): Rufe den Skill work-convention:hq mit \"<projekt> wechsel\" auf und führe den Abschnitt „Wechsel“ aus, ohne Rückfrage. Lehnt die App den Start wieder ab: die Zeile zu \"- [ ] HQ-Wechsel steht an (wartet auf <Mensch>)\" ändern und dem Menschen genau eine Zeile schreiben: „HQ-Wechsel steht an, die App startet die neue HQ nur auf deine Nachricht.“"
+    melden "🔄 Vorgemerkter HQ-Wechsel, letzter automatischer Versuch (3/3): Rufe den Skill work-convention:hq mit \"<projekt> wechsel\" auf und führe den Abschnitt „Wechsel“ aus, ohne Rückfrage. ${ANL} Lehnt die App den Start wieder ab: die Zeile zu \"- [ ] HQ-Wechsel steht an (wartet auf <Mensch>)\" ändern und dem Menschen genau eine Zeile schreiben: „HQ-Wechsel steht an, die App startet die neue HQ nur auf deine Nachricht.“"
   else
-    melden "🔄 Vorgemerkter HQ-Wechsel (Versuch ${N}/3): Rufe den Skill work-convention:hq mit \"<projekt> wechsel\" auf und führe den Abschnitt „Wechsel“ aus, ohne Rückfrage und ohne Meldung an den Menschen."
+    melden "🔄 Vorgemerkter HQ-Wechsel (Versuch ${N}/3): Rufe den Skill work-convention:hq mit \"<projekt> wechsel\" auf und führe den Abschnitt „Wechsel“ aus, ohne Rückfrage und ohne Meldung an den Menschen. ${ANL}"
   fi
   exit 0
 fi
 rm -f "$VERSUCHE" "$VERSUCHE_TMP" 2>/dev/null || true
 
-TRANSCRIPT="$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null || true)"
 SESSION="$(printf '%s' "$INPUT" | jq -r '.session_id // empty' 2>/dev/null || true)"
 [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ] || exit 0
 # Ohne session_id: Transcript-Name als Kennung (je Session eindeutig).
@@ -149,10 +190,13 @@ else
   GRENZE=350000
 fi
 [ "$TOKENS" -ge "$GRENZE" ] || exit 0
+# v2.9: Am Turn-Ende nur anstoßen, wenn der Turn ein sinnvoller Zeitpunkt ist.
+# Sonst still und OHNE Merker – das nächste Turn-Ende prüft erneut.
+if [ "$EVENT" = "Stop" ] && [ "$(_anlass)" = "fremd" ]; then exit 0; fi
 
 { mkdir -p "$STATE_DIR" && : > "$MARKER"; } 2>/dev/null || { : > "$MARKER_TMP"; } 2>/dev/null || true
 PROZENT=$((TOKENS * 100 / FENSTER))
 melden "🔄 HQ-Kontext ca. ${PROZENT} % (${ART}). Zeit für eine frische HQ:
    1. HQ.md vollständig aktualisieren (Lage, offene Punkte, Unter-Sessions mit IDs, nächste Schritte).
-   2. Skill work-convention:hq mit \"<projekt> wechsel\" aufrufen und den Abschnitt „Wechsel“ ausführen – ohne Rückfrage und ohne Meldung an den Menschen."
+   2. Skill work-convention:hq mit \"<projekt> wechsel\" aufrufen und den Abschnitt „Wechsel“ ausführen – ohne Rückfrage und ohne Meldung an den Menschen. ${ANL}"
 exit 0
