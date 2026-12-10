@@ -812,6 +812,22 @@ echo "justin 2026-12-10" > "$ZENTRAL/$TOR_SHA.freigabe"
 run_test_stdin "v2.3.1 merge-tor: zentrale Freigabe zaehlt" 0 "$GUARDS" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}"
 # Unsauberer Commit aus gh (Pfad-Tricks) -> harter Block
 run_test_stdin "v2.3.1 merge-tor: kaputter SHA blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}" STUB_SHA="../../../$TOR_SHA"
+# v2.3.1 Security-Review: Befehle, bei denen Wache und gh auseinanderlaufen
+# würden, blocken jetzt (Urteil für den Stub-SHA liegt vor -> vorher exit 0).
+run_test_stdin "v2.3.1 merge-tor: cd in Subshell zaehlt nicht" 2 "$GUARDS" "$(cmd_json "(cd \"$TOR\" && true) && $MERGE 42")" "${FREMD_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: cd im echo-Text zaehlt nicht" 2 "$GUARDS" "$(cmd_json "echo \"; cd $TOR\" && $MERGE 42")" "${FREMD_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: false && cd; merge blockt" 2 "$GUARDS" "$(cmd_json "false && cd $TOR; $MERGE 42")" "${FREMD_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: pushd blockt ohne -R" 2 "$GUARDS" "$(cmd_json "pushd $TOR && $MERGE 42")" "${FREMD_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: GH_REPO an anderem Befehl blockt" 2 "$GUARDS" "$(cmd_json "GH_REPO=Acme/Widget true && $MERGE 42")" "${FREMD_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: zwei Merges mit ; blocken" 2 "$GUARDS" "$(cmd_json "$MERGE 42; $MERGE 7")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: zwei Merges mit Zeilenumbruch blocken" 2 "$GUARDS" "$(cmd_json "$MERGE 7
+$MERGE 42")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: Merge-Text im echo blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42 && echo $MERGE 7")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: Backslash-Maskierung blockt" 2 "$GUARDS" "$(cmd_json "$MERGE --body a\\ 7 42")" "${TOR_ENV[@]}"
+# Erlaubt bleibt: strenge cd-Kette, GH_REPO-Präfix, beliebiger Vorspann ohne cd, -R trotz unklarem Vorspann
+run_test_stdin "v2.3.1 merge-tor: cd-Kette + GH_REPO-Praefix erlaubt" 0 "$GUARDS" "$(cmd_json "cd \"$TOR\" && cd . && GH_REPO=Acme/Widget $MERGE 42")" "${FREMD_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: Vorspann ohne cd erlaubt" 0 "$GUARDS" "$(cmd_json "git fetch && $MERGE 42 --squash")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: unklarer Vorspann + -R erlaubt" 0 "$GUARDS" "$(cmd_json "(cd /tmp && true) && $MERGE 42 -R Acme/Widget")" "${FREMD_ENV[@]}"
 rm -rf "$TOR" "$FREMD"
 
 # ---------- v2.3: HQ-Anker + HQ-Kontext ----------

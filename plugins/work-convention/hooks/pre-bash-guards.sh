@@ -192,30 +192,22 @@ if grep -qE '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'
     ORT=$(echo "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
     [ -n "$ORT" ] && [ -d "$ORT" ] || ORT="$PROJECT_DIR"
     EIN=$(printf '%s' "$CMD" | tr '\n' ';')
-    # Alles vor "gh pr merge": vorangestellte cd-Befehle der Reihe nach anwenden.
+    GRUND=""
+    # Genau EIN Merge je Befehl – sonst ist unklar, welcher PR geprüft wird.
+    ANZAHL=$(grep -oE 'gh[[:space:]]+pr[[:space:]]+merge([^[:alnum:]_-]|$)' <<<"$EIN" | wc -l | tr -d ' ')
+    [ "${ANZAHL:-0}" -gt 1 ] && GRUND="Mehr als ein 'gh pr merge' in einem Befehl – je PR einzeln mergen."
     VOR=$(printf '%s' "$EIN" | sed -E 's/gh[[:space:]]+pr[[:space:]]+merge.*//')
-    CD_FEHLT=""
-    while IFS= read -r _ziel; do
-      [ -z "$_ziel" ] && continue
-      _ziel=$(printf '%s' "$_ziel" | sed -E "s/^[\"']//; s/[\"']\$//")
-      # shellcheck disable=SC2088  # Muster sind absichtlich wörtliche Tilden
-      case "$_ziel" in
-        "~"|"~/"*) _ziel="${HOME:-}${_ziel#\~}" ;;
-        '${HOME}'*) _ziel="${HOME:-}${_ziel#\$\{HOME\}}" ;;
-        '$HOME'*) _ziel="${HOME:-}${_ziel#\$HOME}" ;;
-      esac
-      case "$_ziel" in /*) ;; *) _ziel="$ORT/$_ziel" ;; esac
-      if [ -d "$_ziel" ]; then ORT=$(cd "$_ziel" 2>/dev/null && pwd -P); else CD_FEHLT="$_ziel"; fi
-    done <<CDS
-$(printf '%s' "$VOR" | grep -oE "(^|[;&|(])[[:space:]]*cd[[:space:]]+(\"[^\"]*\"|'[^']*'|[^;&|[:space:]]+)" | sed -E "s/^[;&|(]?[[:space:]]*cd[[:space:]]+//")
-CDS
-    REPO=$(printf '%s' "$VOR" | grep -oE 'GH_REPO=[^;&|[:space:]]+' | tail -1 | sed -E "s/^GH_REPO=//; s/[\"']//g")
+    REST_ROH=$(printf '%s' "$EIN" | sed -E 's/.*gh[[:space:]]+pr[[:space:]]+merge//')
+    # Shell-Maskierung kann der Parser nicht nachbilden -> lieber blocken.
+    case "$REST_ROH" in *\\*|*"\$'"*)
+      [ -z "$GRUND" ] && GRUND="Maskierung (\\ oder \$'…') in den Merge-Argumenten – ohne Maskierung mergen." ;;
+    esac
     # Argumente von gh pr merge: Zitate ohne Leerzeichen entpacken, Texte mit
     # Leerzeichen (Betreff, Body) neutralisieren, beim nächsten Befehl abschneiden.
-    REST=$(printf '%s' "$EIN" | sed -E 's/.*gh[[:space:]]+pr[[:space:]]+merge//' \
+    REST=$(printf '%s' "$REST_ROH" \
       | sed -E "s/\"([^\"[:space:]]*)\"/\1/g; s/'([^'[:space:]]*)'/\1/g; s/\"[^\"]*\"/Q/g; s/'[^']*'/Q/g" \
       | sed -E 's/(;|&|\|).*//')
-    PR_NR=""
+    PR_NR=""; REPO=""
     set -f; set -- $REST; set +f
     while [ $# -gt 0 ]; do
       case "$1" in
@@ -228,10 +220,75 @@ CDS
       esac
       shift
     done
-    _T=""; command -v timeout >/dev/null 2>&1 && _T="timeout 20"
-    INFO=""; GRUND=""
     case "$PR_NR" in http://*|https://*) _URL_PR=1 ;; *) _URL_PR="" ;; esac
-    if [ -n "$CD_FEHLT" ] && [ -z "$REPO" ] && [ -z "$_URL_PR" ]; then
+    # Vorspann vor dem Merge: ausgewertet wird nur die strenge Form
+    #   cd <ordner> && … && [GH_REPO=<owner/repo> ]gh pr merge …
+    # Nennt der Vorspann sonst cd/pushd/popd/GH_REPO (Subshell, echo, ;, if …),
+    # ist nicht sicher, wo gh wirklich läuft -> nur mit -R oder PR-URL.
+    CDS=""; GHR=""; STRENG=1
+    case "$VOR" in *[\;\|\(\)\{\}\<\>\#\`\\]*|*'$('*) STRENG=0 ;; esac
+    case "$(printf '%s' "$VOR" | sed 's/&&//g')" in *'&'*) STRENG=0 ;; esac
+    _r="$VOR"
+    while [ "$STRENG" = 1 ]; do
+      case "$_r" in
+        *"&&"*) _seg="${_r%%&&*}"; _r="${_r#*&&}"; _letzt="" ;;
+        *) _seg="$_r"; _r=""; _letzt=1 ;;
+      esac
+      _seg=$(printf '%s' "$_seg" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+      if [ -n "$_letzt" ]; then
+        case "$_seg" in
+          "") ;;
+          GH_REPO=*) GHR="${_seg#GH_REPO=}"
+                     grep -qE '^[A-Za-z0-9._/-]+$' <<<"$GHR" || STRENG=0 ;;
+          *) STRENG=0 ;;
+        esac
+        break
+      fi
+      case "$_seg" in
+        cd[[:space:]]*) _arg=$(printf '%s' "${_seg#cd}" | sed -E 's/^[[:space:]]+//') ;;
+        *) STRENG=0; break ;;
+      esac
+      if grep -qE "^(\"[^\"]*\"|'[^']*'|[^[:space:]\"']+)\$" <<<"$_arg"; then
+        CDS="$CDS
+$_arg"
+      else
+        STRENG=0
+      fi
+    done
+    ERWAEHNT=""
+    grep -qE '(^|[^[:alnum:]_])(cd|pushd|popd)([[:space:]]|$)|GH_REPO' <<<"$VOR" && ERWAEHNT=1
+    CD_FEHLT=""
+    if [ -n "$ERWAEHNT" ] && [ "$STRENG" = 0 ]; then
+      if [ -z "$REPO" ] && [ -z "$_URL_PR" ] && [ -z "$GRUND" ]; then
+        GRUND="Vorspann vor dem Merge (cd/pushd/GH_REPO) ist nicht eindeutig – mit -R <owner/repo> oder PR-URL mergen."
+      fi
+    elif [ -n "$ERWAEHNT" ]; then
+      [ -z "$REPO" ] && REPO="$GHR"
+      while IFS= read -r _ziel; do
+        [ -z "$_ziel" ] && continue
+        case "$_ziel" in
+          \'*) _ziel="${_ziel#\'}"; _ziel="${_ziel%\'}" ;;              # wörtlich
+          \"*) _ziel="${_ziel#\"}"; _ziel="${_ziel%\"}"                  # nur $HOME
+               case "$_ziel" in '${HOME}'*) _ziel="${HOME:-}${_ziel#\$\{HOME\}}" ;; '$HOME'*) _ziel="${HOME:-}${_ziel#\$HOME}" ;; esac ;;
+          *) # shellcheck disable=SC2088  # Muster sind absichtlich wörtliche Tilden
+             case "$_ziel" in
+               "~"|"~/"*) _ziel="${HOME:-}${_ziel#\~}" ;;
+               '${HOME}'*) _ziel="${HOME:-}${_ziel#\$\{HOME\}}" ;;
+               '$HOME'*) _ziel="${HOME:-}${_ziel#\$HOME}" ;;
+             esac ;;
+        esac
+        case "$_ziel" in *'$'*|*'~'*) CD_FEHLT="$_ziel"; continue ;; esac
+        case "$_ziel" in /*) ;; *) _ziel="$ORT/$_ziel" ;; esac
+        # logisch wie die Shell (cd ohne -P), nicht physisch
+        if [ -d "$_ziel" ]; then ORT=$(cd "$_ziel" 2>/dev/null && pwd); else CD_FEHLT="$_ziel"; fi
+      done <<CDLISTE
+$CDS
+CDLISTE
+    fi
+    _T=""; command -v timeout >/dev/null 2>&1 && _T="timeout 20"
+    INFO=""
+    if [ -n "$GRUND" ]; then :
+    elif [ -n "$CD_FEHLT" ] && [ -z "$REPO" ] && [ -z "$_URL_PR" ]; then
       GRUND="Ordner aus cd nicht gefunden ($CD_FEHLT) – Repo mit -R <owner/repo> angeben."
     else
       INFO=$(cd "$ORT" 2>/dev/null && $_T gh pr view ${PR_NR:+"$PR_NR"} ${REPO:+-R "$REPO"} --json headRefOid,url -q '.headRefOid + " " + .url' 2>/dev/null | head -1)

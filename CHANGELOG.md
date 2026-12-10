@@ -15,7 +15,8 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **Merge-Tor (`pre-bash-guards.sh`, Abschnitt 4b):** Ziel-Repo und PR kommen jetzt aus `-R`/`--repo`/`--repo=`, `GH_REPO=…` oder einer PR-URL (werden an `gh pr view` durchgereicht); vorangestellte `cd <ordner> &&` (absolut, relativ, `~`, mit Anführungszeichen, mehrfach) und das `cwd` der Hook-Eingabe bestimmen den Arbeitsordner. Zahlen in `--subject`/`--body` gelten nicht mehr als PR-Nummer. Unauflösbares `cd` ohne `-R`, nicht ermittelbarer oder ungültiger Commit (nicht 40 Hex-Zeichen): weiter harter Block.
 - **Urteil unabhängig vom Arbeitsordner:** zusätzlich zentral unter `~/.claude/work-convention/abnahme/<owner>__<repo>/<sha>.json` (klein geschrieben). Liegen mehrere Urteile vor, müssen alle BESTANDEN sein; eine Freigabe (`<sha>.freigabe`) zählt in jedem der Ordner. `/abnahme` schreibt Urteil und Freigabe an beide Orte.
 - **HQ-Kontext-Hinweis:** sagt „(gemessen)“, wenn die usage der letzten Antwort zählt, und „(Schätzung)“ nur im Byte-Rückfall; direkt nach `/compact` ohne neue Antwort zählt die alte usage nicht mehr (Rückfall auf Bytes seit der Compaction).
-- 22 neue Tests (165 gesamt), davon 19 für das Merge-Tor; gh-Stub protokolliert Ordner und Argumente.
+- **Eindeutigkeit (aus dem Security-Review):** Mehr als ein `gh pr merge` in einem Befehl, Maskierung in den Merge-Argumenten oder ein Vorspann mit `cd`/`pushd`/`GH_REPO`, der nicht der strengen Form `cd <ordner> && … && [GH_REPO=… ]gh pr merge` entspricht, blocken (ohne `-R`/PR-URL). Sonst hätte die Wache einen anderen PR prüfen können, als gemergt wird. `cd` wird logisch aufgelöst wie in der Shell; `~` in Anführungszeichen nicht.
+- 34 neue Tests (177 gesamt), davon 31 für das Merge-Tor; gh-Stub protokolliert Ordner und Argumente.
 
 ## [2.3.0] — 2026-12-10
 
