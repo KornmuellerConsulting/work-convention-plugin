@@ -828,6 +828,18 @@ run_test_stdin "v2.3.1 merge-tor: Backslash-Maskierung blockt" 2 "$GUARDS" "$(cm
 run_test_stdin "v2.3.1 merge-tor: cd-Kette + GH_REPO-Praefix erlaubt" 0 "$GUARDS" "$(cmd_json "cd \"$TOR\" && cd . && GH_REPO=Acme/Widget $MERGE 42")" "${FREMD_ENV[@]}"
 run_test_stdin "v2.3.1 merge-tor: Vorspann ohne cd erlaubt" 0 "$GUARDS" "$(cmd_json "git fetch && $MERGE 42 --squash")" "${TOR_ENV[@]}"
 run_test_stdin "v2.3.1 merge-tor: unklarer Vorspann + -R erlaubt" 0 "$GUARDS" "$(cmd_json "(cd /tmp && true) && $MERGE 42 -R Acme/Widget")" "${FREMD_ENV[@]}"
+# v2.3.1 Security-Nachprüfung: gemischte Zitate, versteckte Ordnerwechsel, gh-Flags vor merge
+run_test_stdin "v2.3.1 merge-tor: gemischte Zitate schmuggeln kein -R" 2 "$GUARDS" "$(cmd_json "$MERGE --body 'a\"' --subject '\" -R Acme/Andere --admin' 42")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: gemischte Zitate schmuggeln keine URL" 2 "$GUARDS" "$(cmd_json "$MERGE 42 --body 'a\"' --subject '\" https://github.com/Acme/Andere/pull/1'")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: zitiertes 'cd' wird erkannt" 2 "$GUARDS" "$(cmd_json "'cd' $FREMD && $MERGE 42")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: c''d wird erkannt" 2 "$GUARDS" "$(cmd_json "c''d $FREMD && $MERGE 42")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: chdir wird erkannt" 2 "$GUARDS" "$(cmd_json "chdir $FREMD && $MERGE 42")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: GIT_DIR-Praefix wird erkannt" 2 "$GUARDS" "$(cmd_json "GIT_DIR=$FREMD/.git $MERGE 42")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: source/. wird erkannt" 2 "$GUARDS" "$(cmd_json ". ./umzug.sh && $MERGE 42")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: gh pr -R x merge als zweiter Merge blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42 && gh pr -R Acme/Andere merge 7")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: nur doppelte Zitate bleiben erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE 42 --subject \"Fix -R Acme/Andere 7\" --squash")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: zweiter Merge im Kommentar blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42 # $MERGE 7")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: cd ueber Variable wird erkannt" 2 "$GUARDS" "$(cmd_json "x=cd; \$x $FREMD && $MERGE 42")" "${TOR_ENV[@]}"
 rm -rf "$TOR" "$FREMD"
 
 # ---------- v2.3: HQ-Anker + HQ-Kontext ----------

@@ -194,13 +194,22 @@ if grep -qE '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'
     EIN=$(printf '%s' "$CMD" | tr '\n' ';')
     GRUND=""
     # Genau EIN Merge je Befehl – sonst ist unklar, welcher PR geprüft wird.
-    ANZAHL=$(grep -oE 'gh[[:space:]]+pr[[:space:]]+merge([^[:alnum:]_-]|$)' <<<"$EIN" | wc -l | tr -d ' ')
+    # Gezählt wird je Teilbefehl jedes gh … merge (auch "gh pr -R x merge").
+    # Zwei Zählungen, weil die breite je Teilbefehl gierig nur einen Treffer findet.
+    ANZAHL=$(grep -oE '(^|[^[:alnum:]_-])gh[[:space:]][^;&|]*merge([^[:alnum:]_-]|$)' <<<"$EIN" | wc -l | tr -d ' ')
+    ANZAHL2=$(grep -oE 'gh[[:space:]]+pr[[:space:]]+merge([^[:alnum:]_-]|$)' <<<"$EIN" | wc -l | tr -d ' ')
+    [ "${ANZAHL2:-0}" -gt "${ANZAHL:-0}" ] && ANZAHL="$ANZAHL2"
     [ "${ANZAHL:-0}" -gt 1 ] && GRUND="Mehr als ein 'gh pr merge' in einem Befehl – je PR einzeln mergen."
     VOR=$(printf '%s' "$EIN" | sed -E 's/gh[[:space:]]+pr[[:space:]]+merge.*//')
     REST_ROH=$(printf '%s' "$EIN" | sed -E 's/.*gh[[:space:]]+pr[[:space:]]+merge//')
     # Shell-Maskierung kann der Parser nicht nachbilden -> lieber blocken.
     case "$REST_ROH" in *\\*|*"\$'"*)
       [ -z "$GRUND" ] && GRUND="Maskierung (\\ oder \$'…') in den Merge-Argumenten – ohne Maskierung mergen." ;;
+    esac
+    # Gemischte Anführungszeichen (' und ") kann der Parser nicht wie die Shell
+    # paaren – ein Betreff könnte sonst ein falsches -R/eine URL einschmuggeln.
+    case "$REST_ROH" in *\'*\"*|*\"*\'*)
+      [ -z "$GRUND" ] && GRUND="Gemischte Anführungszeichen in den Merge-Argumenten – nur \" oder nur ' verwenden." ;;
     esac
     # Argumente von gh pr merge: Zitate ohne Leerzeichen entpacken, Texte mit
     # Leerzeichen (Betreff, Body) neutralisieren, beim nächsten Befehl abschneiden.
@@ -256,7 +265,10 @@ $_arg"
       fi
     done
     ERWAEHNT=""
-    grep -qE '(^|[^[:alnum:]_])(cd|pushd|popd)([[:space:]]|$)|GH_REPO' <<<"$VOR" && ERWAEHNT=1
+    # Zitate entfernt, damit 'cd' oder c''d nicht an der Erkennung vorbeikommen;
+    # $ und Backticks (x=cd; $x …) gelten ebenfalls als möglicher Ordnerwechsel.
+    _vor_nackt=$(printf '%s' "$VOR" | tr -d "\"'")
+    grep -qE '(^|[^[:alnum:]_])(cd|pushd|popd|chdir|source)([^[:alnum:]_-]|$)|(^|[;&|({[:space:]])\.[[:space:]]|GH_REPO|GIT_DIR|GIT_WORK_TREE|[$`]' <<<"$_vor_nackt" && ERWAEHNT=1
     CD_FEHLT=""
     if [ -n "$ERWAEHNT" ] && [ "$STRENG" = 0 ]; then
       if [ -z "$REPO" ] && [ -z "$_URL_PR" ] && [ -z "$GRUND" ]; then
