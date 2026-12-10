@@ -1,17 +1,19 @@
-# Hooks — Inventar (v2.4)
+# Hooks — Inventar (v2.8)
 
-17 Hook-Scripts in `plugins/work-convention/hooks/`, Wiring in
+18 Hook-Scripts in `plugins/work-convention/hooks/`, Wiring in
 `plugins/work-convention/hooks/hooks.json`. 13 davon sind bei Claude Code
 als Event-Hooks registriert (14 Registrierungen auf 7 Events; `post-tool-state.sh`
 zweimal), 4 sind git-Hook-Targets (werden
 nicht von Claude Code, sondern von echtem `git commit`/`git push` aufgerufen).
 
+**Starter (v2.8):** Jede Registrierung ruft `bash "${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh" <skript.sh>` auf. Der Starter führt das Skript der **gerade installierten** Version aus. Den Pfad liest er aus `~/.claude/plugins/installed_plugins.json`, und er läuft nur aus dem Plugin-Cache und nur bei einfachen Dateinamen. Claude Code merkt sich `${CLAUDE_PLUGIN_ROOT}` beim Sessionstart, deshalb liefen Hooks offener Sessions nach einem Update sonst bis zu `/reload-plugins` aus der alten Version. Jetzt greifen neue Wachen sofort überall. `userprompt-context-refresh.sh` erkennt das Update und gibt der Session einmal die neuen Regeln samt den Pfaden der neuen Skills. Neue Hook-Ereignisse in `hooks.json` brauchen weiterhin einen Neustart bzw. `/reload-plugins`.
+
 **Leitprinzip:** Hooks sind deterministische Guards oder ambiente Anzeigen.
 Sie blocken bei Verstoß und schweigen sonst. Kein Auto-Sync, keine Briefings,
 keine Hints — jede Ausgabezeile bei Session-Start ist Kontext, den jede
 Session bezahlt. Output nur, wenn er actionable ist. Bewusste Ausnahmen:
-`session-start-regeln.sh` (gemeinsame Arbeitsregeln, < 2000 Zeichen,
-abschaltbar) und `hq-anker.sh` (nur in HQ-Sessions).
+`session-start-regeln.sh` (gemeinsame Arbeitsregeln, < 1000 Bytes,
+abschaltbar), `userprompt-context-refresh.sh` (einmal nach einem Plugin-Update) und `hq-anker.sh` (nur in HQ-Sessions).
 
 ## Die 14 Registrierungen (`hooks.json`)
 
@@ -63,13 +65,15 @@ das heißt einen eigenen Prozess-Spawn pro Tool-Use. v2.0 bündelt das:
 - **`post-tool-state.sh`** (PostToolUse) — ersetzt 2 Einzel-Hooks: Eskalations-
   Counter (alle Tools) + HEAD-Record (nur nach Bash).
 
-## Die 17 Files
+## Die 18 Files
 
 ### SessionStart
-- `session-start-regeln.sh` *(neu v2.4, alle Quellen)* — gibt die gemeinsamen
-  Arbeitsregeln (Deutsch, seit v2.5 auch im sichtbaren Denken; Ablauf, Merge-Tor, Sprachrohr, Jetzt statt später)
-  mit dem Namen des Operators in jede Session, auch nach einer Compaction.
-  < 2000 Zeichen. Aus: Plugin-Einstellung `regeln_laden` = false oder
+- `starter.sh` *(neu v2.8)* — siehe oben: führt das Hook-Skript der installierten Version aus.
+- `session-start-regeln.sh` *(neu v2.4, v2.8 knapp)* — gibt die gemeinsamen
+  Arbeitsregeln als Auslöser (Deutsch auch in Statuszeilen und im Denken, Kriterien selbst schreiben,
+  /fertig, /abnahme, Freigabe bei Außenwirkung, Sprachrohr, Jetzt statt später, /gelernt) mit den Namen von
+  Mensch und Partner in jede Session, auch nach einer Compaction. Details stehen in den Skills.
+  Merkt sich je Session die Plugin-Version (`~/.claude/work-convention/sitzungen/<session_id>`, 14 Tage). < 1000 Bytes. Aus: Plugin-Einstellung `regeln_laden` = false oder
   `WORK_CONVENTION_REGELN=off`.
 - `session-start-ensure-git-hooks.sh` — installiert/erneuert die git-Hooks
   (commit-msg/pre-commit/pre-push) automatisch pro Session-Start. Siehe

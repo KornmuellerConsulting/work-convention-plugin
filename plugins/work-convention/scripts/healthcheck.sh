@@ -25,7 +25,10 @@ if [ -f "$PLUGIN_ROOT/hooks/hooks.json" ] && command -v jq >/dev/null 2>&1; then
   if ! jq -e . "$PLUGIN_ROOT/hooks/hooks.json" >/dev/null 2>&1; then
     err "hooks.json ist kein gültiges JSON – das legt alle Plugin-Hooks lahm"
   else
-    REFS=$(jq -r '.. | .command? // empty' "$PLUGIN_ROOT/hooks/hooks.json" | grep -o 'hooks/[A-Za-z0-9_.-]*\.sh' | sort -u)
+    # v2.8: Befehle laufen über hooks/starter.sh <skript.sh> – beide Namen zählen.
+    REFS=$(jq -r '.. | .command? // empty' "$PLUGIN_ROOT/hooks/hooks.json" \
+      | grep -oE 'hooks/[A-Za-z0-9_.-]+\.sh"? *([A-Za-z0-9_.-]+\.sh)?' | tr -d '"' \
+      | awk '{ print $1; if ($2 != "") print "hooks/" $2 }' | sort -u)
     N_REFS=$(printf '%s' "$REFS" | grep -c . | tr -d ' ')
     FEHLT=0
     for s in $REFS; do [ -f "$PLUGIN_ROOT/$s" ] || { err "in hooks.json verdrahtet, aber fehlt: $s"; FEHLT=$((FEHLT+1)); }; done

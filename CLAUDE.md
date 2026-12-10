@@ -19,7 +19,7 @@ Public Plugin-Repo + private Apps-Repo. Beide bei `KornmuellerConsulting` auf Gi
 plugins/work-convention/
   .claude-plugin/plugin.json       Plugin-Manifest
   hooks/hooks.json                 Hook-Wiring (14 Registrierungen auf 7 Events)
-  hooks/*.sh                       17 Hook-Scripts (3 Dispatcher + 4 git-Hook-Targets + 10 einzelne)
+  hooks/*.sh                       18 Hook-Scripts (Starter + 3 Dispatcher + 4 git-Hook-Targets + 10 einzelne)
   hooks/merge-tor.awk              Shell-Leser des Merge-Tors (von pre-bash-guards.sh genutzt)
   agents/*.md                      9 Subagents, alle mit Model-Pin (docs/MODEL_ROUTING.md)
   skills/<name>/SKILL.md           10 Skills (hq, lagebild, fertig, ticket, uebergabe, aufraeumen, tagesstart, gelernt, abnahme, escalate)
@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.7.4** (2026-12-10) — HQ-Wechsel: Vorbedingung (HQ.md + Titel), Auslöser nur hq-kontext oder `/hq … wechsel`, Turn-Regel korrigiert.
+**v2.8.0** (2026-12-10) — Plugin-Updates wirken sofort in laufenden Sessions (`hooks/starter.sh` + Regeln einmal nachgereicht), Regeltext auf ~700 Zeichen, `/gelernt` bringt Korrekturen als PR ins Plugin, `github-merge-tor.sh` zählt über alle Seiten, Healthcheck ohne feste Zahlen.
+
+Davor **v2.7.4** (2026-12-10) — HQ-Wechsel: Vorbedingung (HQ.md + Titel), Auslöser nur hq-kontext oder `/hq … wechsel`, Turn-Regel korrigiert.
 
 Davor **v2.7.3** (2026-12-10) — HQ-Wechsel: neue HQ ruft den HQ-Skill per Skill-Werkzeug auf (Aufruf-Sperre entfernt, Schutzsatz in der Beschreibung).
 
@@ -133,7 +135,9 @@ cd ~/Documents/Kornmueller/apps/apps/<app-name>
 claude plugin marketplace update kornmueller-empire
 claude plugin update work-convention@kornmueller-empire
 
-# 5. Wenn Hook-Verhalten geändert: Claude Code neu starten oder /reload-plugins
+# 5. Seit v2.8 nicht mehr nötig: Auto-Update holt die Version, starter.sh führt in
+#    offenen Sessions sofort die neuen Hooks aus. Nur NEUE Hook-Ereignisse in
+#    hooks.json brauchen einen Neustart bzw. /reload-plugins.
 ```
 
 ## Commit-Format

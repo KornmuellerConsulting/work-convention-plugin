@@ -9,6 +9,12 @@
   `Registered 14 hooks from 1 plugins` (Stand v2.4). Bei 0: invalides Event in `hooks.json`
   (siehe [HOOKS.md](./HOOKS.md)).
 
+### "Neue Plugin-Version wirkt in einer offenen Session nicht"
+- Seit v2.8 laufen alle Hooks über `hooks/starter.sh` und damit aus der installierten Version. Bei der nächsten Nachricht reicht die Session die neuen Regeln einmal nach („🔄 Work-Plugin … aktualisiert“).
+- Ausnahmen: Sessions, die noch mit einer Version vor 2.8 gestartet sind (einmal neu starten), und **neue** Hook-Ereignisse in `hooks.json` (Neustart oder `/reload-plugins`).
+- Installierte Version prüfen: `jq '.plugins["work-convention@kornmueller-empire"]' ~/.claude/plugins/installed_plugins.json`.
+- Auto-Update an? `jq '.extraKnownMarketplaces["kornmueller-empire"].autoUpdate' ~/.claude/settings.json` muss `true` sein.
+
 ### "Hard-Trigger lässt sich nicht aufheben"
 - Aktiviere Solver: `Aktiviere Solver-Subagent für [Problem]` oder `/escalate 2 [Problem]`
 - Oder: `/escalate reset`
