@@ -24,7 +24,7 @@ allowed-tools:
 Nur lesen. Nichts ändern, nichts senden.
 
 ## Quellen (in dieser Reihenfolge)
-1. **HQ.md:** im Worktree `hq-<projekt>` (`git worktree list | grep -i hq-`). Notiere, wie alt „Zuletzt aktualisiert“ ist.
+1. **HQ.md:** im Worktree `hq-<projekt>…` (`git worktree list | grep -i hq-`; nach Wechseln gibt es mehrere, es zählt der mit HQ.md, nicht HQ.alt.md). Notiere, wie alt „Zuletzt aktualisiert“ ist.
 2. **git:**
    - `git fetch --prune -q`
    - `git status -sb`
