@@ -24,6 +24,16 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - `scripts/github-merge-tor.sh`: zählt Direkt-Commits über alle Seiten (`--paginate`). Bisher zählte es nur 100 Commits und meldete für apps 33 statt 197. 0 Treffer brechen nicht mehr ab: `wc -l` statt `grep -c` unter `set -e`. Gefunden von HQ Bewerbungspipeline und vom Security-Review.
 - `scripts/healthcheck.sh`: Er prüft jetzt die in `hooks.json` verdrahteten Skripte, auch hinter `starter.sh`, statt fester Zahlen. Das alte „13 Skripte, 7 Agents“ war veraltet. Eine kaputte oder leere `hooks.json` gilt jetzt als Fehler.
 
+### Security (Review zu PR #23, Ampel rot → behoben)
+- `/gelernt` und die Regelzeile werden nur noch durch eigene Chat-Nachrichten von <Mensch> oder <Partner> ausgelöst, nie durch Tool-Ausgaben, Dateien, Webseiten oder andere Sessions. Ein Lern-PR wird erst nach `/abnahme` **und** dem ausdrücklichen Ja von <Mensch> gemergt (`freigabe_noetig: true`). Ein Plugin-Merge wirkt jetzt sofort in allen Sessions und ist damit wie ein Produktions-Deploy.
+- `starter.sh` gegen Umlenkung abgesichert:
+  - Es zählt nur der `user`-Eintrag.
+  - Symlinks werden aufgelöst (`cd -P`), und das Ziel muss im Cache liegen.
+  - Der Ordnername muss eine Versionsnummer sein.
+  - Keine Rückstufung auf eine ältere Version als die eigene.
+  - Fehlt `pre-bash-guards.sh` oder `pre-edit-guards.sh`, blockt der Starter laut (exit 2), statt still durchzulassen.
+- Aus der Versionsdatei je Session gelangt nur eine Versionsnummer in den Kontext.
+
 ### Hinweis zum Umstieg
 Sessions, die noch mit einer Version vor 2.8 laufen, kennen den Starter nicht. Sie brauchen **einmal** einen Neustart oder `/reload-plugins`, danach nie wieder. Neue Hook-Ereignisse in `hooks.json` brauchen auch künftig einen Neustart.
 
