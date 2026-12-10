@@ -136,9 +136,16 @@ if [ -n "$CONTENT" ]; then
     'AKIA[0-9A-Z]{16}'
     'sk_(live|test)_[a-zA-Z0-9]{24,}'
     'rk_(live|test)_[a-zA-Z0-9]{24,}'
+    # v2.2: neuere Token-Formate
+    'github_pat_[A-Za-z0-9_]{50,}'
+    'gh[ousr]_[A-Za-z0-9]{36}'
+    'xox[aprs]-[0-9A-Za-z-]{20,}'
+    'xapp-[0-9]-[A-Za-z0-9-]{20,}'
+    'pk_[0-9]{6,}_[A-Z0-9]{30,}'
+    'glpat-[A-Za-z0-9_-]{20}'
   )
   for pattern in "${SECRET_PATTERNS[@]}"; do
-    if echo "$CONTENT" | grep -qE "$pattern"; then
+    if echo "$CONTENT" | grep -qE -e "$pattern"; then
       cat <<MSG >&2
 🚫 BLOCKED: Secret-Pattern in File-Content erkannt.
 

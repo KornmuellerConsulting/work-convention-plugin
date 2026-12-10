@@ -50,18 +50,20 @@ echo "═══ App-Config (.env) ═══"
 if [ -f "$APP_DIR/.env" ]; then
   grep -qE '^APP_PROJECT_PREFIX=.+' "$APP_DIR/.env" && ok "APP_PROJECT_PREFIX gesetzt (Empire-App-Marker)" \
     || err "APP_PROJECT_PREFIX fehlt — ensure-git-hooks bleibt inaktiv, Ticket-Format undefiniert"
-  grep -qE '^CURRENT_OPERATOR="?(patrick|justin)"?' "$APP_DIR/.env" && ok "CURRENT_OPERATOR valide" \
-    || warn "CURRENT_OPERATOR sollte 'patrick' oder 'justin' sein"
+  if grep -qE '^CURRENT_OPERATOR="?(patrick|justin)"?' "$APP_DIR/.env" || [ -n "${CLAUDE_PLUGIN_OPTION_OPERATOR:-}" ]; then
+    ok "Operator gesetzt (.env oder Plugin-Einstellung)"
+  else
+    warn "Operator fehlt — Plugin-Einstellung \"Wer bist du?\" oder CURRENT_OPERATOR in .env"
+  fi
 else
   warn ".env fehlt — cp .env.example .env (APP_PROJECT_PREFIX nötig für git-Hooks)"
 fi
 
 echo ""
 echo "═══ Tacho & Selbstversorgung (v2.1) ═══"
+# v2.2: Statusline ist optional (nur Terminal; in der Desktop-App nicht sichtbar) — keine Warnung mehr.
 if jq -e '.statusLine' "$HOME/.claude/settings.json" >/dev/null 2>&1; then
-  ok "Statusline konfiguriert (~/.claude/settings.json)"
-else
-  warn "Statusline nicht konfiguriert — Opt-in-Snippet: docs/STATUSLINE.md im Plugin-Repo"
+  ok "Statusline konfiguriert (optional, nur Terminal)"
 fi
 if [ -f "$HOME/.claude/.work-convention-last-update-check" ]; then
   ok "Self-Update-Hook ist gelaufen (Marker vorhanden)"

@@ -18,13 +18,14 @@ in den Apps.
 
 | Agent | Modell | Effort | Rationale |
 |---|---|---|---|
-| `solver` | `opus` | high | Layer-2-Eskalation nach 3+ Fails. Härtestes Denken im System — wird nie runtergestuft. |
+| `solver` | `opus` | xhigh | Layer-2-Eskalation nach 3+ Fails. Härtestes Denken im System — wird nie runtergestuft. |
 | `deployer` | `opus` | high | Production-Deploys. Läuft selten und kurz, ein Downgrade spart kaum Tokens, riskiert aber viel. |
 | `builder` | `sonnet` | high | Implementiert ein Ticket mit definierten Acceptance-Criteria. Hohes Effort gleicht die Denkarbeit aus. |
 | `debugger` | `sonnet` | high | Repro, Isolation und Bisect sind mechanisch; die Root-Cause-Hypothese braucht Effort, nicht das größte Modell. |
 | `researcher` | `sonnet` | medium | Lese-lastigster Agent. Viele Quellen sichten und zu einer Tradeoff-Tabelle kondensieren ist Zusammenfassung, nicht Erfindung. |
 | `reviewer` | `haiku` | medium | Checklisten-Drift-Detection auf Abruf (bis v1.3 im 30-Min-Takt angemahnt), Blast-Radius null (schreibt nur ein Finding-File). |
-| `scout` | `haiku` | low | Read-only Such-Worker. Liest viel, gibt wenig zurück. |
+| `tester` | `sonnet` | high | Ende-zu-Ende mit Beleg (Playwright, Maestro, Bruno). Viel Ausführen, wenig Urteil – Sonnet reicht, Effort hoch für saubere Repros. (v2.2) |
+| `security-reviewer` | `opus` | high | Sicherheitsprüfung vor PR/Deploy. Ein übersehenes Risiko ist teurer als die Tokens. Nur Bericht, kein Code. (v2.2) |
 
 ## Das Prinzip dahinter
 
@@ -35,16 +36,9 @@ Blast-Radius** hat.
 Das ist bewusst nicht „alles billig". `solver` und `deployer` stehen fest auf Opus,
 weil dort ein schlechteres Ergebnis teurer ist als die gesparten Tokens.
 
-## Der `scout` — und wann er sich NICHT lohnt
+## `scout` entfernt (v2.2)
 
-`scout` ist der Worker für große mechanische Lese-Jobs: „finde alle Stellen die X
-nutzen", „welche Files hängen an Y". Er hat kein Edit/Write, gibt `path:line` plus
-maximal drei Zeilen Kontext pro Treffer zurück und interpretiert nichts.
-
-**Ein Subagent hat Spawn-Overhead.** Eine kleine Grep-Aufgabe an `scout` zu geben
-kostet mehr, als sie inline zu erledigen. Er lohnt sich erst, wenn viele Files
-gelesen werden müssen, das Ergebnis aber eine kurze Liste ist. Die `description`
-im Frontmatter sagt das explizit, damit der Hauptthread nicht reflexhaft delegiert.
+Claude Code bringt einen eingebauten `Explore`-Agenten für große Lese- und Such-Jobs mit. `scout` war dazu doppelt und wurde in v2.2 entfernt – weniger Auswahl macht die Agenten-Wahl treffsicherer.
 
 ## Advisor
 

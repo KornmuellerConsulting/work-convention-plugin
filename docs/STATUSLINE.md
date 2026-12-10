@@ -1,4 +1,6 @@
-# Statusline — Tacho fürs Abo (v2.1)
+# Statusline — Tacho fürs Abo (v2.1, optional)
+
+> **v2.2:** Die Statusline erscheint nur im Terminal-Claude, nicht in der Claude-Desktop-App. Sie ist optional; der Healthcheck warnt nicht mehr, wenn sie fehlt.
 
 Eine Zeile im Claude-Code-Footer: **Modell | Kontext-% | 5h-Limit-% |
 Wochen-Limit-%**. Kontext-% mit Farbschwellen (grün < 50, gelb < 75, rot ab 75).

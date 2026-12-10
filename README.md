@@ -14,9 +14,15 @@ claude plugin marketplace add KornmuellerConsulting/work-convention-plugin
 claude plugin install work-convention@kornmueller-empire
 ```
 
-## Was das Plugin liefert (v2.1 — Tacho & Selbstversorgung)
+## Was das Plugin liefert (v2.2)
 
-- **7 Subagents mit Model-Pins** — Builder, Solver (Layer 2), Reviewer, Researcher, Debugger, Deployer, Scout. Der direkteste Hebel auf Abo-Limits: Lese- und Review-Arbeit läuft auf haiku/sonnet, nur Solver/Deployer auf opus ([Routing + Rationale](docs/MODEL_ROUTING.md))
+- **9 Skills** — `/hq`, `/lagebild`, `/fertig`, `/ticket`, `/uebergabe`, `/aufraeumen`, `/tagesstart`, `/gelernt`, `/escalate` (Skills ersetzen das alte Command-Format)
+- **Plugin-Einstellungen (`userConfig`)** — Operator, ntfy, Slack, Produktions-Kennungen, Push-Schalter; Geheimes im Schlüsselbund
+- **Handy-Push über ntfy** — bei `/escalate 3` und wenn eine Session auf dich wartet
+
+### Aus v2.1
+
+- **8 Subagents mit Model-Pins** — Builder, Solver (Layer 2), Reviewer, Researcher, Debugger, Deployer, Tester, Security-Reviewer (v2.2: Scout entfernt, eingebauter Explore-Agent übernimmt). Der direkteste Hebel auf Abo-Limits: Lese- und Review-Arbeit läuft auf haiku/sonnet, nur Solver/Deployer auf opus ([Routing + Rationale](docs/MODEL_ROUTING.md))
 - **Selbstinstallierende git-Hooks** — Ticket-ID-Zwang, gitleaks-Secret-Scan, Branch-Fresh + Tests vor Push. Installieren und aktualisieren sich pro Session-Start selbst (nur in Empire-Apps, fremde Repos bleiben unberührt)
 - **Selbst-updatendes Plugin** — 1x/24h zieht ein detachter Hintergrund-Job neue Versionen in den Cache; beim nächsten Session-Start genau eine Zeile „Neustart aktiviert sie". Abschaltbar per `WORK_CONVENTION_AUTO_UPDATE=off`
 - **Statusline-Tacho** — Modell | Kontext-% (Farbschwellen) | 5h-Limit-% | Wochen-Limit-% als ambiente Anzeige, null Kontext-Kosten. Opt-in-Einzeiler: [docs/STATUSLINE.md](docs/STATUSLINE.md)
@@ -49,7 +55,7 @@ work-convention-plugin/
 │   └── work-convention/      ← Das eigentliche Plugin
 │       ├── .claude-plugin/plugin.json
 │       ├── agents/           ← 7 Subagents (alle model-gepinnt)
-│       ├── commands/         ← /escalate
+│       ├── skills/           ← 9 Skills (/hq, /lagebild, /fertig, …)
 │       ├── hooks/            ← 13 Hook-Scripts + hooks.json (9 Registrierungen)
 │       └── scripts/          ← install-git-hooks.sh, healthcheck.sh, statusline.sh, notify.sh
 ├── templates/                ← CLAUDE.md, BLOCKERS/DECISIONS-Templates

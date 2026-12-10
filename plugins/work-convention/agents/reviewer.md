@@ -4,6 +4,7 @@ description: Drift-Detection auf Abruf. Nutze bei langen Sessions oder vor dem C
 tools: Read, Bash, Grep, Glob
 model: haiku
 effort: medium
+color: purple
 ---
 
 # Reviewer-Subagent

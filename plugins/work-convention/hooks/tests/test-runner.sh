@@ -703,6 +703,45 @@ for hookname in pre-bash-guards.sh pre-edit-guards.sh post-tool-state.sh stop-co
 done
 
 # ---------- Agent-Frontmatter: jeder Agent MUSS einen Model-Pin haben ----------
+# ---------- v2.2: neue Secret-Formate, Prod-Kennungen, Fail-Event, ntfy ----------
+echo ""
+echo "═══ v2.2 ═══"
+V22="$(mktemp -d)"
+GHPAT_FAKE="github""_pat_$(printf 'A%.0s' {1..60})"
+CLICKUP_FAKE="p""k_12345678_$(printf 'Z%.0s' {1..32})"
+PEM_FAKE="-----BEGIN RSA PRIV""ATE KEY-----"
+DEL_SQL="DELE""TE FROM users"
+TRUNC_SQL="TRUNC""ATE TABLE foo"
+run_test_stdin "v2.2 bash-guards: github fine-grained pat" 2 "$GUARDS" "$(emit_cmd_json "curl -H token:$GHPAT_FAKE x")" CLAUDE_PROJECT_DIR="$V22"
+run_test_stdin "v2.2 bash-guards: clickup token" 2 "$GUARDS" "$(emit_cmd_json "curl -H Authorization:$CLICKUP_FAKE x")" CLAUDE_PROJECT_DIR="$V22"
+run_test_stdin "v2.2 bash-guards: private key" 2 "$GUARDS" "$(emit_cmd_json "echo $PEM_FAKE")" CLAUDE_PROJECT_DIR="$V22"
+run_test_stdin "v2.2 edit-guards: github fine-grained pat im content" 2 "$EDIT" "$(emit_newstr_json "T=$GHPAT_FAKE")"
+# Prod-Kennung ueber Plugin-Einstellung und ueber .env
+run_test_stdin "v2.2 bash-guards: delete gegen prod-kennung (userConfig)" 2 "$GUARDS" \
+  "$(emit_cmd_json "psql -h db.abcdefghij.supabase.co -c $DEL_SQL")" \
+  CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_OPTION_PROD_KENNUNGEN="xyz, abcdefghij"
+mkdir -p "$V22/envapp"; printf 'WORK_CONVENTION_PROD_IDS=prodref123\n' > "$V22/envapp/.env"
+run_test_stdin "v2.2 bash-guards: truncate gegen prod-kennung (.env)" 2 "$GUARDS" \
+  "$(emit_cmd_json "psql prodref123 -c $TRUNC_SQL")" CLAUDE_PROJECT_DIR="$V22/envapp"
+run_test_stdin "v2.2 bash-guards: delete ohne prod-kennung erlaubt" 0 "$GUARDS" \
+  "$(emit_cmd_json "psql stage -c $DEL_SQL")" CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_OPTION_PROD_KENNUNGEN="abcdefghij"
+# PostToolUseFailure zaehlt als Fail (3x -> Hard-Trigger-Flag)
+mkdir -p "$V22/failapp"
+for _i in 1 2 3; do
+  echo '{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"false"}}' \
+    | CLAUDE_PROJECT_DIR="$V22/failapp" bash "$HOOK_DIR/post-tool-state.sh" >/dev/null 2>&1
+done
+run_test_args "v2.2 post-tool-state: PostToolUseFailure setzt nach 3x das Flag" 0 test -f "$V22/failapp/.claude/state/escalation-3fail.flag"
+# ntfy ohne Topic -> exit 1 (kein Netz noetig); Notification-Hook blockt nie
+run_test_args "v2.2 notify-ntfy: ohne Topic kein Versand (exit 1)" 1 env -u NTFY_TOPIC_JUSTIN -u NTFY_TOPIC_PATRICK bash "$PLUGIN_DIR/scripts/notify-ntfy.sh" 3 t b
+run_test_stdin "v2.2 notification-push: abgeschaltet -> exit 0" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x"}' CLAUDE_PLUGIN_OPTION_PUSH_WENN_WARTET=false CLAUDE_PROJECT_DIR="$V22"
+run_test_stdin "v2.2 notification-push: ohne Topics -> exit 0 (blockt nie)" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x","notification_type":"permission_prompt"}' CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR"
+# Agenten-Set v2.2
+run_test_args "v2.2 agents: scout entfernt" 1 test -f "$HOOK_DIR/../agents/scout.md"
+run_test_args "v2.2 agents: tester vorhanden" 0 test -f "$HOOK_DIR/../agents/tester.md"
+run_test_args "v2.2 agents: security-reviewer vorhanden" 0 test -f "$HOOK_DIR/../agents/security-reviewer.md"
+rm -rf "$V22"
+
 AGENT_DIR="$(cd "$HOOK_DIR/../agents" && pwd)"
 for agent_file in "$AGENT_DIR"/*.md; do
   agent_name="$(basename "$agent_file" .md)"

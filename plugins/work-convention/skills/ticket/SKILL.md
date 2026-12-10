@@ -1,0 +1,44 @@
+---
+name: ticket
+description: "Neues Ticket mit dem richtigen Präfix anlegen, die Nummer sicher reservieren (Remote-Branches, PR-Titel, Issues prüfen) und den Branch <type>/<PREFIX>-<nr>-<slug> sofort pushen. Nutzen bei „neues Ticket“, „Ticket anlegen“, „mach ein Ticket für …“, „Branch für …“, oder wenn für eine Arbeit noch keine Ticket-ID da ist."
+argument-hint: "[type] <titel>"
+---
+
+# Ticket anlegen und Nummer reservieren
+
+Es gab schon doppelte Nummern. Darum: erst prüfen, dann sofort pushen.
+
+## Ablauf
+1. **Präfix bestimmen** (das erste, was zutrifft):
+   - `APP_PROJECT_PREFIX` in `${CLAUDE_PROJECT_DIR}/.env`
+   - die Projekt-CLAUDE.md
+   - das häufigste Präfix in `git log --format=%s -100`
+
+   Ist es danach unklar: einmal fragen.
+2. **Type:** `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `perf` oder `style`. Aus `$ARGUMENTS` oder aus dem Inhalt ableiten.
+3. **Höchste vergebene Nummer finden** (`P` = Präfix):
+   ```bash
+   git fetch --prune origin -q
+   { git branch -r; git log --all --format=%s;
+     gh pr list --state all --limit 1000 --json title,headRefName --jq '.[]|.title+" "+.headRefName';
+     gh issue list --state all --limit 1000 --json title --jq '.[].title';
+   } | grep -oE "\b$P-[0-9]+" | sed "s/$P-//" | sort -n | tail -1
+   ```
+   Nutzt das Projekt ClickUp (steht in der Projekt-CLAUDE.md oder im Memory): dort ebenfalls nach `P-` suchen.
+   Neue Nummer = Maximum + 1.
+4. **Branch sofort reservieren:**
+   ```bash
+   git switch -c <type>/<P>-<nr>-<slug> origin/main
+   git push -u origin HEAD
+   ```
+   - `slug`: kurz, klein geschrieben, mit Bindestrichen, ohne Umlaute.
+   - Scheitert der Push, weil es den Branch schon gibt: Nummer + 1 und Schritt 4 wiederholen.
+5. **Ticket anlegen:**
+   - Wenn das Projekt ClickUp nutzt: ClickUp-Task über MCP in der Liste des Projekts anlegen, Titel `<P>-<nr>: <titel>`.
+   - Sonst: `gh issue create --title "<P>-<nr>: <titel>" --body "<Ziel, Kontext, was fertig heißt>"`
+6. **Melden** (2 Zeilen): Ticket-ID mit Link und Branch-Name. In einer HQ: unter „Offene Punkte“ in HQ.md eintragen.
+
+## Harte Regeln
+- Keine Nummer ohne die Prüfung aus Schritt 3.
+- Zwischen Prüfung und Push nichts anderes tun.
+- Commits auf dem Branch: `<type>(<P>-<nr>): …`

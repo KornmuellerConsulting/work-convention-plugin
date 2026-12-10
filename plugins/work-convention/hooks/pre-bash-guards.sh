@@ -50,9 +50,18 @@ SECRET_PATTERNS=(
   'pk_(live|test)_[a-zA-Z0-9]{24,}'
   'rk_(live|test)_[a-zA-Z0-9]{24,}'
   'sk_(live|test)_[a-zA-Z0-9]{24,}'
+  # v2.2: neuere Token-Formate
+  'github_pat_[A-Za-z0-9_]{50,}'
+  'gh[ousr]_[A-Za-z0-9]{36}'
+  'xox[aprs]-[0-9A-Za-z-]{20,}'
+  'xapp-[0-9]-[A-Za-z0-9-]{20,}'
+  'pk_[0-9]{6,}_[A-Z0-9]{30,}'
+  '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----'
+  'glpat-[A-Za-z0-9_-]{20}'
+  'AC[a-f0-9]{32}'
 )
 for pattern in "${SECRET_PATTERNS[@]}"; do
-  if echo "$CMD" | grep -qE "$pattern"; then
+  if echo "$CMD" | grep -qE -e "$pattern"; then
     cat <<MSG >&2
 🚫 BLOCKED: Bash-Command enthält Secret-Pattern.
 
@@ -64,9 +73,41 @@ MSG
     exit 2
   fi
 done
+# v2.2: gitleaks (hunderte Muster) als zweite Stufe, falls installiert.
+# Nur bei Befehlen ab 20 Zeichen — kurze Befehle koennen kein Token tragen.
+if [ "${#CMD}" -ge 20 ] && command -v gitleaks >/dev/null 2>&1; then
+  if ! printf '%s' "$CMD" | gitleaks stdin --no-banner --redact --log-level error >/dev/null 2>&1; then
+    cat <<MSG >&2
+🚫 BLOCKED: gitleaks erkennt ein Geheimnis im Bash-Command.
+
+Lösung: Secrets via Env-Var (\$VAR_NAME) aus .env — niemals inline.
+MSG
+    exit 2
+  fi
+fi
 
 # --- 3. Destruktiv + Prod ----------------------------------------------------
-if echo "$CMD" | grep -qiE '\b(prod|production|live)\b'; then
+# v2.2: Prod-Bezug auch über echte Kennungen (z. B. Supabase-Projekt-Ref,
+# Prod-Host). Quelle: Plugin-Einstellung prod_kennungen (userConfig,
+# CLAUDE_PLUGIN_OPTION_PROD_KENNUNGEN) und/oder WORK_CONVENTION_PROD_IDS in
+# der App-.env; kommagetrennt.
+PROD_IDS="${CLAUDE_PLUGIN_OPTION_PROD_KENNUNGEN:-}"
+if [ -f "$PROJECT_DIR/.env" ]; then
+  ENV_IDS=$(grep -E '^WORK_CONVENTION_PROD_IDS=' "$PROJECT_DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'"'"'')
+  PROD_IDS="${PROD_IDS:+$PROD_IDS,}${ENV_IDS}"
+fi
+PROD_HIT=0
+# Ohne Arrays (bash 3.2 + set -u bricht bei leerem Array ab).
+_rest="$PROD_IDS"
+while [ -n "$_rest" ]; do
+  _id="${_rest%%,*}"
+  case "$_rest" in *,*) _rest="${_rest#*,}" ;; *) _rest="" ;; esac
+  _id="$(printf '%s' "$_id" | tr -d '[:space:]')"
+  if [ -n "$_id" ]; then
+    case "$CMD" in *"$_id"*) PROD_HIT=1 ;; esac
+  fi
+done
+if [ "$PROD_HIT" = 1 ] || echo "$CMD" | grep -qiE '\b(prod|production|live)\b'; then
   DESTRUCTIVE_PATTERNS=(
     'DROP[[:space:]]+TABLE'
     'DROP[[:space:]]+DATABASE'
@@ -106,7 +147,8 @@ if echo "$CMD" | grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*m
   if [ -f "$PROJECT_DIR/.env" ]; then
     OPERATOR=$(sed -n 's/^CURRENT_OPERATOR=//p' "$PROJECT_DIR/.env" 2>/dev/null | head -1 | tr -d '"'"'")
   fi
-  OPERATOR="${OPERATOR:-unknown}"
+  # v2.2: Fallback auf die Plugin-Einstellung "Wer bist du?" (userConfig)
+  OPERATOR="${OPERATOR:-${CLAUDE_PLUGIN_OPTION_OPERATOR:-unknown}}"
   LOCK_FILE="$STATE_DIR/migration.lock"
   if [ -f "$LOCK_FILE" ]; then
     HOLDER=$(cat "$LOCK_FILE" 2>/dev/null)
