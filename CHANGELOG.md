@@ -14,6 +14,8 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 ### Behoben
 - `skills/hq` (Wechsel, Auslöser): Der Wechsel läuft nur in einem Turn, den der Mensch ausgelöst hat (`/hq <projekt> wechsel` oder eine Nachricht mit dem `hq-kontext`-Hinweis). Im Live-Test mit 2.7.0 hat die App `start_session` abgelehnt, als der Abschluss eines Hintergrund-Befehls den Turn ausgelöst hatte. Sonst wird nur vorbereitet, und das Paket läuft in der nächsten Nachricht des Menschen, ohne ihn darauf anzusprechen.
 - `skills/hq` (Ablauf 2, Kopie scheitert): Die gescheiterte neue HQ baut selbst zurück. Sie holt die Vorgängerin aus dem Archiv, macht `HQ.alt.md` wieder zu `HQ.md` und setzt den Titel zurück. Pin und Unter-Sessions gehen an die Vorgängerin zurück, und die Vorgängerin erfährt, dass sie wieder HQ ist. Erst danach geht eine Zeile an den Menschen. „Vorgängerin ist schon archiviert“ heißt jetzt „archiviert sich im selben Zug“.
+- Rückbau ohne Wettlauf: Die gescheiterte HQ wartet zuerst bis zu ca. 2 Minuten, bis die Vorgängerin ihr Paket beendet hat und archiviert ist. Sonst würde die Vorgängerin danach noch auf die gescheiterte HQ umleiten und sich archivieren, und es gäbe keine aktive HQ mehr. Ist sie nach 2 Minuten nicht archiviert, wird nicht zurückgebaut, und der Mensch bekommt eine Zeile. Befund aus der Abnahme.
+- Auslöser präzisiert: Es zählt nur, wer den Turn ausgelöst hat, nicht ob der `hq-kontext`-Hinweis dranhängt. Wird das Paket verschoben, zieht die HQ direkt davor HQ.md nach und beendet inzwischen gestartete Hintergrundaufgaben.
 - CHANGELOG 2.7.0: Punkt 1 sagte noch, die alte HQ melde sich beim Menschen. Das widersprach Schritt 8 („Still bleiben“).
 
 ## [2.7.0] — 2026-12-10
