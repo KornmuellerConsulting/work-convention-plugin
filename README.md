@@ -55,9 +55,9 @@ work-convention-plugin/
 ├── plugins/
 │   └── work-convention/      ← Das eigentliche Plugin
 │       ├── .claude-plugin/plugin.json
-│       ├── agents/           ← 7 Subagents (alle model-gepinnt)
-│       ├── skills/           ← 9 Skills (/hq, /lagebild, /fertig, …)
-│       ├── hooks/            ← 13 Hook-Scripts + hooks.json (9 Registrierungen)
+│       ├── agents/           ← 9 Subagents (alle model-gepinnt)
+│       ├── skills/           ← 10 Skills (/hq, /lagebild, /fertig, …)
+│       ├── hooks/            ← 18 Hook-Scripts + hooks.json (14 Registrierungen, alle über starter.sh)
 │       └── scripts/          ← install-git-hooks.sh, healthcheck.sh, statusline.sh, notify.sh
 ├── templates/                ← CLAUDE.md, BLOCKERS/DECISIONS-Templates
 ├── docs/                     ← MODEL_ROUTING.md, HOOKS.md, ESCALATION.md, etc.

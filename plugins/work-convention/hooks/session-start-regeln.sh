@@ -10,7 +10,7 @@
 # Name des Menschen kommt aus der Plugin-Einstellung "operator" (Rückfall:
 # CURRENT_OPERATOR in der App-.env). Abschalten: Plugin-Einstellung
 # regeln_laden = false oder WORK_CONVENTION_REGELN=off (Env bzw. App-.env).
-# Bewusst kurz (< 2000 Zeichen): jede Zeile kostet in jeder Session Tokens.
+# Bewusst knapp (v2.8: ~700 Zeichen, Grenze 1000): jede Zeile kostet in jeder Session.
 # =============================================================================
 set -uo pipefail
 
@@ -25,25 +25,42 @@ SCHALTER="${WORK_CONVENTION_REGELN:-$(_env WORK_CONVENTION_REGELN)}"
 case "$(printf '%s' "$SCHALTER" | tr '[:upper:]' '[:lower:]')" in off|false|0|nein|no) exit 0 ;; esac
 case "$(printf '%s' "${CLAUDE_PLUGIN_OPTION_REGELN_LADEN:-true}" | tr '[:upper:]' '[:lower:]')" in off|false|0|nein|no) exit 0 ;; esac
 
+# v2.8: Version je Session unter ~/.claude/work-convention/sitzungen/<session_id>
+merke_version() {
+  local sid wurzel ver d
+  sid="$(printf '%s' "$1" | jq -r '.session_id // empty' 2>/dev/null || true)"
+  case "$sid" in ""|*[!A-Za-z0-9_-]*) return 0 ;; esac
+  wurzel="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+  ver="$(jq -r '.version // empty' "$wurzel/.claude-plugin/plugin.json" 2>/dev/null || true)"
+  [ -n "$ver" ] || return 0
+  d="${HOME}/.claude/work-convention/sitzungen"
+  mkdir -p "$d" 2>/dev/null && printf '%s\n' "$ver" > "$d/$sid" 2>/dev/null
+  find "$d" -type f -mtime +14 -delete 2>/dev/null || true
+}
+
 # Plugin-Einstellung zuerst (wer an diesem Rechner sitzt), App-.env als Rückfall.
 OP="${CLAUDE_PLUGIN_OPTION_OPERATOR:-}"
 [ -n "$OP" ] || OP="$(_env CURRENT_OPERATOR)"
 case "$(printf '%s' "$OP" | tr '[:upper:]' '[:lower:]')" in
-  justin)  MENSCH="Justin";  KOPF="<Mensch> = Justin (Operator dieser Session) · <Partner> = Patrick" ;;
-  patrick) MENSCH="Patrick"; KOPF="<Mensch> = Patrick (Operator dieser Session) · <Partner> = Justin" ;;
+  justin)  MENSCH="Justin";  PARTNER="Patrick"; KOPF="Mensch: Justin · Partner: Patrick" ;;
+  patrick) MENSCH="Patrick"; PARTNER="Justin";  KOPF="Mensch: Patrick · Partner: Justin" ;;
   # Ohne Operator: Platzhalter wörtlich lassen (liest sich wie in den Skills).
-  *)       MENSCH="<Mensch>"; KOPF="<Mensch> = dein Operator (Plugin-Einstellung operator fehlt) · <Partner> = der andere Co-Founder" ;;
+  *)       MENSCH="<Mensch>"; PARTNER="<Partner>"; KOPF="Mensch: <Mensch> (Plugin-Einstellung operator fehlt) · Partner: <Partner>" ;;
 esac
 
+# v2.8: Nur Auslöser – Details stehen in den Skills (/fertig, /abnahme, /hq, /ticket,
+# /gelernt) und werden erzwungen von den Wachen. Jede Zeile kostet in jeder Session.
 cat <<REGELN
-## Arbeitsregeln (work-convention, gelten für Justin und Patrick)
-${KOPF}
-- Sprache: Deutsch in jeder Nachricht, Frage, Zusammenfassung und im sichtbaren Denken – auch nach langen Strecken englischer Werkzeugausgaben, Code oder Suchergebnisse. Vor jeder Nachricht prüfen: Ist sie deutsch? Code, Befehle, Dateinamen bleiben wie im Projekt.
-- Ablauf: planen → bauen → testen → abnehmen → mergen. Akzeptanzkriterien (2–6 prüfbare Punkte, auch was nicht dazugehört) schreibst du selbst ins Ticket bzw. den PR und zeigst sie – nicht vorher fragen.
-- Getestet heißt: Unit-Tests grün, neue Funktion einmal Ende-zu-Ende mit echten Daten (bei Außenwirkung als Trockenlauf), Beleg festgehalten. Vor dem Merge ehrlich auflisten: getestet / nicht getestet.
-- Merge-Tor: gemergt wird nur nach bestandener /abnahme für genau den aktuellen Commit. Ausdrückliche Freigabe von ${MENSCH} zusätzlich nur bei Außenwirkung (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploys/-Migrationen) oder rotem Security-Befund. In HQ-Projekten nimmt die HQ ab und mergt.
-- Außenwirkung startet nach dem Merge klein (z. B. 1–2 pro Tag) und wird gemeinsam geprüft, bevor es hochgefahren wird.
-- Ein Sprachrohr: Pro Projekt spricht nur die HQ bzw. Mutter-Session mit ${MENSCH}. Sie klärt so viel wie möglich selbst und reicht nur gebündelt weiter, was wirklich nur ${MENSCH} tun oder entscheiden kann. Unter-Sessions schicken Fragen, Blocker, Zugänge und Ergebnisse per send_message an die Session, die sie startete, fragen ${MENSCH} nie selbst und warten nie in der eigenen Session. Jeder Brief für eine Unter-Session nennt diese Regel und die ID der Mutter-Session.
-- Jetzt statt später: nichts verschieben, was jetzt sicher geht; wartet ein Schritt auf eine Bedingung, führe sie aktiv herbei. Geht es nicht sofort: in einem Satz, was fehlt und was ${MENSCH} tun kann. Fristen in Stunden denken.
+## Regeln (work-convention) · ${KOPF}
+- Deutsch, immer: jede Nachricht, Statuszeile, sichtbares Denken – gerade nach englischen Ausgaben. Code, Befehle, Dateinamen bleiben wie im Projekt.
+- Akzeptanzkriterien schreibst du selbst, ohne zu fragen. Fertig erst nach /fertig, gemergt erst nach /abnahme.
+- Außenwirkung, Prod oder roter Security-Befund: zusätzlich ein Ja von ${MENSCH}, danach klein starten.
+- Frag ${MENSCH} nur, was wirklich nur ${MENSCH} tun oder entscheiden kann – gebündelt. Unter-Sessions fragen nie ${MENSCH} und warten nie, sie melden alles ihrer Mutter-Session; jeder Brief nennt diese Regel und die Mutter-ID.
+- Jetzt statt später: Bedingungen selbst herbeiführen, Fristen in Stunden. Geht es nicht: ein Satz, was fehlt und was ${MENSCH} tun kann.
+- Korrigiert dich ${MENSCH} oder ${PARTNER} im Chat: sofort umstellen, /gelernt, Regeln für alle als PR ins Plugin (Merge nach Ja).
 REGELN
+
+# v2.8: Version dieser Session merken – userprompt-context-refresh.sh erkennt
+# daran ein Plugin-Update und reicht die neuen Regeln einmal nach.
+merke_version "$INPUT"
 exit 0

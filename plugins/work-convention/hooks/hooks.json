@@ -5,23 +5,23 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-regeln.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" session-start-regeln.sh"
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-ensure-git-hooks.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" session-start-ensure-git-hooks.sh"
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-advisor-cleanup.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" session-start-advisor-cleanup.sh"
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-check-update.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" session-start-check-update.sh"
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/hq-anker.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" hq-anker.sh"
           }
         ]
       },
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-compact-anchor.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" session-start-compact-anchor.sh"
           }
         ]
       }
@@ -40,11 +40,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/userprompt-context-refresh.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" userprompt-context-refresh.sh"
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/hq-kontext.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" hq-kontext.sh"
           }
         ]
       }
@@ -55,7 +55,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-bash-guards.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" pre-bash-guards.sh"
           }
         ]
       },
@@ -64,7 +64,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-edit-guards.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" pre-edit-guards.sh"
           }
         ]
       }
@@ -74,7 +74,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-state.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" post-tool-state.sh"
           }
         ]
       }
@@ -84,7 +84,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-completeness.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" stop-completeness.sh"
           }
         ]
       }
@@ -94,7 +94,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-state.sh\""
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" post-tool-state.sh"
           }
         ]
       }
@@ -104,7 +104,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notification-push.sh\"",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" notification-push.sh",
             "async": true
           }
         ]
