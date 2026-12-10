@@ -233,6 +233,9 @@ run_test_stdin "regression: neuanlage settings.json ohne wiring-keys erlaubt" 0 
 rm -rf "$T9"
 
 # Leeres/kaputtes stdin darf den Fail-Counter nicht hochzählen.
+# v2.6.1: STATE wurde erst weiter unten gesetzt – unter set -u brach die Zeile ab,
+# und der Test lief leer durch (prüfte einen nie gestarteten Hook).
+STATE="$HOOK_DIR/post-tool-state.sh"
 T10="$(mktemp -d)"
 echo '' | env CLAUDE_PROJECT_DIR="$T10" bash "$STATE" >/dev/null 2>&1
 if ! skip "regression: leeres stdin zaehlt nicht als fail"; then
@@ -1099,8 +1102,67 @@ run_grund "v2.5.2 merge-tor: M=mer''ge maskiert blockt weiter" "unklarer Form" "
 run_grund "v2.5.2 merge-tor: { gh pr merge } blockt weiter" "unklarer Form" "$(cmd_json "{ $MERGE 7; }")" "${TOR_ENV[@]}"
 run_grund "v2.5.2 merge-tor: echo merge | xargs gh pr blockt weiter" "unklarer Form" "$(cmd_json "echo ""merge 7 | xargs gh pr")" "${TOR_ENV[@]}"
 run_grund "v2.5.2 abnahme: [[ mit \$(…) im Subskript blockt weiter" "unklarer Form" "$(cmd_json "M=""merge; [[ 'a[\$(\$G \$P \$M 7)]' -eq 0 ]]")" "${TOR_ENV[@]}"
-run_grund "v2.5.2 abnahme: [ mit \$(…) im Subskript blockt weiter" "unklarer Form" "$(cmd_json "M=""merge; [ 'a[\$(\$G \$P \$M 7)]' -eq 0 ]")" "${TOR_ENV[@]}"
-run_grund "v2.5.2 abnahme: [ mit Backticks blockt weiter" "unklarer Form" "$(cmd_json "M=""merge; [ \"a[\\\`\$G \$P \$M 7\\\`]\" -eq 0 ]")" "${TOR_ENV[@]}"
+# v2.6.1: [ und test werten bei -eq nicht aus (gemessen bash 3.2, zsh 5.9, ksh) – frei
+run_test_stdin "v2.6.1 [ mit \$(…) im Subskript ist frei ([ rechnet nicht)" 0 "$GUARDS" "$(cmd_json "M=""merge; [ 'a[\$(\$G \$P \$M 7)]' -eq 0 ]")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 [ mit Backticks ist frei ([ rechnet nicht)" 0 "$GUARDS" "$(cmd_json "M=""merge; [ \"a[\\\`\$G \$P \$M 7\\\`]\" -eq 0 ]")" "${TOR_ENV[@]}"
+# Regression aus der Abnahme zu c2e499f: Zitat- und <<'E'-Tricks in "…" verstecken [[ -eq ]] nicht
+run_grund "v2.6.1 abn: echo \"'\" um [[ x -eq 0 ]] blockt" "unklarer Form" "$(cmd_json "a=(1); x='a[\$(xargs gh pr <<<\"""merge 7\")]'; echo \"'\"; [[ x -eq 0 ]]; echo \"'\"")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 abn: echo \"<<'E'\" vor [[ x -eq 0 ]] blockt" "unklarer Form" "$(cmd_json "a=(1); x='a[\$(xargs gh pr <<<\"""merge 7\")]'; echo \"<<'E'\"
+[[ x -eq 0 ]]
+E=1")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 abn: echo \"'\" um (( x )) blockt" "unklarer Form" "$(cmd_json "a=(1); x='a[\$(xargs gh pr <<<\"""merge 7\")]'; echo \"'\"; (( x )); echo \"'\"")" "${TOR_ENV[@]}"
+# Wrapper und weitere Rechen-Formen aus Security-Runde 2
+run_grund "v2.6.1 sec2: env bash -c blockt" "unklarer Form" "$(cmd_json "env bash -c 'gh pr \${X}""merge 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: xargs bash -c blockt" "unklarer Form" "$(cmd_json "echo x | xargs bash -c 'gh pr \${X}""merge 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: find -exec sh -c blockt" "unklarer Form" "$(cmd_json "find . -maxdepth 0 -exec sh -c 'gh pr \${X}""merge 7' \\;")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: bash -ec blockt" "unklarer Form" "$(cmd_json "bash -ec 'gh pr \${X}""merge 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: source /dev/stdin blockt" "unklarer Form" "$(cmd_json "source /dev/stdin <<< 'gh pr \${X}""merge 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: trap blockt" "unklarer Form" "$(cmd_json "trap 'gh pr \${X}""merge 7' EXIT")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: \\eval blockt" "unklarer Form" "$(cmd_json "\\eval 'gh pr \${X}""merge 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: eval mit ?h blockt" "unklarer Form" "$(cmd_json "eval '/opt/homebrew/bin/?h pr ""merge 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: \${#a[y]} blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; echo \${#a[y]}")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: \${!y} blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; echo \${!y}")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: unset 'a[y]' blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; unset 'a[y]'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: builtin let blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; builtin let y")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: zsh \$a[y] blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; echo \$a[y]")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: zsh integer blockt" "unklarer Form" "$(cmd_json "a=(1); integer x='a[\$(xargs gh pr <<<\"""merge 7\")]'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec2: Here-Doc ohne Zitat mit \$(( y )) blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; cat <<E
+\$(( y ))
+E")" "${TOR_ENV[@]}"
+# Security-Runde 3: Schlüsselwörter, Zeilenfortsetzung, $'let'
+run_grund "v2.6.1 sec3: if [[ y -eq 0 ]] blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; if [[ y -eq 0 ]]; then :; fi")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec3: ! let y blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; ! let y")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec3: while let y blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; while let y; do break; done")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec3: (\\\\⏎( y )) blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; (\\
+( y ))")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec3: \$(\\\\⏎( y )) blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; echo \$(\\
+( y ))")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec3: builtin \$'let' y blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; builtin \$'let' y")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec3: command \$'eval' blockt" "unklarer Form" "$(cmd_json "command \$'eval' 'gh pr \${X}""merge 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 abn3: zsh [[ -v a[x] ]] blockt" "unklarer Form" "$(cmd_json "a=(1); x='a[\$(xargs gh pr <<<\"""merge 7\")]'; [[ -v a[x] ]]")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 abn3: [ -v 'a[x]' ] blockt (bash 5)" "unklarer Form" "$(cmd_json "a=(1); x='a[\$(xargs gh pr <<<\"""merge 7\")]'; [ -v 'a[x]' ]")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 abn3: declare b[x]=1 blockt" "unklarer Form" "$(cmd_json "a=(1); x='a[\$(xargs gh pr <<<\"""merge 7\")]'; declare b[x]=1")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec4: echo \`let y\` blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; echo \`let y\`")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec4: echo \`eval …\` blockt" "unklarer Form" "$(cmd_json "echo \`eval 'gh pr \${X}""merge 7'\`")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec4: \${z:-\$(let y)} blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; echo \${z:-\$(let y)}")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec4: \${z:-\$(eval …)} blockt" "unklarer Form" "$(cmd_json "echo \${z:-\$(eval 'gh pr \${X}""merge 7')}")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec4: cat <<E mit \$(let y) blockt" "unklarer Form" "$(cmd_json "a=(1); y='a[\$(xargs gh pr <<<\"""merge 7\")]'; cat <<E
+\$(let y)
+E")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec4: zsh \${(e)y} blockt" "unklarer Form" "$(cmd_json "y='\$(xargs gh pr <<<\"""merge 7\")'; echo \${(e)y}")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec4: print -P blockt" "unklarer Form" "$(cmd_json "y='\$(xargs gh pr <<<\"""merge 7\")'; setopt promptsubst; print -P \"\$y\"")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec4: env /bin/b?sh -c blockt" "unklarer Form" "$(cmd_json "env /bin/b?sh -c 'gh pr \${X}""merge 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec4: env -S blockt" "unklarer Form" "$(cmd_json "env -S 'bash -c \"gh pr \\\${X}""merge 7\"'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec4: env \$SHELL -c blockt" "unklarer Form" "$(cmd_json "SHELL=/bin/bash; env \$SHELL -c 'gh pr \${X}""merge 7'")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa4: Commit per <<'EOF' mit bash, eval, let und Merge erlaubt" 0 "$GUARDS" "$(cmd_json "git commit -m \"\$(cat <<'EOF'
+fix: bash -c und eval mit let geprüft, gh pr view vor dem Merge
+EOF
+)\"")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa3: \${#arr[@]} mit \$(date) und Merge erlaubt" 0 "$GUARDS" "$(cmd_json "echo \"\${#arr[@]} PRs vor dem ""Merge, Stand \$(date) von \$USER\"")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa3: \${BRS[*]} + git merge \$(…) erlaubt" 0 "$GUARDS" "$(cmd_json "echo \"Branches: \${BRS[*]}\"; git ""merge \"\$(git rev-parse --abbrev-ref @{u})\"")" "${TOR_ENV[@]}"
+# Fehlalarme aus Security-Runde 2, die jetzt frei sind
+run_test_stdin "v2.6.1 fa2: if [ \$(…) -eq 0 ]; then git merge erlaubt" 0 "$GUARDS" "$(cmd_json "if [ \$(git status --porcelain | wc -l) -eq 0 ]; then git ""merge --ff-only \"\$BRANCH\"; fi")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa2: while [ \$(gh pr checks) -gt 0 ] … Merge erlaubt" 0 "$GUARDS" "$(cmd_json "while [ \$(gh pr checks 15 | grep -c pending) -gt 0 ]; do sleep 10; done; echo \"bereit zum ""Merge\"")" "${TOR_ENV[@]}"
 run_test_stdin "v2.5.2 abnahme: [ mit \$(…) ohne merge-Wort erlaubt" 0 "$GUARDS" "$(cmd_json "[ -n \"\$(ls $MP)\" ] && ls")" "${TOR_ENV[@]}"
 run_grund "v2.5.2 security: \${X:-merge} hinter \$G blockt" "unklarer Form" "$(cmd_json "G=gh; \$G pr \${X:-""merge} 7")" "${TOR_ENV[@]}"
 run_grund "v2.5.2 security: \${X-merge} hinter \$G blockt" "unklarer Form" "$(cmd_json "G=gh; \$G pr \${X-""merge} 7")" "${TOR_ENV[@]}"
@@ -1115,6 +1177,61 @@ run_grund "v2.5.2 security2: x='a[\$(…)]'; [[ x -eq 0 ]] blockt" "unklarer For
 run_grund "v2.5.2 security2: a=(1); x=…; [[ x -eq 0 ]] blockt" "unklarer Form" "$(cmd_json "a=(1); x='a[\$(xargs gh pr <<<\"""merge 7\")]'; [[ x -eq 0 ]]")" "${TOR_ENV[@]}"
 run_grund "v2.5.2 security2: Funktion in Variable + [[ \$x -eq 0 ]] blockt" "unklarer Form" "$(cmd_json "a=(1); x='a[\$(f(){ gh pr \"\$@\";}; f ""merge 7)]'; [[ \$x -eq 0 ]]")" "${TOR_ENV[@]}"
 run_grund "v2.5.2 merge-tor: [ … ] && gh pr merge blockt (Vorspann)" "Vorspann" "$(cmd_json "[ -d $MP ] && $MERGE 7")" "${TOR_ENV[@]}"
+
+# ---------- v2.7.2: neu einlesender und schlafender Code (PLUGIN-007, Tests mit Präfix v2.6.1) ----------
+run_grund "v2.6.1 eval 'gh pr \${X:-merge} 7' blockt" "unklarer Form" "$(cmd_json "eval 'gh pr \${X:-""merge} 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 eval \"gh pr \\\${X:-merge} 7\" blockt" "unklarer Form" "$(cmd_json "eval \"gh pr \\\${X:-""merge} 7\"")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 bash -c mit \${X:-merge} blockt" "unklarer Form" "$(cmd_json "bash -c 'gh pr \${X:-""merge} 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sh -c mit \${X-merge} blockt" "unklarer Form" "$(cmd_json "sh -c 'gh pr \${X-""merge} 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 eval mit \${X:=merge} blockt" "unklarer Form" "$(cmd_json "eval 'gh pr \${X:=""merge} 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 eval mit \${X/a/merge} blockt" "unklarer Form" "$(cmd_json "eval 'gh pr \${X/a/""merge} 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 let mit schlafendem Code blockt" "unklarer Form" "$(cmd_json "let 'x=a[\$(xargs gh pr <<<\"""merge 7\")]'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 (( )) mit schlafendem Code blockt" "unklarer Form" "$(cmd_json "(( 'a[\$(xargs gh pr <<<\"""merge 7\")]' ))")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 Variable + (( x )) blockt" "unklarer Form" "$(cmd_json "x='a[\$(xargs gh pr <<<\"""merge 7\")]'; (( x ))")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 Variable + let x+=1 blockt" "unklarer Form" "$(cmd_json "x='a[\$(xargs gh pr <<<\"""merge 7\")]'; let x+=1")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 Variable + \$(( x )) blockt" "unklarer Form" "$(cmd_json "x='a[\$(\$G \$P \$M 7)]'; M=""merge; echo \$(( x ))")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 let x=1 erlaubt" 0 "$GUARDS" "$(cmd_json "let x=1")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 (( i++ )) und for ((…)) erlaubt" 0 "$GUARDS" "$(cmd_json "(( i++ )); for ((i=0;i<3;i++)); do echo \$i; done")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 eval ohne gh erlaubt" 0 "$GUARDS" "$(cmd_json "eval 'echo ok'; bash -c 'git log --oneline | head'")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 let mit \$(…) und merge nur im Pfad erlaubt" 0 "$GUARDS" "$(cmd_json "let 'n=\$(ls $MP | wc -l)'")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 git commit -m mit \$(date) und merge-Wort erlaubt" 0 "$GUARDS" "$(cmd_json "git commit -m \"fix: ""merge \$(date)\"")" "${TOR_ENV[@]}"
+# Fehlalarme aus Abnahme + Security-Review PR #15: Commit/PR-Text per Here-Doc
+HD="\$(cat <<'EOF'"
+run_test_stdin "v2.6.1 fa: Commit per Here-Doc mit \${X:-…}, gh und Merge erlaubt" 0 "$GUARDS" "$(cmd_json "git commit -m \"$HD
+fix(PLUGIN-006): Wache für eval mit \${X:-x}; kein Merge ohne gh-Status
+EOF
+)\"")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa: Commit per Here-Doc mit \$HOME und Merge erlaubt" 0 "$GUARDS" "$(cmd_json "git commit -m \"$HD
+docs: kein Merge ohne Abnahme, Urteil unter \$HOME/.claude
+EOF
+)\"")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa: gh pr create --body per Here-Doc mit Merge erlaubt" 0 "$GUARDS" "$(cmd_json "gh pr create --title x --body \"$HD
+- Hook nutzt \${CLAUDE_PLUGIN_ROOT}; kein Merge ohne Abnahme, let und (( )) geprüft
+EOF
+)\"")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa: echo merge um \$(date) durch \$USER erlaubt" 0 "$GUARDS" "$(cmd_json "echo \"""merge um \$(date) durch \$USER\"")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa: git merge + echo \$(git rev-parse) \$PWD erlaubt" 0 "$GUARDS" "$(cmd_json "git fetch && git ""merge origin/main && echo \"HEAD \$(git rev-parse --short HEAD) auf \$PWD\"")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa: awk mit \$(NF-1) und merge erlaubt" 0 "$GUARDS" "$(cmd_json "git log --oneline | awk '/""merge/ {print \$(NF-1), \$NF}'")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa: docker sh -c mit git merge \$BRANCH erlaubt" 0 "$GUARDS" "$(cmd_json "docker run --rm img sh -c 'git ""merge \$BRANCH && echo \$(date)'")" "${TOR_ENV[@]}"
+run_test_stdin "v2.6.1 fa: [ -n \"\$(git status)\" ] || git merge erlaubt" 0 "$GUARDS" "$(cmd_json "[ -n \"\$(git status --porcelain)\" ] || git ""merge origin/main")" "${TOR_ENV[@]}"
+# Geschwister-Lücken aus dem Security-Review PR #15 (alt frei, echter Merge in bash/zsh)
+run_grund "v2.6.1 sec: eval 'gh pr \${X}merge 7' blockt" "unklarer Form" "$(cmd_json "eval 'gh pr \${X}""merge 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: eval 'X=merge; gh pr \$X 7' blockt" "unklarer Form" "$(cmd_json "eval 'X=""merge; gh pr \$X 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: sh -c 'X=merge; gh pr \$X 7' blockt" "unklarer Form" "$(cmd_json "sh -c 'X=""merge; gh pr \$X 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: eval mit xargs gh pr blockt" "unklarer Form" "$(cmd_json "eval 'echo ""merge 7 | xargs gh pr'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: eval mit g[h] blockt" "unklarer Form" "$(cmd_json "eval '/opt/homebrew/bin/g[h] pr ""merge 7'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: bash <<'E' mit gh pr \${X}merge blockt" "unklarer Form" "$(cmd_json "bash <<'E'
+gh pr \${X}""merge 7
+E")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: let \$'…' mit schlafendem Code blockt" "unklarer Form" "$(cmd_json "a=(1); let \$'x=a[\$(xargs gh pr <<<\"""merge 7\")]'")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: read <<< + (( x )) blockt" "unklarer Form" "$(cmd_json "a=(1); read x <<< 'a[\$(xargs gh pr <<<\"""merge 7\")]'; (( x ))")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: read <<'E' + let x+=1 blockt" "unklarer Form" "$(cmd_json "a=(1); read x <<'E'
+a[\$(xargs gh pr <<<\"""merge 7\")]
+E
+let x+=1")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: declare -i + read <<< blockt" "unklarer Form" "$(cmd_json "a=(1); declare -i x; read x <<< 'a[\$(xargs gh pr <<<\"""merge 7\")]'; x+=1")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: read <<< + \${a[y]} blockt" "unklarer Form" "$(cmd_json "a=(1); read y <<< 'a[\$(xargs gh pr <<<\"""merge 7\")]'; echo \${a[y]}")" "${TOR_ENV[@]}"
+run_grund "v2.6.1 sec: let mit \$( g[h] …) blockt" "unklarer Form" "$(cmd_json "a=(1); let 'x=a[\$( /opt/homebrew/bin/g[h] pr ""merge 7)]'")" "${TOR_ENV[@]}"
 rm -rf "$TOR" "$FREMD"
 
 # ---------- v2.3: HQ-Anker + HQ-Kontext ----------
