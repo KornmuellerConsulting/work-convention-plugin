@@ -29,8 +29,10 @@ for a in "$@"; do
 done
 
 BRANCH=$(gh api "repos/$REPO" --jq .default_branch)
-DIREKT=$(gh api "repos/$REPO/commits?sha=$BRANCH&since=$(date -u -v-30d +%Y-%m-%dT00:00:00Z 2>/dev/null || date -u -d '30 days ago' +%Y-%m-%dT00:00:00Z)&per_page=100" \
-  --jq '[.[] | select((.commit.message|split("\n")[0]|test("\\(#[0-9]+\\)$"))|not)] | length')
+# v2.7.4: --paginate – ohne zählte das Skript nur die letzten 100 Commits
+# (apps: 33 statt 197 Direkt-Commits in 30 Tagen).
+DIREKT=$(gh api --paginate "repos/$REPO/commits?sha=$BRANCH&since=$(date -u -v-30d +%Y-%m-%dT00:00:00Z 2>/dev/null || date -u -d '30 days ago' +%Y-%m-%dT00:00:00Z)&per_page=100" \
+  --jq '.[] | select((.commit.message|split("\n")[0]|test("\\(#[0-9]+\\)$"))|not) | .sha' | grep -c . | tr -d ' ')
 VORHANDEN=$(gh api "repos/$REPO/rulesets" --jq '[.[] | select(.name=="Merge-Tor")] | length')
 
 BYPASS='[]'
