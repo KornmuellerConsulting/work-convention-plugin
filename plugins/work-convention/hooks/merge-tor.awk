@@ -24,7 +24,12 @@
 
 END {
   N = length(S); ncmd = 0; UNTERM = 0
-  T = S; gsub(/["'\\]/, "", T); HASMERGE = (tolower(T) ~ /merge/)    # merge irgendwo (ohne Zitate)
+  # merge als eigenes Wort irgendwo (ohne Zitate/Maskierung). Links zählt auch -
+  # als Grenze: ${X:-merge}, ${X-merge} ergeben zur Laufzeit genau merge. Seit v2.5.2 nur als
+  # Wort: Pfade wie …/migrate-020-merge-wache/ oder /tmp/merge-x lösten sonst bei
+  # jedem $var- oder [-Befehl einen Fehlalarm aus. Teile davon zur Laufzeit
+  # herauszuschneiden (${M%-x}) zählt wie Zusammensetzen – siehe MERGE_TOR.md.
+  T = S; gsub(/["'\\]/, "", T); HASMERGE = (tolower(T) ~ /(^|[^a-z0-9_])merge([^a-z0-9_-]|$)/)
   tok(1, 0, 0, 0)
   analyse()
 }
@@ -209,6 +214,10 @@ function ghtail(c, k,   j, n) {
   }
   return 1
 }
+# Enthält der GANZE Befehl (auch zitiert) eine Befehlsersetzung $(…) oder `…`?
+# Nicht nur die Wörter von c: x='a[$(…)]'; [[ x -eq 0 ]] holt sie über eine
+# Variable aus demselben Befehl (Security-Review PR #13, Runde 2).
+function befehlstext(c) { return (S ~ /\$\(|`/) }
 function isfalse(v) { return v ~ /^(0|f|F|false|FALSE|False)$/ }
 # gh-artiges Token in freiem Text: "/usr/bin/gh", "=gh", "(gh", "gh;" …
 function ghtok(t) {
@@ -279,9 +288,12 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
     }
     if (mentions(c)) { MENTION = 1; continue }
     t0 = CW[c, w0]
-    if (CF[c, w0] ~ /[$g]/) {                                             # $G pr merge …, $X 7
+    # [ und [[ sind Test-Befehle – kein Merge-Verdacht, solange der Befehl kein $(…)
+    # oder `…` enthält: bei [[ … -eq … ]] wertet bash (zsh bei vorhandenem Array)
+    # Subskripte arithmetisch aus und führt darin auch zitierte Ersetzungen aus.
+    if (CF[c, w0] ~ /[$g]/ && !((t0 == "[" || t0 == "[[") && !befehlstext(c))) {                                             # $G pr merge …, $X 7
       if (HASMERGE) MENTION = 1
-      for (k = w0 + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /(^|[^A-Za-z0-9_-])merge([^A-Za-z0-9_-]|$)/) MENTION = 1
+      for (k = w0 + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /(^|[^A-Za-z0-9_])merge([^A-Za-z0-9_-]|$)/) MENTION = 1
       continue
     }
     # gh hinter einem anderen Wort (do gh $a …, xargs gh, sudo gh …): Merge oder unklarer

@@ -7,6 +7,15 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.5.2] — 2026-12-10
+
+> **Merge-Wache: kein Fehlalarm mehr bei „merge“ im Pfad (PLUGIN-005).**
+
+### Behoben
+- `merge-tor.awk`: Begann ein Teilbefehl mit einer Variablen (`$alt`, `$EDITOR`) oder mit `[`/`[[`, blockte die Wache als „Merge in unklarer Form“, sobald „merge“ irgendwo im Text stand. Das galt auch für Pfade wie `…/migrate-020-merge-wache-repo/` oder `/tmp/merge-x`. Gefunden im Security-Review von PR #12. Jetzt zählt nur „merge“ als eigenes Wort (nicht Teil von `merge-wache`, `merged` oder `mergeable`; links gilt auch `-` als Grenze, damit Standardwerte wie `${X:-merge}` weiter blocken, Befund aus dem Security-Review). `[` und `[[` lösen keinen Verdacht mehr aus, solange der ganze Befehl kein `$(…)` und keine Backticks enthält. Bei `[[ … -eq … ]]` wertet bash Array-Subskripte arithmetisch aus und führt darin auch zitierte Befehlsersetzungen aus, auch über eine Variable aus demselben Befehl (`x='a[$(…)]'; [[ x -eq 0 ]]`). Das haben Abnahme und Security-Review gefunden.
+- Weiter geblockt, mit Tests: `M=merge; $G pr $M`, `M=mer''ge`, `$G pr merge` mit merge-Pfad, `{ gh pr merge; }`, `echo merge | xargs gh pr`. `[ … ] && gh pr merge` blockt wie jeder unklare Vorspann.
+- Grenze in `docs/MERGE_TOR.md` ergänzt: Ein „merge“, das zur Laufzeit aus einem längeren Wort herausgeschnitten wird (`${M%-x}`), zählt wie zusammengesetzt. Hier hält das Ruleset.
+
 ## [2.5.1] — 2026-12-10
 
 > **Migrations-Slot ohne Hintergrundprozess (PLUGIN-004).**
