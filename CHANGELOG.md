@@ -25,6 +25,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **Detached HEAD in 3a:** Fehlt die `branch`-Zeile, nimmt die neue HQ den Branch aus Zeile 2 der Übergabedatei, aber nur wenn er auf denselben Commit zeigt; sonst bleibt er stehen (Befund echter Vetting-Wechsel 22:30: `claude/hq-vetting-0cdf82` blieb liegen).
 - Zeile 2 heißt „Stimmigkeitsprüfung“ statt „Echtheit“.
 - Unter-Sessions: `start_session` immer mit `use_worktree: true`.
+- **Schritt 7, angepinnte Unter-Sessions:** nur abkoppeln, nicht per `move_sessions` einsortieren, denn das hebt den Pin auf (Befund echter Vetting-Wechsel).
 - Hook liest `cwd`, `transcript_path`, `hook_event_name` und den Auslöser in einem `jq`-Aufruf, Ordnernamen per Parameter-Expansion.
 - Tests prüfen, dass die aus SKILL.md gelesenen Ketten (Sichern, Zurückspielen, Positivliste, alte Sicherungen) nicht leer sind.
 - CLAUDE.md nennt beim 2.9.1-Eintrag den Hook-Fix.

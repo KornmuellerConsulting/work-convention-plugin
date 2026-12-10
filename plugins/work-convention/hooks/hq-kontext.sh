@@ -101,8 +101,8 @@ fi
 # v2.9: Pfad der Anleitung aus DIESER (über starter.sh neuesten) Version – laufende
 # HQs haben den HQ-Skill sonst in der Fassung ihres Sessionstarts.
 ANLEITUNG="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)/skills/hq/SKILL.md"
-ANL="Lies vorher die aktuelle Anleitung ${ANLEITUNG} (Abschnitt „Wechsel“) und folge ihr, nicht einer älteren Fassung."
-TUN="Erledige zuerst das Anliegen dieses Turns, dann im SELBEN Turn den HQ-Wechsel ausführen (Skill work-convention:hq mit \"<projekt> wechsel\"), ohne Rückfrage, ohne Meldung an den Menschen und ohne Turn-Ende dazwischen."
+ANL="Danach der aktuellen Anleitung ${ANLEITUNG} (Abschnitt „Wechsel“) folgen, nicht einer älteren Fassung."
+TUN="Erledige zuerst das Anliegen dieses Turns, dann im SELBEN Turn den HQ-Wechsel ausführen: das Skill-Werkzeug aufrufen (Skill work-convention:hq, Argument \"<projekt> wechsel\"), ohne Rückfrage, ohne Meldung an den Menschen und ohne Turn-Ende dazwischen."
 TRANSCRIPT="$_TP"
 
 # Vorgemerkter Wechsel. Zählt nur als offene Aufgabenzeile, nicht als
