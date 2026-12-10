@@ -31,8 +31,8 @@ abschaltbar), `userprompt-context-refresh.sh` (einmal nach einem Plugin-Update) 
 | `Stop` | – | `stop-completeness.sh` |
 | `PostToolUseFailure` | – | `post-tool-state.sh` (v2.2: zählt immer als Fail) |
 | `SessionStart` | – | `hq-anker.sh` (v2.3: HQ.md in HQ-Sessions laden) |
-| `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ; seit v2.8 ab `hq_wechsel_ab`, Standard 350000 Tokens) |
-| `Stop` | – | `stop-completeness.sh` ruft seit v2.9 zuerst `hq-kontext.sh` auf (HQ-Wechsel-Anstoß am Turn-Ende, nur zu einem sinnvollen Zeitpunkt; kein eigener Eintrag, damit es ohne Neustart in offenen Sessions wirkt) |
+| `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ; seit v2.9 ab `hq_wechsel_ab`, Standard 350000 Tokens; Hinweis, wenn ein vorgemerkter Wechsel nach 3 Ablehnungen auf den Menschen wartet) |
+| `Stop` | – | `stop-completeness.sh` ruft seit v2.9 zuerst `hq-kontext.sh` auf (HQ-Wechsel-Anstoß am Turn-Ende ab `hq_wechsel_ab` oder bei offener Checkbox `- [ ] HQ-Wechsel steht an`, höchstens 3-mal, nur zu einem sinnvollen Zeitpunkt; kein eigener Eintrag, damit es ohne Neustart in offenen Sessions wirkt) |
 | `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet) |
 
 Nur valide Events sind in `hooks.json` erlaubt zu benutzen (siehe
@@ -118,15 +118,16 @@ das heißt einen eigenen Prozess-Spawn pro Tool-Use. v2.0 bündelt das:
 - `hq-kontext.sh` (v2.9, aufgerufen von `stop-completeness.sh` und auf `UserPromptSubmit`) —
   nur in HQ-Sessions (HQ.md beginnt mit „# HQ “ oder Ordner/Branch `hq-*`). Ab der
   Grenze der Plugin-Einstellung `hq_wechsel_ab` (Standard 350000 Tokens) oder solange
-  in HQ.md `- [ ] HQ-Wechsel steht an` steht, gibt er am Turn-Ende
+  in HQ.md die offene Checkbox `- [ ] HQ-Wechsel steht an` steht (nicht abgehakt, durchgestrichen oder nur erwähnt), gibt er am Turn-Ende
   `{"decision":"block"}` mit dem Anstoß zum Wechsel und dem Pfad der aktuellen
   HQ-Anleitung aus. Er stößt nur zu einem sinnvollen Zeitpunkt an: wenn der Mensch
   oder das Ende einer eigenen Unter-Session den Turn ausgelöst hat, abgelesen an der
   letzten echten Nutzer-Nachricht im Transcript. Nach Nachrichten anderer Sessions
   (`origin.kind = peer`), Hintergrund-Meldungen oder Start-Briefs bleibt er still,
   weil die App dort den Start ablehnt. Bei `stop_hook_active` bleibt er ebenfalls
-  still, damit es keine Schleife gibt. Nach 3 abgelehnten Starts kommt der Anstoß nur
-  noch bei einer Nachricht des Menschen.
+  still, damit es keine Schleife gibt. Höchstens 3-mal: Nach 3 abgelehnten Starts kommt der Anstoß
+  nur noch als Hinweis bei einer Nachricht des Menschen. `hq_wechsel_ab` außerhalb
+  50000..1000000 gilt als 350000.
 
 ### git-Hook-Targets (kein Claude-Code-Event, echte git-Hooks)
 - `precommit-ticket-id-required.sh` — erzwingt Conventional-Commit +

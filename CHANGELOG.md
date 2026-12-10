@@ -23,6 +23,11 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - Abgelehnter Start: Die HQ merkt den Wechsel vor (`- [ ] HQ-Wechsel steht an`, nur als offene Aufgabenzeile). Gezählt werden nur Anstöße zu sinnvollen Zeitpunkten, nach 3 Ablehnungen bekommt der Mensch eine Zeile.
   - Bei einem unklaren Startfehler prüft die HQ zuerst per `list_sessions`, ob die neue HQ doch entstanden ist.
 - **Abschnitt je Projekt** (Justin, 10.12.2026): Gelöste Unter-Sessions lassen sich per Werkzeug nicht unter die neue HQ einrücken, das geht nur von Hand über „Nest under“. Darum legt die HQ sie beim Wechsel in den Seitenleisten-Abschnitt ihres Projekts („Bewerbungspipeline“ usw.). Die HQ selbst bleibt angepinnt.
+- Abnahme #25:
+  - `hq_wechsel_ab` außerhalb von 50000..1000000 gilt als 350000. Ein von Hand gesetzter Wert wie 1000 blockt also nicht schon bei 60k.
+  - Der cwd-Rückfall für den Hinweis greift nur noch ohne `CLAUDE_PROJECT_DIR`.
+  - Scheitert die Vorbedingung oder fehlen die Session-Werkzeuge, wird die Vormerkzeile auf „(wartet auf <Mensch>)“ gesetzt.
+  - Doku: „nur offene Checkbox“ und „höchstens 3-mal“; Bezeichnungen auf v2.9.
 - **Still im Hintergrund:** Beim Wechsel gibt es keine Meldung, und Sessions, die eine neue HQ-ID erfahren, tragen sie still ein.
 - Tests: Auslöser (andere Session, Hintergrund-Meldung, Unter-Session, Mensch, Start-Brief), Kopfzeile, Verteiler `stop-completeness`, Grenze, Zähler, Vormerk-Varianten und Skill-Regeln. Gegenprobe mit dem `hq-kontext.sh` von main: Die neuen Hook-Tests sind rot.
 

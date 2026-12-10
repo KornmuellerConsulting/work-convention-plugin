@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# hq-kontext.sh — UserPromptSubmit + Stop (v2.3, Stop seit v2.8)
+# hq-kontext.sh — UserPromptSubmit + Stop (v2.3, Stop seit v2.9 über stop-completeness.sh)
 #
 # Frische HQ statt vollem Kontext: Misst in einer HQ-Session den Kontext-
 # Füllstand aus der usage der letzten Antwort im Transcript (Rückfall:
@@ -8,7 +8,7 @@
 # hq_wechsel_ab, Standard 350000 Tokens) kommt
 # EINMAL je Session der Anstoß zum HQ-Wechsel (Skill work-convention:hq, "<projekt> wechsel").
 #   - UserPromptSubmit: als Hinweis-Text (wie bisher).
-#   - Stop (v2.8): als {"decision":"block"} am Ende JEDES Turns, auch wenn eine
+#   - Stop (v2.9, über stop-completeness.sh): als {"decision":"block"} am Ende JEDES Turns, auch wenn eine
 #     Unter-Session oder eine Benachrichtigung den Turn ausgelöst hat. So wechselt
 #     die HQ von selbst, ohne auf eine Nachricht des Menschen zu warten.
 #   - Vorgemerkter Wechsel ("- [ ] HQ-Wechsel steht an" in HQ.md, weil die App den Start
@@ -43,13 +43,18 @@ _hq_dir() {
   b="$(git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
   case "$(basename "$d")|$b" in hq-*|*"|hq-"*|*"|"*/hq-*) printf '%s' "$d" ;; *) return 1 ;; esac
 }
-# v2.8: CLAUDE_PROJECT_DIR zuerst. Die Eingabe-cwd nur als Rückfall für den Hinweis
+# v2.9: CLAUDE_PROJECT_DIR zuerst. Die Eingabe-cwd nur als Rückfall für den Hinweis
 # (UserPromptSubmit), nie für den Stop-Block: Sonst würde eine fremde Session, die
 # per cd im HQ-Worktree steht, an jedem Turn-Ende geblockt.
-PROJECT_DIR="$(_hq_dir "${CLAUDE_PROJECT_DIR:-$(pwd)}")" || PROJECT_DIR=""
-if [ -z "$PROJECT_DIR" ]; then
-  [ "$EVENT" = "Stop" ] && exit 0
-  PROJECT_DIR="$(_hq_dir "$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)")" || exit 0
+if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
+  PROJECT_DIR="$(_hq_dir "$CLAUDE_PROJECT_DIR")" || exit 0
+else
+  # Ohne CLAUDE_PROJECT_DIR: Stop nur über pwd, der Hinweis (UPS) darf die Eingabe-cwd nehmen.
+  PROJECT_DIR="$(_hq_dir "$(pwd)")" || PROJECT_DIR=""
+  if [ -z "$PROJECT_DIR" ]; then
+    [ "$EVENT" = "Stop" ] && exit 0
+    PROJECT_DIR="$(_hq_dir "$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)")" || exit 0
+  fi
 fi
 
 # v2.9: Pfad der Anleitung aus DIESER (über starter.sh neuesten) Version – laufende
@@ -97,7 +102,7 @@ _anlass() {
       else "fremd" end' 2>/dev/null || printf 'unbekannt'
 }
 
-# v2.8: Vorgemerkter Wechsel. Zählt nur als offene Aufgabenzeile, nicht als
+# v2.9: Vorgemerkter Wechsel. Zählt nur als offene Aufgabenzeile, nicht als
 # erledigt (- [x]), durchgestrichen, Fließtext oder HTML-Kommentar.
 VORMERK='^[[:space:]]*- \[ \] HQ-Wechsel steht an'
 STATE_DIR="$PROJECT_DIR/.claude/state"
@@ -171,14 +176,16 @@ case "$FENSTER" in ''|*[!0-9]*) exit 0 ;; esac
 [ "${#FENSTER}" -le 9 ] || exit 0
 FENSTER=$((10#$FENSTER))
 [ "$FENSTER" -gt 0 ] || exit 0
-# Grenze: Plugin-Einstellung hq_wechsel_ab (Tokens, Standard 350000, v2.8);
+# Grenze: Plugin-Einstellung hq_wechsel_ab (Tokens, Standard 350000, v2.9; außerhalb 50000..1000000 gilt 350000);
 # Rückfall: WORK_CONVENTION_HQ_SCHWELLE (Prozent von FENSTER), sonst 350000.
 AB="${CLAUDE_PLUGIN_OPTION_HQ_WECHSEL_AB:-}"
 AB="${AB%%.*}"
 case "$AB" in ''|*[!0-9]*) AB="" ;; esac
 [ -n "$AB" ] && { [ "${#AB}" -le 9 ] || AB=""; }
-if [ -n "$AB" ] && [ "$((10#$AB))" -gt 0 ]; then
+if [ -n "$AB" ]; then
   GRENZE=$((10#$AB))
+  # Grenzen wie in plugin.json (min 50000, max 1000000); sonst Standard.
+  { [ "$GRENZE" -lt 50000 ] || [ "$GRENZE" -gt 1000000 ]; } && GRENZE=350000
 elif [ -n "${WORK_CONVENTION_HQ_SCHWELLE:-}" ]; then
   SCHWELLE="$WORK_CONVENTION_HQ_SCHWELLE"
   case "$SCHWELLE" in ''|*[!0-9]*) exit 0 ;; esac
