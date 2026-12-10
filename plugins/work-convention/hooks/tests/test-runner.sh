@@ -791,6 +791,28 @@ run_test_args "v2.3 hq-kontext: nur einmal je Session" 0 _still "$HQT/hq-test" "
 run_test_args "v2.3 hq-kontext: ausserhalb HQ still" 0 _still "$HQT/normal" "$(_json "$HQT/t-gross.jsonl" s3)"
 rm -rf "$HQT"
 
+# ---------- v2.3: Abnahme-Befunde PR #8 als Regressionstests ----------
+HQR="$(mktemp -d)"
+mkdir -p "$HQR/hq-r" "$HQR/haupt"
+printf '# HQ R\nStand R\n' > "$HQR/hq-r/HQ.md"
+head -c 2600000 /dev/zero | tr '\0' 'a' > "$HQR/t.jsonl"
+# cwd aus der Hook-Eingabe hat Vorrang vor CLAUDE_PROJECT_DIR (EnterWorktree mitten in der Session)
+printf '{"source":"compact","cwd":"%s"}' "$HQR/hq-r" > "$HQR/in-cwd.json"
+run_test_args "v2.3 hq-anker: cwd aus Eingabe vor CLAUDE_PROJECT_DIR" 0 bash -c "CLAUDE_PROJECT_DIR='$HQR/haupt' bash '$ANKER' < '$HQR/in-cwd.json' | grep -q 'Stand R'"
+# Symlink-HQ.md wird nicht gelesen
+mkdir -p "$HQR/hq-link"; ln -s "$HQR/hq-r/HQ.md" "$HQR/hq-link/HQ.md"
+run_test_args "v2.3 hq-anker: Symlink-HQ.md ignoriert" 0 bash -c "o=\$(echo '{}' | CLAUDE_PROJECT_DIR='$HQR/hq-link' bash '$ANKER'); test -z \"\$o\""
+# Fehleingabe FENSTER=0: still und ohne stderr
+printf '{"transcript_path":"%s","session_id":"f0"}' "$HQR/t.jsonl" > "$HQR/in-f0.json"
+run_test_args "v2.3 hq-kontext: FENSTER=0 still ohne Fehler" 0 bash -c "o=\$(WORK_CONVENTION_HQ_FENSTER=0 CLAUDE_PROJECT_DIR='$HQR/hq-r' bash '$KONTEXT' < '$HQR/in-f0.json' 2>&1); test -z \"\$o\""
+# State nicht beschreibbar -> trotzdem nur einmal (Ersatz-Merker im Temp)
+mkdir -p "$HQR/hq-ro/.claude"; printf '# x\n' > "$HQR/hq-ro/HQ.md"; chmod 555 "$HQR/hq-ro/.claude"
+printf '{"transcript_path":"%s","session_id":"ro-%s"}' "$HQR/t.jsonl" "$$" > "$HQR/in-ro.json"
+run_test_args "v2.3 hq-kontext: unbeschreibbarer State, erster Hinweis" 0 bash -c "TMPDIR='$HQR' CLAUDE_PROJECT_DIR='$HQR/hq-ro' bash '$KONTEXT' < '$HQR/in-ro.json' | grep -q 'frische HQ'"
+run_test_args "v2.3 hq-kontext: unbeschreibbarer State, danach still" 0 bash -c "o=\$(TMPDIR='$HQR' CLAUDE_PROJECT_DIR='$HQR/hq-ro' bash '$KONTEXT' < '$HQR/in-ro.json'); test -z \"\$o\""
+chmod 755 "$HQR/hq-ro/.claude"; rm -rf "$HQR"
+
+
 AGENT_DIR="$(cd "$HOOK_DIR/../agents" && pwd)"
 for agent_file in "$AGENT_DIR"/*.md; do
   agent_name="$(basename "$agent_file" .md)"

@@ -16,7 +16,7 @@ Projekt = erstes Wort von `$ARGUMENTS`. Fehlt es: einmal fragen, welches Projekt
 - HQ.md wird nicht committet.
 
 ## Ablauf
-1. **Doppelte HQ ausschließen:** `list_sessions` → gibt es schon eine Session „HQ <Projekt>“, die nicht diese ist? Dann stoppen und Justin ID + letzte Aktivität nennen. Nichts anlegen.
+1. **Doppelte HQ ausschließen:** `list_sessions` → gibt es schon eine Session „HQ <Projekt>“, die nicht diese ist? Ausgenommen sind Sessions mit „(alt)“ im Titel und die im eigenen Brief genannte Vorgänger-ID (Wechsel). Gibt es dann noch eine: stoppen und Justin ID + letzte Aktivität nennen. Nichts anlegen.
 2. **Worktree finden:** im Projekt-Repo `git worktree list | grep -i "hq-<projekt>"`.
    - Diese Session ist schon dort → weiter.
    - Worktree da, aber diese Session woanders → Justin sagen, die HQ-Session dort zu öffnen. Stopp.
@@ -30,9 +30,10 @@ Projekt = erstes Wort von `$ARGUMENTS`. Fehlt es: einmal fragen, welches Projekt
 ## Wechsel (frische HQ statt vollem Kontext)
 Auslöser: Hinweis des Hooks `hq-kontext` (ca. 60 % Kontext) oder `/hq <projekt> wechsel`.
 1. **HQ.md vollständig aktualisieren:** Lage, offene Punkte, „Wartet auf Justin“, alle Unter-Sessions mit ID/Auftrag/Stand, laufende Abnahmen, nächste Schritte, Zeitstempel. Die neue HQ kennt nur HQ.md.
-2. **Frische HQ starten:** `start_session` (context `fresh`, im selben HQ-Worktree: `cwd` = Worktree-Pfad, `use_worktree: false`), Titel „HQ <Projekt>“, Brief: „Du bist die neue HQ <Projekt>. Führe `/hq <projekt>` aus; HQ.md ist dein vollständiger Stand. Vorgänger-Session: <alte ID>.“
-3. **Übergabe melden:** jeder laufenden Unter-Session per `send_message` die neue HQ-ID schicken. Justin in einer Zeile mit Link auf die neue HQ informieren.
-4. **Diese Session stilllegen:** `set_session_title` → „HQ <Projekt> (alt)“, keine weitere Arbeit. Archivieren nur auf Justins ausdrückliches Wort (kein Auto-Archiv).
+2. **Diese Session zuerst stilllegen:** `set_session_title` → „HQ <Projekt> (alt)“ – **vor** dem Start der neuen, sonst hält die neue HQ sie für eine Doppel-HQ und bricht ab.
+3. **Frische HQ starten:** `start_session` (context `fresh`, im selben HQ-Worktree: `cwd` = Worktree-Pfad, `use_worktree: false`), Titel „HQ <Projekt>“, Brief: „Du bist die neue HQ <Projekt>. Führe `/hq <projekt>` aus; HQ.md ist dein vollständiger Stand. Vorgänger-Session (ausgenommen von der Doppel-HQ-Prüfung): <alte ID>.“
+4. **Übergabe melden:** jeder laufenden Unter-Session per `send_message` die neue HQ-ID schicken. Justin in einer Zeile mit Link auf die neue HQ informieren.
+5. **Keine weitere Arbeit** in dieser Session. Archivieren nur auf Justins ausdrückliches Wort (kein Auto-Archiv). Scheitert der Start der neuen HQ: Titel zurück auf „HQ <Projekt>“ und Justin Bescheid geben.
 
 ## Regeln für die HQ (gelten die ganze Session)
 - **Sprachrohr:** Nur die HQ spricht für dieses Projekt mit Justin. Unter-Sessions melden per `send_message` an die HQ, nie an Justin.
