@@ -10,7 +10,7 @@ Sie blocken bei Verstoß und schweigen sonst. Kein Auto-Sync, keine Briefings,
 keine Hints — jede Ausgabezeile bei Session-Start ist Kontext, den jede
 Session bezahlt. Output nur, wenn er actionable ist.
 
-## Die 11 Registrierungen (`hooks.json`)
+## Die 13 Registrierungen (`hooks.json`)
 
 | Event | Matcher | Script |
 |-------|---------|--------|
@@ -24,6 +24,8 @@ Session bezahlt. Output nur, wenn er actionable ist.
 | `PostToolUse` | – | `post-tool-state.sh` |
 | `Stop` | – | `stop-completeness.sh` |
 | `PostToolUseFailure` | – | `post-tool-state.sh` (v2.2: zählt immer als Fail) |
+| `SessionStart` | – | `hq-anker.sh` (v2.3: HQ.md in HQ-Sessions laden) |
+| `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ ab ~60 % Kontext) |
 | `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet) |
 
 Nur valide Events sind in `hooks.json` erlaubt zu benutzen (siehe

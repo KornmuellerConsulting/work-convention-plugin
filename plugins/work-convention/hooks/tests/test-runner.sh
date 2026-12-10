@@ -766,6 +766,31 @@ run_test_stdin "v2.2 merge-tor: andere gh-befehle unberuehrt" 0 "$GUARDS" "$(emi
 run_test_stdin "v2.2 merge-tor: per .env abschaltbar" 0 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH" WORK_CONVENTION_MERGE_TOR=off
 rm -rf "$TOR"
 
+# ---------- v2.3: HQ-Anker + HQ-Kontext ----------
+echo ""
+echo "═══ v2.3 HQ ═══"
+HQT="$(mktemp -d)"
+mkdir -p "$HQT/normal" "$HQT/hq-test"
+git -C "$HQT/hq-test" init -q -b main 2>/dev/null || git -C "$HQT/hq-test" init -q
+printf '# HQ Test\n## Lage\nAlles gruen.\n' > "$HQT/hq-test/HQ.md"
+printf '# keine HQ\n' > "$HQT/normal/HQ.md"
+ANKER="$HOOK_DIR/hq-anker.sh"; KONTEXT="$HOOK_DIR/hq-kontext.sh"
+_out() { echo "$2" | env CLAUDE_PROJECT_DIR="$1" bash "$3" 2>/dev/null; }
+run_test_args "v2.3 hq-anker: ausserhalb HQ still" 0 test -z "$(_out "$HQT/normal" '{"source":"startup"}' "$ANKER")"
+run_test_args "v2.3 hq-anker: in HQ laedt HQ.md" 0 bash -c "echo '{\"source\":\"compact\"}' | CLAUDE_PROJECT_DIR='$HQT/hq-test' bash '$ANKER' | grep -q 'Alles gruen'"
+run_test_args "v2.3 hq-anker: HQ ohne HQ.md still" 0 bash -c "rm -f '$HQT/hq-test/HQ.md.bak'; mv '$HQT/hq-test/HQ.md' '$HQT/hq-test/HQ.md.bak'; o=\$(echo '{}' | CLAUDE_PROJECT_DIR='$HQT/hq-test' bash '$ANKER'); mv '$HQT/hq-test/HQ.md.bak' '$HQT/hq-test/HQ.md'; test -z \"\$o\""
+# Transcript klein -> still; gross -> einmal Hinweis, danach still
+head -c 1000 /dev/zero | tr '\0' 'a' > "$HQT/t-klein.jsonl"
+head -c 2600000 /dev/zero | tr '\0' 'a' > "$HQT/t-gross.jsonl"
+_json() { printf '{"transcript_path":"%s","session_id":"%s"}' "$1" "$2" > "$HQT/in-$2.json"; echo "$HQT/in-$2.json"; }
+_still() { local o; o=$(CLAUDE_PROJECT_DIR="$1" bash "$KONTEXT" < "$2" 2>/dev/null); [ -z "$o" ]; }
+run_test_args "v2.3 hq-kontext: unter Schwelle still" 0 _still "$HQT/hq-test" "$(_json "$HQT/t-klein.jsonl" s1)"
+J2="$(_json "$HQT/t-gross.jsonl" s2)"
+run_test_args "v2.3 hq-kontext: ueber Schwelle Hinweis" 0 bash -c "CLAUDE_PROJECT_DIR='$HQT/hq-test' bash '$KONTEXT' < '$J2' | grep -q 'frische HQ'"
+run_test_args "v2.3 hq-kontext: nur einmal je Session" 0 _still "$HQT/hq-test" "$J2"
+run_test_args "v2.3 hq-kontext: ausserhalb HQ still" 0 _still "$HQT/normal" "$(_json "$HQT/t-gross.jsonl" s3)"
+rm -rf "$HQT"
+
 AGENT_DIR="$(cd "$HOOK_DIR/../agents" && pwd)"
 for agent_file in "$AGENT_DIR"/*.md; do
   agent_name="$(basename "$agent_file" .md)"

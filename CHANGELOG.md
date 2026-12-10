@@ -7,6 +7,19 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.3.0] — 2026-12-10
+
+> **HQs schlank und dauerhaft.** Eine HQ startet vom Stand in HQ.md statt das ganze Memory neu zu lesen, verliert ihn nach einer Compaction nie und übergibt bei vollem Kontext an eine frische HQ.
+
+### Added
+- **`hooks/hq-anker.sh`** (SessionStart, alle Quellen): lädt in HQ-Sessions (Worktree/Branch `hq-*` mit `HQ.md`) die HQ.md beim Start, Fortsetzen und nach jeder Compaction (gekappt auf 8000 Zeichen, `WORK_CONVENTION_HQ_ANKER_MAX`). Außerhalb von HQs null Ausgabe.
+- **`hooks/hq-kontext.sh`** (UserPromptSubmit): schätzt den Kontext seit der letzten Compaction (~4 Bytes/Token); ab 60 % eines 1M-Fensters (`WORK_CONVENTION_HQ_SCHWELLE`, `WORK_CONVENTION_HQ_FENSTER`) einmal je Session der Hinweis auf `/hq <projekt> wechsel`.
+- **`/hq <projekt> wechsel`**: HQ.md vollständig aktualisieren, frische HQ im selben Worktree starten, Unter-Sessions umhängen, alte HQ als „(alt)“ stilllegen.
+- 7 neue Tests (133 gesamt).
+
+### Changed
+- `/hq`: schlanker Start (kein erneutes Lesen von HQ.md, kein Lagebild, kein Memory-Rundgang – der Anker hat geladen); Regel „Die HQ dirigiert, sie baut nicht selbst“.
+
 ## [2.2.0] — 2026-12-10
 
 > **Auf Stand Claude Code 2.1.341.** Skills statt Commands, offizielle Plugin-Einstellungen (`userConfig`) statt `.env`, Handy-Push über ntfy, Guards gegen die heutigen Token-Formate, und ein Fix, ohne den die Eskalation Fehlschläge gar nicht mehr zählte.
