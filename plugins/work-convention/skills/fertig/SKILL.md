@@ -40,7 +40,7 @@ argument-hint: "[pr-nummer]"
    ```
 7. **CI:** nicht in einer Schleife abfragen. Ereignis abwarten (im Hintergrund): `gh event listen --resource <pr-url> --event com.github.pull_request.check_suite.status.changed.v1 --timeout 30m`, danach einmal `gh pr checks <nr>`; laufen noch Checks, erneut lauschen. Ist sie rot: `gh run view <run-id> --log-failed`, beheben, pushen, wieder lauschen. Aktiv dranbleiben, nicht auf später schieben.
 8. **Abnahme:** In einer Unter-Session: PR-Link, CI-Status und „Getestet / Nicht getestet“ per `send_message` an die HQ – fertig. In der HQ bzw. ohne HQ: `/abnahme <nr>` ausführen.
-9. **Merge** (nur nach BESTANDEN, bei Außenwirkung zusätzlich nach Freigabe): `gh pr merge <nr> --squash --delete-branch`. Hat das Repo eine andere Merge-Art, diese nehmen. Bei NICHT BESTANDEN: Befunde beheben, pushen, neue Abnahme.
+9. **Merge** (nur nach BESTANDEN, bei Außenwirkung zusätzlich nach Freigabe): `gh pr merge <nr> --squash --delete-branch --match-head-commit <sha>` (PR-Nummer und Commit ausgeschrieben, sonst blockt die Wache). Hat das Repo eine andere Merge-Art, diese nehmen. Bei NICHT BESTANDEN: Befunde beheben, pushen, neue Abnahme.
 10. **Aufräumen:**
     - Wenn die Session in einem eigenen Arbeits-Worktree läuft (nicht `hq-*`): `ExitWorktree` mit Entfernen. Sonst `git worktree remove <pfad>`.
     - Den lokalen Branch löschen.

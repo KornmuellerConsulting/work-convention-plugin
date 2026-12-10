@@ -7,6 +7,42 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.5.0] — 2026-12-10
+
+> **Merge-Wache gehärtet (MIGRATE-022).** Die Restpunkte aus der Security-Review von v2.3.1: Bekannte Umgehungen sind geschlossen, und Befehlsteile nach dem Merge lösen keine Fehlalarme mehr aus. Dazu muss jetzt zusätzlich der GitHub-Status `abnahme` gesetzt sein.
+
+### Changed
+- **Merge-Tor liest den Befehl wie die Shell** (`hooks/merge-tor.awk`, neu): Anführungszeichen, `\`, Zeilenfortsetzung, `$(…)`, Backticks, Kommentare, Here-Docs und Umleitungen werden wie von bash/zsh aufgelöst. Geprüft wird genau der PR, den `gh` bekäme. Ein Differenztest im Test-Runner vergleicht das mit echten bash- und zsh-Läufen.
+- **Zweite Quelle:** Neben der Urteilsdatei verlangt die Wache den GitHub-Commit-Status `abnahme` = success für den Head-Commit (kommt im selben `gh pr view`-Aufruf mit). Eine lokal geschriebene Urteilsdatei allein reicht nicht mehr. `/abnahme` setzt den Status ohnehin (Schritt 8).
+- **Pflicht bei jedem Merge:** eine ausgeschriebene PR-Nummer/-URL und `--match-head-commit <sha>` des abgenommenen Commits. Fehlt der Commit, nennt die Meldung den SHA. GitHub lehnt dann jeden anderen Stand ab: Push kurz vor dem Merge, Branch-Wechsel (`gh pr checkout 7 && …`), anderes Repo/anderen Host, spätere Stände bei `--auto`. Ein angegebener `--match-head-commit` muss dem Head-Commit entsprechen. `--admin` wird geblockt, `--disable-auto` braucht keine Abnahme.
+- `/abnahme` und `/fertig` mergen mit `--match-head-commit <sha>` (ausgeschrieben).
+
+### Fixed
+- **Umgehungen (Security-Review B4–B6) geschlossen:**
+  - `gh pr -R x merge` (Flag vor dem Unterbefehl), voller Pfad zu `gh`, `"gh"`/`g\h` und Zeilenfortsetzung werden erkannt und normal geprüft.
+  - `eval`, `bash -c`/`sh -c`, `env -C`, `xargs`, `sudo`/`command`, Variable statt `gh`, `gh alias set … merge`, Here-Doc an eine Shell und Merge in `$(…)`/Backticks/Subshell werden geblockt.
+  - Ebenso geblockt: eine Shell-Funktion namens `gh`, Merge über die API (`…/pulls/<nr>/merge`, `mergePullRequest`, `enablePullRequestAutoMerge`, auch per curl), Variablen in den Merge-Argumenten und mehrstellige fd-Umleitungen (`42>datei`).
+  - Ohne `jq` blockt die Wache jeden `gh`-Merge, statt offen zu bleiben. Secret- und Prod-Prüfungen laufen dann über den rohen Hook-Input. Fehlt `merge-tor.awk`, blockt sie ebenfalls.
+- **Nachgezogen nach der Security-Review dieses PRs (Ampel gelb, B1–B7):**
+  - Vorfilter liest ohne Zitate (`mer''ge`, `"mer"ge`, `mer\ge`), und jeder `gh`-Aufruf läuft durch den Leser.
+  - `-R`/`--repo` zählt auch vor `pr`.
+  - Klammer-Expansion/Platzhalter im ganzen Merge-Befehl sowie ein Unterbefehl als Variable werden geblockt.
+  - Ausgeführter Text (eval, `bash -c`, Here-Doc, Backticks, `${…}`) wird ohne Zitate gelesen, und `$X pr … merge` zählt wie gh.
+  - Ohne jq wird ohne Wortgrenzen geprüft (mehrzeilig, Tab).
+  - `enqueuePullRequest` und Befehle über 64 KB werden geblockt.
+  - Nachprüfung (N1/N2) geblockt: Indirektion im selben Befehl (Variablen für gh/pr/merge, Funktion mit `gh pr "$@"`, `xargs gh`, Schleife mit `gh $a $b`), **sofern „merge“ im Befehlstext steht**, und REST-Pfad mit Variable (`…/pulls/7/$M`).
+- **Fehlalarme:** Maskierung und gemischte Anführungszeichen werden nicht mehr pauschal geblockt, und Befehlsteile nach dem Merge zählen nicht mehr. Beispiele: `… ; grep '"version"' x | grep "\|"`, Apostroph im Betreff, `2>&1`, Commit-Here-Doc mit Apostroph vor dem Merge. `gh pr view --json mergeable` und `gh pr comment --body "ready to merge"` bleiben unberührt.
+- Längentest der Arbeitsregeln misst jetzt die längste, neutrale Ausgabe ohne Operator (in Bytes, < 2000).
+- `pre-bash-guards.sh`: die übrigen SC2337-Stellen (`echo … | grep -q` unter `pipefail`) auf Here-Strings umgestellt.
+- 115 neue bzw. umgestellte Tests (325 gesamt; ohne zsh entfallen die 13 zsh-Differenzfälle).
+
+### Changed (Arbeitsregeln)
+- **Sprache auch im sichtbaren Denken** (Wunsch von Justin, 10.12.2026): `session-start-regeln.sh` sagt jetzt „Deutsch in jeder Nachricht, Frage, Zusammenfassung und im sichtbaren Denken“. Damit die neutrale Ausgabe unter 2000 Zeichen bleibt, heißt es im Sprachrohr-Punkt kürzer „an die Session, die sie startete“; inhaltlich ist das dasselbe. Neutral sind es jetzt 1991 Bytes, mit Operator 1950–1955.
+
+### Bekannte Grenzen
+- Aliasse/Funktionen aus dem Shell-Snapshot der Session, Variablen aus früheren Bash-Aufrufen oder Skript-Dateien kann keine Textprüfung sicher erkennen. Dasselbe gilt für ein Wort „merge“, das erst zur Laufzeit zusammengesetzt wird (`G=gh; M=mer; $G pr ${M}ge 7`, Funktion `f $(printf mer)ge 7`, base64): Dann erkennt die Wache keinen Merge, und die Pflicht zu `--match-head-commit` greift nicht (Test „Grenze“ hält das fest). Ein konstruierter Text wie `--body "Kosten $5 pr merge"` blockt (bewusst fail-closed). Die harte Grenze bleibt das GitHub-Ruleset „Merge-Tor“ (Pflicht-Status `abnahme`).
+- Den Status `abnahme` kann Claude technisch selbst setzen. Er ist aber auf GitHub sichtbar und dem Konto zugeordnet, also nachvollziehbar.
+
 ## [2.4.0] — 2026-12-10
 
 > **Ein Plugin für zwei.** Bisher stand vieles nur in Justins privater `~/.claude/CLAUDE.md`, und die Skills sprachen fest von „Justin“. Jetzt bringt das Plugin die gemeinsamen Arbeitsregeln selbst mit, und die Skills richten sich nach dem eingetragenen Operator – bei Patrick heißt es also „Wartet auf Patrick“.
