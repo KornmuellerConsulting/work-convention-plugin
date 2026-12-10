@@ -24,11 +24,12 @@
 
 END {
   N = length(S); ncmd = 0; UNTERM = 0
-  # merge als eigenes Wort irgendwo (ohne Zitate/Maskierung). Seit v2.5.2 nur als
+  # merge als eigenes Wort irgendwo (ohne Zitate/Maskierung). Links zählt auch -
+  # als Grenze: ${X:-merge}, ${X-merge} ergeben zur Laufzeit genau merge. Seit v2.5.2 nur als
   # Wort: Pfade wie …/migrate-020-merge-wache/ oder /tmp/merge-x lösten sonst bei
   # jedem $var- oder [-Befehl einen Fehlalarm aus. Teile davon zur Laufzeit
   # herauszuschneiden (${M%-x}) zählt wie Zusammensetzen – siehe MERGE_TOR.md.
-  T = S; gsub(/["'\\]/, "", T); HASMERGE = (tolower(T) ~ /(^|[^a-z0-9_-])merge([^a-z0-9_-]|$)/)
+  T = S; gsub(/["'\\]/, "", T); HASMERGE = (tolower(T) ~ /(^|[^a-z0-9_])merge([^a-z0-9_-]|$)/)
   tok(1, 0, 0, 0)
   analyse()
 }
@@ -293,7 +294,7 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
     # und führen darin auch zitierte Befehlsersetzungen aus ('a[$(…)]' -eq 0).
     if (CF[c, w0] ~ /[$g]/ && !((t0 == "[" || t0 == "[[") && !befehlstext(c))) {                                             # $G pr merge …, $X 7
       if (HASMERGE) MENTION = 1
-      for (k = w0 + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /(^|[^A-Za-z0-9_-])merge([^A-Za-z0-9_-]|$)/) MENTION = 1
+      for (k = w0 + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /(^|[^A-Za-z0-9_])merge([^A-Za-z0-9_-]|$)/) MENTION = 1
       continue
     }
     # gh hinter einem anderen Wort (do gh $a …, xargs gh, sudo gh …): Merge oder unklarer
