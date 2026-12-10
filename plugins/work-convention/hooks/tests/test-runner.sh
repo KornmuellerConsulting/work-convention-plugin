@@ -1394,6 +1394,7 @@ run_test_args "v2.10 Anlass: CI-Meldung -> still" 0 _nein "$(_an ci '<ci-monitor
 run_test_args "v2.10 Anlass: SYSTEM NOTIFICATION -> still" 0 _nein "$(_an sysn '[SYSTEM NOTIFICATION] x')"
 run_test_args "v2.10 Anlass: Start-Brief einer anderen Session -> still" 0 _nein "$(_an brief "$(printf '<system-reminder>\nLinked sessions now\n</system-reminder>\nBackground (from the session that started this one):\nAuftrag')")"
 run_test_args "v2.10 Anlass: Stop-Hook-Fortsetzung -> still" 0 _nein "$(_an stopfb 'Stop hook feedback: x')"
+run_test_args "v2.10.1 Anlass: Mensch mit vorangestelltem Unter-Session-Hinweis (ohne side-sessions-event) -> Anstoss" 0 _ja "$(_an mensch3 "$(printf '<system-reminder>\nThe session "X" you started (local_1) finished a turn.\n</system-reminder>\nwie stehen wir da')")"
 run_test_args "v2.10.1 Anlass: Fortsetzung nach Compaction -> still" 0 _nein "$(_an weiter 'This session is being continued from a previous conversation that ran out of context. The summary below covers the earlier portion.')"
 run_test_args "v2.10.1 Anlass: abgeschnittene Antwort -> still" 0 _nein "$(_an cutoff 'Your response above was cut off. Please continue.')"
 run_test_args "v2.10.1 Anlass: abgeschnittene Antwort nach system-reminder -> still" 0 _nein "$(_an cutoff2 "$(printf '<system-reminder>\nx\n</system-reminder>\nYour response above was cut off mid-sentence.')")"

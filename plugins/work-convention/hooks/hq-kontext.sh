@@ -44,7 +44,7 @@ IFS=$'\037' read -r EVENT _CWD _TP ANLASS < <(printf '%s' "$INPUT" | jq -r '
   | (.prompt // "" | s) as $p
   | (if $k == "human" then "mensch"
      elif $k != "" then "fremd"
-     elif ($p | test("<cross-session-message|<task-notification|<ci-monitor-event|\\[SYSTEM NOTIFICATION|Background \\(from the session that started this one\\)|<side-sessions-event|you started \\(local_|This session is being continued from a previous conversation|Your response above was cut off"; "i")) then "fremd"
+     elif ($p | test("<cross-session-message|<task-notification|<ci-monitor-event|\\[SYSTEM NOTIFICATION|Background \\(from the session that started this one\\)|<side-sessions-event|This session is being continued from a previous conversation|Your response above was cut off"; "i")) then "fremd"
      else ($p | sub("^(\\s*<system-reminder>[\\s\\S]*?</system-reminder>)*\\s*"; "")) as $r
        | if ($r | length) == 0 then "fremd"
          elif ($r | test("^(<|\\[|Another Claude session|Stop hook feedback|The app was quit|Please continue|This session is being continued|Your response above was cut off)")) then "fremd"
