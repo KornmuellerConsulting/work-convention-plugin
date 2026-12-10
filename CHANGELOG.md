@@ -9,7 +9,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.8.1] — 2026-12-10
 
-> **Härtungen aus Researcher-Bewertung und Security-Review zu v2.8.0 (PLUGIN-010).** Erste Version, die über den Starter live in offene 2.8.0-Sessions geht.
+> **Härtungen aus Researcher-Bewertung und Security-Review zu v2.8.0 (PLUGIN-011).** Erste Version, die über den Starter live in offene 2.8.0-Sessions geht.
 
 ### Added
 - `starter.sh`: Fällt er auf die Startversion zurück, protokolliert er den Grund in `~/.claude/work-convention/starter.log`. Mögliche Gründe: jq fehlt, Datei fehlt oder ist unlesbar, kein `user`-Eintrag (Format geändert?), Ziel außerhalb des Caches, kein Versionsordner, keine Rückstufung, Skript fehlt. Er schreibt eine Zeile je neuer Lage, höchstens 200 Zeilen. Außerdem gibt er `WORK_CONVENTION_START_ROOT` weiter.
