@@ -6,7 +6,7 @@
 - `chmod +x plugins/work-convention/hooks/*.sh` (im Plugin-Cache: `~/.claude/plugins/cache/kornmueller-empire/work-convention/<version>/hooks/*.sh`)
 - Registrierung prüfen: `claude -d hooks --debug-file /tmp/claude-debug.log` → `/exit` →
   `grep -iE "registered.*hooks|hook.*load" /tmp/claude-debug.log`. Erwartung:
-  `Registered 14 hooks from 1 plugins` (Stand v2.4). Bei 0: invalides Event in `hooks.json`
+  `Registered 15 hooks from 1 plugins` (Stand v2.8). Bei 0: invalides Event in `hooks.json`
   (siehe [HOOKS.md](./HOOKS.md)).
 
 ### "Neue Plugin-Version wirkt in einer offenen Session nicht"

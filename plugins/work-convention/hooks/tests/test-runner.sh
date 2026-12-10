@@ -1243,6 +1243,7 @@ git -C "$HQT/hq-test" init -q -b main 2>/dev/null || git -C "$HQT/hq-test" init 
 printf '# HQ Test\n## Lage\nAlles gruen.\n' > "$HQT/hq-test/HQ.md"
 printf '# keine HQ\n' > "$HQT/normal/HQ.md"
 ANKER="$HOOK_DIR/hq-anker.sh"; KONTEXT="$HOOK_DIR/hq-kontext.sh"
+unset CLAUDE_PLUGIN_OPTION_HQ_WECHSEL_AB WORK_CONVENTION_HQ_SCHWELLE WORK_CONVENTION_HQ_FENSTER
 _out() { echo "$2" | env CLAUDE_PROJECT_DIR="$1" bash "$3" 2>/dev/null; }
 run_test_args "v2.3 hq-anker: ausserhalb HQ still" 0 test -z "$(_out "$HQT/normal" '{"source":"startup"}' "$ANKER")"
 run_test_args "v2.3 hq-anker: in HQ laedt HQ.md" 0 bash -c "echo '{\"source\":\"compact\"}' | CLAUDE_PROJECT_DIR='$HQT/hq-test' bash '$ANKER' | grep -q 'Alles gruen'"
@@ -1311,6 +1312,60 @@ run_test_args "v2.3.1 hq-kontext: direkt nach /compact still" 0 bash -c "o=\$(CL
 { cat "$HQU/t-nach-compact.jsonl"; cat "$HQU/t-gross-usage.jsonl"; } > "$HQU/t-nach-compact-neu.jsonl"
 printf '{"transcript_path":"%s","session_id":"u6"}' "$HQU/t-nach-compact-neu.jsonl" > "$HQU/in-u6.json"
 run_test_args "v2.3.1 hq-kontext: neue Antwort nach /compact zaehlt" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$HQU/in-u6.json' | grep -q '(gemessen)'"
+# v2.8: Stop-Modus – am Turn-Ende JSON-Block, einmal je Session, keine Schleife; vorgemerkter Wechsel wird jedes Turn-Ende erneut angestossen
+_sj() { printf '{"hook_event_name":"Stop","transcript_path":"%s","session_id":"%s","stop_hook_active":%s}' "$1" "$2" "$3" > "$HQU/in-$2.json"; echo "$HQU/in-$2.json"; }
+S1="$(_sj "$HQU/t-gross-usage.jsonl" st1 false)"
+run_test_args "v2.8 hq-kontext Stop: ueber Schwelle -> decision block" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$S1' | jq -e '.decision==\"block\" and (.reason|test(\"frische HQ\")) and (.reason|test(\"work-convention:hq\"))' >/dev/null"
+run_test_args "v2.8 hq-kontext Stop: zweites Turn-Ende derselben Session still" 0 bash -c "S=\$(printf '{\"hook_event_name\":\"Stop\",\"transcript_path\":\"%s\",\"session_id\":\"st1b\",\"stop_hook_active\":false}' '$HQU/t-gross-usage.jsonl'); a=\$(echo \"\$S\" | CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT'); b=\$(echo \"\$S\" | CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT'); echo \"\$a\" | jq -e '.decision==\"block\"' >/dev/null && test -z \"\$b\""
+S2="$(_sj "$HQU/t-gross-usage.jsonl" st2 true)"
+run_test_args "v2.8 hq-kontext Stop: stop_hook_active -> still (keine Schleife)" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$S2'); test -z \"\$o\""
+mkdir -p "$HQU/hq-v"; printf '# HQ V\n## Offene Punkte\n- [ ] HQ-Wechsel steht an\n' > "$HQU/hq-v/HQ.md"
+S3="$(_sj "$HQU/t-klein-usage.jsonl" st3 false)"
+run_test_args "v2.8 hq-kontext Stop: vorgemerkter Wechsel -> block" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-v' bash '$KONTEXT' < '$S3' | jq -e '.decision==\"block\" and (.reason|test(\"Vorgemerkter HQ-Wechsel\"))' >/dev/null"
+run_test_args "v2.8 hq-kontext Stop: vorgemerkt -> auch am naechsten Turn-Ende erneut" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-v' bash '$KONTEXT' < '$S3' | jq -e '.decision==\"block\"' >/dev/null"
+S4="$(_sj "$HQU/t-gross-usage.jsonl" st4 true)"
+run_test_args "v2.8 hq-kontext Stop: vorgemerkt + stop_hook_active -> still" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/hq-v' bash '$KONTEXT' < '$S4'); test -z \"\$o\""
+printf '{"hook_event_name":"UserPromptSubmit","transcript_path":"%s","session_id":"up5"}' "$HQU/t-gross-usage.jsonl" > "$HQU/in-up5.json"
+run_test_args "v2.8 hq-kontext UserPromptSubmit: vorgemerkt -> still (Stop uebernimmt)" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/hq-v' bash '$KONTEXT' < '$HQU/in-up5.json'); test -z \"\$o\""
+run_test_args "v2.8 hooks.json: hq-kontext auch auf Stop registriert" 0 bash -c "jq -e '[.hooks.Stop[].hooks[].command|test(\"hq-kontext.sh\")]|any' '$HOOK_DIR/hooks.json' >/dev/null"
+# v2.8 Abnahme #22: nur offene Aufgabenzeile zaehlt; Versuchszaehler (max 3); Ordner-Vorrang CLAUDE_PROJECT_DIR
+for v in x strich text kommentar; do mkdir -p "$HQU/hq-var-$v"; done
+printf '# HQ\n- [x] HQ-Wechsel steht an\n' > "$HQU/hq-var-x/HQ.md"
+printf '# HQ\n- [ ] ~~HQ-Wechsel steht an~~\n~~- [ ] HQ-Wechsel steht an~~\n' > "$HQU/hq-var-strich/HQ.md"
+printf '# HQ\n## Entscheidungen\n- 2026-12-10: Der Eintrag HQ-Wechsel steht an wurde geloescht.\n' > "$HQU/hq-var-text/HQ.md"
+printf '# HQ\n<!-- - [ ] HQ-Wechsel steht an -->\n' > "$HQU/hq-var-kommentar/HQ.md"
+for v in x strich text kommentar; do
+  SV="$(_sj "$HQU/t-klein-usage.jsonl" var-$v false)"
+  run_test_args "v2.8 hq-kontext Stop: Variante '$v' -> kein Block" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/hq-var-$v' bash '$KONTEXT' < '$SV'); test -z \"\$o\""
+done
+mkdir -p "$HQU/hq-z"; printf '# HQ Z\n## Offene Punkte\n- [ ] HQ-Wechsel steht an\n' > "$HQU/hq-z/HQ.md"
+SZ="$(_sj "$HQU/t-klein-usage.jsonl" z1 false)"
+run_test_args "v2.8 hq-kontext Zaehler: Versuch 1/3, 2/3, 3/3, danach still am Turn-Ende" 0 bash -c "r1=\$(CLAUDE_PROJECT_DIR='$HQU/hq-z' bash '$KONTEXT' < '$SZ' | jq -r .reason); r2=\$(CLAUDE_PROJECT_DIR='$HQU/hq-z' bash '$KONTEXT' < '$SZ' | jq -r .reason); r3=\$(CLAUDE_PROJECT_DIR='$HQU/hq-z' bash '$KONTEXT' < '$SZ' | jq -r .reason); r4=\$(CLAUDE_PROJECT_DIR='$HQU/hq-z' bash '$KONTEXT' < '$SZ'); echo \"\$r1\" | grep -q 'Versuch 1/3' && echo \"\$r2\" | grep -q 'Versuch 2/3' && echo \"\$r3\" | grep -q '3/3' && echo \"\$r3\" | grep -q 'wartet auf' && test -z \"\$r4\""
+printf '{"hook_event_name":"UserPromptSubmit","transcript_path":"%s","session_id":"z2"}' "$HQU/t-klein-usage.jsonl" > "$HQU/in-z2.json"
+run_test_args "v2.8 hq-kontext Zaehler: nach 3 Versuchen Hinweis bei Nachricht des Menschen" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-z' bash '$KONTEXT' < '$HQU/in-z2.json' | grep -q 'Vorgemerkter HQ-Wechsel wartet'"
+run_test_args "v2.8 hq-kontext Zaehler: Zeile weg -> Zaehler zurueckgesetzt" 0 bash -c "printf '# HQ Z\n' > '$HQU/hq-z/HQ.md'; CLAUDE_PROJECT_DIR='$HQU/hq-z' bash '$KONTEXT' < '$SZ' >/dev/null; test ! -f '$HQU/hq-z/.claude/state/hq-wechsel-versuche'"
+mkdir -p "$HQU/hq-w"; printf '# HQ W2\n- [ ] HQ-Wechsel steht an (wartet auf Justin)\n' > "$HQU/hq-w/HQ.md"
+SW="$(_sj "$HQU/t-klein-usage.jsonl" w1 false)"
+run_test_args "v2.8 hq-kontext: 'wartet auf' -> am Turn-Ende still" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/hq-w' bash '$KONTEXT' < '$SW'); test -z \"\$o\""
+mkdir -p "$HQU/haupt-ohne-hq"
+printf '{"hook_event_name":"Stop","transcript_path":"%s","session_id":"f1","stop_hook_active":false,"cwd":"%s"}' "$HQU/t-gross-usage.jsonl" "$HQU/hq-u" > "$HQU/in-f1.json"
+run_test_args "v2.8 hq-kontext Stop: fremde Session per cd im HQ-Worktree -> still" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/haupt-ohne-hq' bash '$KONTEXT' < '$HQU/in-f1.json'); test -z \"\$o\""
+printf '{"hook_event_name":"UserPromptSubmit","transcript_path":"%s","session_id":"f2","cwd":"%s"}' "$HQU/t-gross-usage.jsonl" "$HQU/hq-u" > "$HQU/in-f2.json"
+run_test_args "v2.8 hq-kontext UPS: cwd als Rueckfall fuer den Hinweis" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/haupt-ohne-hq' bash '$KONTEXT' < '$HQU/in-f2.json' | grep -q 'frische HQ'"
+run_test_args "v2.8 hq: unklarer Startfehler -> erst list_sessions pruefen" 0 grep -q 'Erst prüfen, ob die neue HQ doch entstanden ist' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.8 hq: dritter Versuch -> wartet auf <Mensch> + genau eine Zeile" 0 grep -q 'HQ-Wechsel steht an, die App startet die neue HQ nur auf deine Nachricht' "$HOOK_DIR/../skills/hq/SKILL.md"
+# v2.8: Grenze als Plugin-Einstellung hq_wechsel_ab (Tokens, Standard 350000 – Justin, 10.12.2026)
+run_test_args "v2.8 userConfig: hq_wechsel_ab number, Standard 350000" 0 bash -c "jq -e '.userConfig.hq_wechsel_ab.type == \"number\" and .userConfig.hq_wechsel_ab.default == 350000 and .userConfig.hq_wechsel_ab.min == 50000' '$HOOK_DIR/../.claude-plugin/plugin.json' >/dev/null"
+_ut() { printf '{"type":"assistant","message":{"usage":{"input_tokens":0,"cache_read_input_tokens":%s,"cache_creation_input_tokens":0,"output_tokens":0}}}\n' "$1" > "$HQU/t-$1.jsonl"; printf '{"hook_event_name":"Stop","transcript_path":"%s","session_id":"g%s%s","stop_hook_active":false}' "$HQU/t-$1.jsonl" "$1" "$2" > "$HQU/in-g$1$2.json"; echo "$HQU/in-g$1$2.json"; }
+G1="$(_ut 340000 a)"; G2="$(_ut 360000 a)"
+run_test_args "v2.8 Grenze Standard: 340k still" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$G1'); test -z \"\$o\""
+run_test_args "v2.8 Grenze Standard: 360k -> Block" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$G2' | jq -e '.decision==\"block\"' >/dev/null"
+G3="$(_ut 360000 b)"
+run_test_args "v2.8 Grenze Einstellung 400000: 360k still" 0 bash -c "o=\$(CLAUDE_PLUGIN_OPTION_HQ_WECHSEL_AB=400000 CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$G3'); test -z \"\$o\""
+G4="$(_ut 340000 c)"
+run_test_args "v2.8 Grenze Einstellung 300000: 340k -> Block" 0 bash -c "CLAUDE_PLUGIN_OPTION_HQ_WECHSEL_AB=300000 CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$G4' | jq -e '.decision==\"block\"' >/dev/null"
+G5="$(_ut 360000 d)"
+run_test_args "v2.8 Grenze Einstellung ungueltig -> Standard 350k gilt" 0 bash -c "CLAUDE_PLUGIN_OPTION_HQ_WECHSEL_AB=abc CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$G5' | jq -e '.decision==\"block\"' >/dev/null"
 # cwd im Unterordner -> Anker kommt trotzdem
 printf '{"source":"compact","cwd":"%s"}' "$HQU/hq-u/src" > "$HQU/in-sub.json"
 run_test_args "v2.3 hq-anker: cwd im Unterordner laedt HQ.md" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$ANKER' < '$HQU/in-sub.json' | grep -q 'Stand U'"
@@ -1358,7 +1413,22 @@ run_test_args "v2.7.3 hq: Wechsel-Brief nutzt das Skill-Werkzeug" 0 grep -q 'Ruf
 run_test_args "v2.7.4 hq: Wechsel hat Vorbedingung (HQ.md + Titel)" 0 grep -q '^\*\*Vorbedingung:\*\* Nur weitermachen, wenn im eigenen Worktree eine `HQ.md` liegt' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.7.4 hq: Vorbedingung vergleicht mit HQ.md-Kopfzeile, nicht mit HQ <projekt>" 0 grep -q 'mit der ersten Zeile von HQ.md ohne „# “ übereinstimmt' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.7.4 hq: kein festes HQ <Projekt> beim Umbenennen" 1 grep -qE 'set_session_title` → „HQ <Projekt>|Titel zurück auf „HQ <Projekt>|und Titel „HQ <Projekt>“' "$HOOK_DIR/../skills/hq/SKILL.md"
-run_test_args "v2.7.4 hq: Beschreibung nennt den hq-kontext-Weg" 0 grep -q '^description:.*hq-kontext-Hinweis' "$HOOK_DIR/../skills/hq/SKILL.md"
+# v2.7.5: festes "HQ <Projekt>" nur noch einmal (Rueckfall in der <Titel>-Definition) - faengt auch "(alt)"/"(gescheitert)"-Varianten
+_hq_fest_ausserhalb() { grep -iE '(^|[^/])HQ <Projekt>' "$HOOK_DIR/../skills/hq/SKILL.md" | grep -v 'der Anzeigename der HQ' | wc -l | tr -d ' '; }
+run_test_args "v2.7.5 hq: festes HQ <Projekt> nur in der Titel-Definition (Gross/klein egal)" 0 test "$(_hq_fest_ausserhalb)" = 0
+run_test_args "v2.7.5 hq: kein 'bevorzugt' mehr in der Startregel" 1 grep -q 'Bevorzugt in einem Turn' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.8 hq: Wechsel automatisch am Turn-Ende, jede Turn-Art" 0 grep -q 'Der Hook meldet sich am \*\*Ende jedes Turns\*\*' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.8 hq: abgelehnter Start -> vormerken statt zuruecknehmen" 0 grep -q 'in HQ.md ganz oben unter „Offene Punkte“ `- \[ \] HQ-Wechsel steht an` eintragen' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.8 hq: Vormerkung wird vor der Uebergabe gestrichen" 0 grep -q 'Eine Zeile „HQ-Wechsel steht an“ dabei \*\*löschen\*\*' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.8 hq: Uebergabedatei vor dem Start, Abgeben erst danach" 0 bash -c "a=\$(grep -n 'Übergabedatei anlegen' '$HOOK_DIR/../skills/hq/SKILL.md' | cut -d: -f1); b=\$(grep -n 'Neue HQ losschicken' '$HOOK_DIR/../skills/hq/SKILL.md' | cut -d: -f1); c=\$(grep -n '\\*\\*Abgeben:\\*\\*' '$HOOK_DIR/../skills/hq/SKILL.md' | cut -d: -f1); [ \"\$a\" -lt \"\$b\" ] && [ \"\$b\" -lt \"\$c\" ]"
+run_test_args "v2.8 hq: Beschreibung nennt den Hook-Anstoss" 0 grep -q '^description:.*wenn der Hook hq-kontext einen HQ-Wechsel anstößt' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.8 hq: Uebergabedatei entsteht ohne Vormerkzeile" 0 grep -q "grep -v 'HQ-Wechsel steht an' HQ.md > HQ.alt.md" "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.8 hq: neue HQ streicht uebrig gebliebene Vormerkung" 0 grep -q 'Steht darin noch eine Zeile „HQ-Wechsel steht an“, sie sofort \*\*löschen\*\*' "$HOOK_DIR/../skills/hq/SKILL.md"
+# Simulation: der Befehl aus Schritt 3 laesst die Vormerkung wirklich weg, und der Hook bleibt bei der neuen HQ still
+mkdir -p "$HQU/hq-alt" "$HQU/hq-neu"; printf '# HQ W\n## Offene Punkte\n- [ ] HQ-Wechsel steht an\n- [ ] echter Punkt\n' > "$HQU/hq-alt/HQ.md"
+( cd "$HQU/hq-alt" && grep -v 'HQ-Wechsel steht an' HQ.md > HQ.alt.md ); cp "$HQU/hq-alt/HQ.alt.md" "$HQU/hq-neu/HQ.md"
+S5="$(_sj "$HQU/t-klein-usage.jsonl" st5 false)"
+run_test_args "v2.8 hq: neue HQ nach Uebergabe -> Hook still, echter Punkt erhalten" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/hq-neu' bash '$KONTEXT' < '$S5'); test -z \"\$o\" && grep -q 'echter Punkt' '$HQU/hq-neu/HQ.md'"
 
 # Healthcheck: Modell & Aufwand (v2.4)
 HCH="$(mktemp -d)"; mkdir -p "$HCH/.claude"
