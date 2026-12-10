@@ -125,6 +125,47 @@ run_test_stdin "bash-guards: migration-slot fremder holder blockt" 2 \
   "$GUARDS" "$(emit_cmd_json 'supabase db push')" CLAUDE_PROJECT_DIR="$T3"
 run_test_stdin "bash-guards: nicht-migration befehl ignoriert lock" 0 \
   "$GUARDS" "$(emit_cmd_json 'npm test')" CLAUDE_PROJECT_DIR="$T3"
+# v2.5.1: Ablauf über das Datei-Alter statt Hintergrund-sleep
+touch -t 202001010000 "$T3/.claude/state/migration.lock"
+run_test_stdin "v2.5.1 migration-slot: abgelaufener fremder lock (>30 min) gibt frei" 0 \
+  "$GUARDS" "$(emit_cmd_json 'supabase db push')" CLAUDE_PROJECT_DIR="$T3"
+run_test_args "v2.5.1 migration-slot: abgelaufener lock geht an neuen operator" 0 \
+  grep -qx justin "$T3/.claude/state/migration.lock"
+run_test_args "v2.5.1 migration-slot: neuer lock ist frisch (nicht abgelaufen)" 0 \
+  bash -c "[ -z \"\$(find '$T3/.claude/state/migration.lock' -mmin +30)\" ]"
+# Stub-sleep im PATH schreibt eine Markierung – deterministisch statt pgrep.
+SLEEPSTUB="$(mktemp -d)"
+printf '#!/bin/sh\ntouch "%s/aufgerufen"\n' "$SLEEPSTUB" > "$SLEEPSTUB/sleep"; chmod +x "$SLEEPSTUB/sleep"
+# Freier Slot, damit der Hook sicher bis zum Schreiben des Locks kommt
+# (sonst bliebe der Test bei einem Block vorher ohne Aussage).
+rm -f "$T3/.claude/state/migration.lock"
+echo "$(emit_cmd_json 'supabase db push')" | CLAUDE_PROJECT_DIR="$T3" PATH="$SLEEPSTUB:$PATH" bash "$GUARDS" >/dev/null 2>&1
+# Ein Hintergrund-sleep setzt die Markierung erst nach dem Hook-Ende (~0,2 s):
+# bis zu 2 s warten, mit vollem Pfad, weil der Stub im PATH vorne stand.
+for _ in $(seq 1 20); do [ -e "$SLEEPSTUB/aufgerufen" ] && break; /bin/sleep 0.1; done
+run_test_args "v2.5.1 migration-slot: hook startet kein sleep (stub-markierung fehlt)" 1 \
+  test -e "$SLEEPSTUB/aufgerufen"
+rm -rf "$SLEEPSTUB"
+# Kriterium 3 + Grenze: Alter per perl setzen (BSD/GNU gleich).
+setze_alter() { perl -e '$t=time-$ARGV[0]; utime($t,$t,$ARGV[1]) or exit 1' "$1" "$2"; }
+echo "justin" > "$T3/.claude/state/migration.lock"; setze_alter 1200 "$T3/.claude/state/migration.lock"
+run_test_stdin "v2.5.1 migration-slot: eigener lock (20 min) erlaubt" 0 \
+  "$GUARDS" "$(emit_cmd_json 'supabase db push')" CLAUDE_PROJECT_DIR="$T3"
+run_test_args "v2.5.1 migration-slot: eigener lock wird erneuert (jünger als 1 min)" 0 \
+  bash -c "[ -n \"\$(find '$T3/.claude/state/migration.lock' -mmin -1)\" ]"
+echo "patrick" > "$T3/.claude/state/migration.lock"; setze_alter 1740 "$T3/.claude/state/migration.lock"
+run_test_stdin "v2.5.1 migration-slot: fremder lock mit 29 min blockt noch" 2 \
+  "$GUARDS" "$(emit_cmd_json 'supabase db push')" CLAUDE_PROJECT_DIR="$T3"
+FINDSTUB="$(mktemp -d)"
+printf '#!/bin/sh\necho "File not found - %s"\nexit 2\n' '$1' > "$FINDSTUB/find"; chmod +x "$FINDSTUB/find"
+echo "patrick" > "$T3/.claude/state/migration.lock"
+run_test_stdin "v2.5.1 migration-slot: fremdes find mit fehler auf stdout gibt frischen lock nicht frei" 2 \
+  "$GUARDS" "$(emit_cmd_json 'supabase db push')" CLAUDE_PROJECT_DIR="$T3" PATH="$FINDSTUB:$PATH"
+run_test_args "v2.5.1 migration-slot: frischer fremder lock bleibt bei fremdem find erhalten" 0 \
+  grep -qx patrick "$T3/.claude/state/migration.lock"
+rm -rf "$FINDSTUB"
+run_test_args "v2.5.1 migration-slot: kein hintergrund-sleep mehr im hook (ohne kommentare)" 1 \
+  grep -qE '^[[:space:]]*[^#[:space:]].*sleep [0-9]' "$GUARDS"
 rm -rf "$T3"
 
 # ---------- pre-edit-guards: Plugin-File-Schutz ----------
