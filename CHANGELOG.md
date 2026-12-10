@@ -7,6 +7,37 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.9.0] — 2026-12-10
+
+> **HQ-Wechsel automatisch im Hintergrund (PLUGIN-010).** Justin: Ab 350.000 Tokens oder auf sein „wechsel“ soll die HQ zum nächsten sinnvollen Zeitpunkt wechseln, ohne Zutun. Die neue HQ wird gestartet, die alte im selben Zug entpinnt und archiviert, ihr Ordner gelöscht. Keine Karte, keine Frage, keine Meldung. Anlass war der verunglückte Wechsel der HQ Bewerbungspipeline am 10.12. Dabei lief eine veraltete Skill-Fassung, der Start in einem Turn nach einer Hintergrund-Meldung wurde abgelehnt, und als Ausweg kam eine Startkarte. Die neue HQ landete dadurch im Ordner `gifted-gagarin-…` ohne Pin, und die alte blieb angepinnt, sodass das Archiv abgelehnt wurde.
+
+### Changed
+- **Anstoß über den bestehenden Stop-Hook:** `stop-completeness.sh` ruft zuerst `hq-kontext.sh` aus derselben Version auf. Es gibt keinen neuen Eintrag in `hooks.json` (weiter 14). Über `starter.sh` wirkt das damit sofort in allen offenen Sessions, ohne Neustart.
+- **Nächster sinnvoller Zeitpunkt:** `hq-kontext.sh` liest den Auslöser des Turns aus dem Transcript. Es zählt die letzte echte Nutzer-Nachricht, Nachrichten anderer Sessions erkennt er an `isMeta` und `origin.kind = peer`. Angestoßen wird nur, wenn der Mensch oder das Ende einer eigenen Unter-Session den Turn ausgelöst hat. Nach Nachrichten anderer Sessions, Hintergrund-Meldungen oder Start-Briefs bleibt der Hook still, weil die App dort den Start ablehnt, und er setzt dann auch keinen Merker. Geprüft an 102 echten Auslösern aus zwei Transcripts.
+- **Wechsel-Grenze als Plugin-Einstellung `hq_wechsel_ab`** (Typ `number`, Standard **350000 Tokens**, min 50000, max 1000000; Justin, 10.12.2026). Rückfall: `WORK_CONVENTION_HQ_SCHWELLE`/`_FENSTER`.
+- **Immer die aktuelle Anleitung:** Jeder Anstoß nennt den Pfad der HQ-Anleitung aus der installierten Version, nicht aus der Fassung beim Sessionstart.
+- **HQ-Erkennung an der Kopfzeile:** Eine HQ ist erkannt, wenn HQ.md mit „# HQ “ beginnt oder Ordner bzw. Branch `hq-*` heißen. Der Ordner kommt zuerst aus `CLAUDE_PROJECT_DIR`, die cwd nie für den Block.
+- **Skill `hq`, Abschnitt Wechsel:**
+  - Ablauf: Übergabedatei ohne Vormerkzeile anlegen, dann die neue HQ starten, und zwar nie per Karte (`own_initiative` verboten). Danach abgeben, **den Pin immer umsetzen**, abkoppeln, umleiten, offene Dateien nach `~/.claude/backups/…` sichern, selbst archivieren.
+  - Die neue HQ räumt die Vorgängerin auf: Sie wartet bis zu ca. 2 Minuten. Ist die alte dann nicht archiviert, entpinnt und archiviert sie sie selbst. Danach löscht sie den alten Worktree und den Branch.
+  - Abgelehnter Start: Die HQ merkt den Wechsel vor (`- [ ] HQ-Wechsel steht an`, nur als offene Aufgabenzeile). Gezählt werden nur Anstöße zu sinnvollen Zeitpunkten, nach 3 Ablehnungen bekommt der Mensch eine Zeile.
+  - Bei einem unklaren Startfehler prüft die HQ zuerst per `list_sessions`, ob die neue HQ doch entstanden ist.
+- **Abschnitt je Projekt** (Justin, 10.12.2026): Gelöste Unter-Sessions lassen sich per Werkzeug nicht unter die neue HQ einrücken, das geht nur von Hand über „Nest under“. Darum legt die HQ sie beim Wechsel in den Seitenleisten-Abschnitt ihres Projekts („Bewerbungspipeline“ usw.). Die HQ selbst bleibt angepinnt.
+- Abnahme #25:
+  - `hq_wechsel_ab` außerhalb von 50000..1000000 gilt als 350000. Ein von Hand gesetzter Wert wie 1000 blockt also nicht schon bei 60k.
+  - Der cwd-Rückfall für den Hinweis greift nur noch ohne `CLAUDE_PROJECT_DIR`.
+  - Scheitert die Vorbedingung oder fehlen die Session-Werkzeuge, wird die Vormerkzeile auf „(wartet auf <Mensch>)“ gesetzt.
+  - Doku: „nur offene Checkbox“ und „höchstens 3-mal“; Bezeichnungen auf v2.9.
+- Security-Review #26 (rot → behoben):
+  - **Sicherung ohne Datenverlust:** Schritt 9 läuft als eine `&&`-Kette. Sie wechselt in die Worktree-Wurzel, schreibt `git diff-index -p --binary HEAD` (unabhängig von `diff.noprefix`/`color.diff`) und ein `tar` der nicht verfolgten Dateien nach `~/.claude/backups/…` (Rechte 700) und prüft beides vor dem Aufräumen (`git apply --check -R`, `tar -tf`). Erst danach folgt `git reset --hard HEAD` mit `git clean`. Zurückspielen klappt auch bei leerem Patch, also wenn es nur neue Dateien gibt. Der Test-Runner führt beide Ketten wörtlich aus SKILL.md aus. Gegen den vorigen Stand scheiterte schon das Sichern in einem Repo ohne verfolgte Dateien (`git checkout -- .`). Sicherungen älter als 30 Tage räumt die neue HQ weg.
+  - **Löschen nur nach Prüfung (Ablauf 3a):** Die neue HQ räumt nur auf, wenn der Wechsel-Brief ihre erste Nachricht war und die Kopfzeile der Übergabedatei (Session-ID, Worktree) zum Brief passt. Der Pfad muss in `git worktree list --porcelain` stehen, den Branch nimmt sie von dort. Er darf weder Haupt-Checkout noch eigener Ordner sein, dort liegt `HQ.alt.md` und keine `HQ.md`, und der Titel endet auf „(alt)“. `status --porcelain` und `log --not --remotes` müssen leer sein. Ignorierte Dateien sind nur auf einer Positivliste erlaubt (`HQ.alt.md`, `.claude/state/`, `.claude/settings.local.json`, Caches); eine `.env` zum Beispiel lässt den Ordner stehen. Gelöscht wird mit `git worktree remove` **ohne** `--force` und `git branch -d`. Scheitert etwas, bleibt der Ordner stehen, und eine Zeile kommt in HQ.md.
+  - **Auslöser streng:** Als „sinnvoll“ gilt nur `origin.kind = "human"` oder ein am Nachrichtenanfang verankertes Unter-Session-Ende mit `<side-sessions-event>`. Alles andere ist still, auch Unbekanntes, ein leeres Transcript, zitierte Texte und „The app was quit“. Gelesen werden die letzten 50 Nutzer-Zeilen ohne Werkzeug-Ergebnisse, also unabhängig von der Turn-Länge. Behoben ist auch ein Fehler, bei dem leere Ergebnisse als „fremdfremd“ durchrutschten und blockten.
+  - Eine von git verfolgte HQ.md ist keine HQ. Merker und Zähler werden nicht in Symlinks geschrieben.
+  - Die Skill-Beschreibung nennt die Bitte des Menschen in eigenen Worten („wir switchen“) als Auslöser.
+  - Gegenprobe: 4 der neuen Sicherheitstests sind rot gegen b26b48f. An zwei echten Transcripts: Mensch 31/31, Unter-Session-Ende 27/29 (2 bleiben vorsichtig still), andere Session 54/54, Hintergrund-Meldung 26/26, Start-Brief 2/2.
+- **Still im Hintergrund:** Beim Wechsel gibt es keine Meldung, und Sessions, die eine neue HQ-ID erfahren, tragen sie still ein.
+- Tests: Auslöser (andere Session, Hintergrund-Meldung, Unter-Session, Mensch, Start-Brief), Kopfzeile, Verteiler `stop-completeness`, Grenze, Zähler, Vormerk-Varianten und Skill-Regeln. Gegenprobe mit dem `hq-kontext.sh` von main: Die neuen Hook-Tests sind rot.
+
 ## [2.8.1] — 2026-12-10
 
 > **Härtungen aus Researcher-Bewertung und Security-Review zu v2.8.0 (PLUGIN-011).** Erste Version, die über den Starter live in offene 2.8.0-Sessions geht.
