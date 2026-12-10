@@ -7,6 +7,19 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.8.1] — 2026-12-10
+
+> **Härtungen aus Researcher-Bewertung und Security-Review zu v2.8.0 (PLUGIN-010).** Erste Version, die über den Starter live in offene 2.8.0-Sessions geht.
+
+### Added
+- `starter.sh`: Fällt er auf die Startversion zurück, protokolliert er den Grund in `~/.claude/work-convention/starter.log`. Mögliche Gründe: jq fehlt, Datei fehlt oder ist unlesbar, kein `user`-Eintrag (Format geändert?), Ziel außerhalb des Caches, kein Versionsordner, keine Rückstufung, Skript fehlt. Er schreibt eine Zeile je neuer Lage, höchstens 200 Zeilen. Außerdem gibt er `WORK_CONVENTION_START_ROOT` weiter.
+- Healthcheck, Abschnitt „Plugin-Installation und Starter“: prüft das erwartete Format von `installed_plugins.json` (user-Eintrag, `installPath`, Version passt zum Ordner) und zeigt einen Rückfall des Starters aus den letzten 24 Stunden an.
+- `userprompt-context-refresh.sh`: Läuft eine Session auf einem Versionsordner, den Claude Code als verwaist markiert hat (`.orphaned_at`, Löschung nach 14 Tagen), kommt ab Tag 10 einmal täglich der Hinweis, die Session neu zu starten. Sonst würden danach ihre Hooks und Wachen still ausfallen.
+
+### Changed
+- `/abnahme` (Agent und Skill): PRs im Work-Plugin, die `hooks/`, `skills/`, `agents/` oder `scripts/` ändern, gelten als Produktions-Deploy und brauchen immer `freigabe_noetig: true`, also das Ja des Menschen. Sie wirken seit v2.8 sofort in allen Sessions.
+- Sitzungsdateien werden erst nach 30 statt 14 Tagen aufgeräumt.
+
 ## [2.8.0] — 2026-12-10
 
 > **Plugin-Updates wirken sofort überall (MIGRATE-025).** Wunsch von Justin: Nach einem Plugin-Update soll er sicher sein, dass es in jeder Session aktiv ist, ohne in jeder `/reload-plugins` zu tippen. Dazu knappere Regeln und eine Lernschleife ins Plugin.

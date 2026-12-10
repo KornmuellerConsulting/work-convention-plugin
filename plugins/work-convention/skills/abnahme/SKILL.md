@@ -6,7 +6,7 @@ argument-hint: "<pr-nummer>"
 
 # /abnahme <pr>
 
-Die bestandene Abnahme ist das OK für den Merge. Ausnahme: Außenwirkung (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration) und roter Security-Befund brauchen zusätzlich die ausdrückliche Freigabe des Menschen. In HQ-Projekten startet die **HQ** die Abnahme und mergt; Unter-Sessions bauen und öffnen nur den PR.
+Die bestandene Abnahme ist das OK für den Merge. Ausnahme: Außenwirkung (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration), roter Security-Befund und Änderungen an Hooks, Skills, Agents oder Skripten des Work-Plugins (wirken sofort in allen Sessions) brauchen zusätzlich die ausdrückliche Freigabe des Menschen. In HQ-Projekten startet die **HQ** die Abnahme und mergt; Unter-Sessions bauen und öffnen nur den PR.
 
 ## Ablauf
 1. **PR lesen:** `gh pr view <pr> --json number,url,title,body,headRefOid,baseRefName,files`. Merke `SHA=headRefOid`. Repo: `gh repo view --json nameWithOwner -q .nameWithOwner` → `REPO`. **Läuft die Session nicht im Ziel-Repo:** bei allen `gh`-Befehlen `-R <owner/repo>` angeben (auch beim Merge).
