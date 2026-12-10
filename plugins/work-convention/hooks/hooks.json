@@ -5,15 +5,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/session-start-ensure-git-hooks.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-ensure-git-hooks.sh\""
           },
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/session-start-advisor-cleanup.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-advisor-cleanup.sh\""
           },
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/session-start-check-update.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-check-update.sh\""
           }
         ]
       },
@@ -22,7 +22,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/session-start-compact-anchor.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start-compact-anchor.sh\""
           }
         ]
       }
@@ -32,7 +32,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/userprompt-context-refresh.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/userprompt-context-refresh.sh\""
           }
         ]
       }
@@ -43,7 +43,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/pre-bash-guards.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-bash-guards.sh\""
           }
         ]
       },
@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/pre-edit-guards.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/pre-edit-guards.sh\""
           }
         ]
       }
@@ -62,7 +62,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-state.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-state.sh\""
           }
         ]
       }
@@ -72,7 +72,28 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash ${CLAUDE_PLUGIN_ROOT}/hooks/stop-completeness.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/stop-completeness.sh\""
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-state.sh\""
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notification-push.sh\"",
+            "async": true
           }
         ]
       }

@@ -1,0 +1,37 @@
+---
+name: uebergabe
+description: "Übergabe schreiben: an Patrick über den im Projekt vereinbarten Kanal (z. B. Übergabe-Issue oder Slack) oder an eine andere Session per send_message mit vollständigem Brief. Nutzen bei „Übergabe“, „übergib an Patrick“, „gib das an Session X ab“, „Patrick soll weitermachen“, „ich höre hier auf“."
+argument-hint: "<patrick | session-name/-id> [thema]"
+---
+
+# Übergabe
+
+Empfänger aus `$ARGUMENTS`. Fehlt er: einmal fragen.
+
+## Harte Regeln
+- Nie Geheimnisse übergeben: keine Tokens, Passwörter, Schlüssel, `.env`-Inhalte. Nur sagen, *wo* etwas liegt.
+- Eine Unter-Session übergibt nur an ihre Mutter-/HQ-Session, nicht direkt an Patrick oder Justin.
+- Bittet Justin um die Übergabe, wird sie direkt gesendet, nicht als Entwurf liegen gelassen. Danach Text und Link melden.
+- Jeder Brief muss für sich allein verständlich sein, ohne Rückfrage.
+
+## Ablauf
+1. **Dateien aktualisieren:**
+   - In einer App: `BLOCKERS.md` und `DECISIONS.md` auf den Stand bringen. `DECISIONS.md` nur ergänzen, nichts ändern.
+   - In einer HQ: `HQ.md` auf den Stand bringen.
+2. **Sichern:** Commit im Format `<type>(<PREFIX>-<nr>): …` und Push. Es darf nichts nur lokal liegen.
+3. **Brief schreiben** mit diesen Abschnitten:
+   ```
+   Übergabe <Thema> (<Ticket>) – <Datum>
+   Ziel: <was am Ende stehen soll>
+   Stand: <was fertig ist, mit Beleg: PR/Commit>
+   Offen: <nummerierte Liste, nächster Schritt zuerst>
+   Blocker: <was fehlt, wer es lösen kann>
+   Dateien/Orte: <Repo, Branch, Worktree, PR, wichtige Dateien>
+   Fertig heißt: <prüfbares Kriterium>
+   Achtung: <Fallen, Entscheidungen, die schon gefallen sind>
+   ```
+4. **Senden:**
+   - **An Patrick:** über den Kanal, den das Projekt vereinbart hat (steht in der Projekt-CLAUDE.md oder im Memory, z. B. Übergabe-Issue oder Slack-DM). Ist kein Kanal vereinbart: einmal fragen.
+   - **An eine Session:** per `send_message` an die Session-ID. Ist es eine neue Unter-Session, gehört der Sprachrohr-Block dazu: Mutter-Session-ID (`get_session self`) und die Regel, dass sie nur an die Mutter meldet.
+   - **An die HQ:** ebenfalls per `send_message`. Die HQ trägt es selbst in HQ.md ein.
+5. **Melden:** an wen, über welchen Kanal, mit Link oder Session-ID.

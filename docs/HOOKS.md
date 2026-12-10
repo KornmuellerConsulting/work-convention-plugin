@@ -1,4 +1,4 @@
-# Hooks — Inventar (v2.1)
+# Hooks — Inventar (v2.2)
 
 13 Hook-Scripts in `plugins/work-convention/hooks/`, Wiring in
 `plugins/work-convention/hooks/hooks.json`. 9 davon sind bei Claude Code
@@ -10,7 +10,7 @@ Sie blocken bei Verstoß und schweigen sonst. Kein Auto-Sync, keine Briefings,
 keine Hints — jede Ausgabezeile bei Session-Start ist Kontext, den jede
 Session bezahlt. Output nur, wenn er actionable ist.
 
-## Die 9 Registrierungen (`hooks.json`)
+## Die 11 Registrierungen (`hooks.json`)
 
 | Event | Matcher | Script |
 |-------|---------|--------|
@@ -23,6 +23,8 @@ Session bezahlt. Output nur, wenn er actionable ist.
 | `PreToolUse` | `Edit\|Write` | `pre-edit-guards.sh` |
 | `PostToolUse` | – | `post-tool-state.sh` |
 | `Stop` | – | `stop-completeness.sh` |
+| `PostToolUseFailure` | – | `post-tool-state.sh` (v2.2: zählt immer als Fail) |
+| `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet) |
 
 Nur valide Events sind in `hooks.json` erlaubt zu benutzen (siehe
 Projekt-`CLAUDE.md` für die vollständige Liste valider Claude-Code-Events).

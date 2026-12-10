@@ -4,6 +4,7 @@ description: Bug-Diagnose. Reproduziert, isoliert, identifiziert Root-Cause. Sch
 tools: Bash, Read, Grep, Glob
 model: sonnet
 effort: high
+color: yellow
 ---
 
 # Debugger-Subagent

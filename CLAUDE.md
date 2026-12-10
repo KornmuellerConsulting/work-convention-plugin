@@ -21,7 +21,7 @@ plugins/work-convention/
   hooks/hooks.json                 Hook-Wiring (9 Registrierungen)
   hooks/*.sh                       13 Hook-Scripts (3 Dispatcher + 4 git-Hook-Targets + 6 einzelne)
   agents/*.md                      7 Subagents, alle mit Model-Pin (docs/MODEL_ROUTING.md)
-  commands/escalate.md             der einzige Slash-Command (Eskalations-State + Layer-3)
+  skills/<name>/SKILL.md           10 Skills (hq, lagebild, fertig, ticket, uebergabe, aufraeumen, tagesstart, gelernt, abnahme, escalate)
   scripts/                         install-git-hooks.sh, healthcheck.sh, statusline.sh, notify.sh-Familie
 templates/                         CLAUDE.md, BLOCKERS/DECISIONS-Templates für Apps
 docs/                              MODEL_ROUTING.md, HOOKS.md, STATUSLINE.md, ESCALATION.md, etc.
@@ -69,7 +69,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.1.0** (2026-07-21) — Tacho & Selbstversorgung. Statusline-Tacho
+**v2.2.0** (2026-12-10) — Skills statt Commands, `userConfig`, ntfy-Push, aktuelle Secret-Muster, Prod-Kennungen, Fix: PostToolUseFailure zählt für die Eskalation. Agenten: +tester, +security-reviewer, +abnahme, −scout. **Merge-Tor:** kein Merge ohne bestandene Abnahme ([docs/MERGE_TOR.md](./docs/MERGE_TOR.md)).
+
+Davor **v2.1.0** (2026-07-21) — Tacho & Selbstversorgung. Statusline-Tacho
 (`scripts/statusline.sh`, Opt-in via [docs/STATUSLINE.md](./docs/STATUSLINE.md) —
 Claude Code kann keine Plugin-Statusline-Defaults, empirisch verifiziert),
 Self-Update-Hook (`session-start-check-update.sh`, 1x/24h detached, Gate

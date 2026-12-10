@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# post-tool-state.sh — PostToolUse (v2.0: konsolidierter Dispatcher)
+# post-tool-state.sh — PostToolUse + PostToolUseFailure (v2.2)
 #
 # Ersetzt zwei Einzel-Hooks:
 #   1. Eskalations-Counter (alle Tools): zählt Fails, setzt Hard-Trigger bei 3+
@@ -18,6 +18,12 @@ EXIT_CODE=$(echo "$INPUT" | jq -r '.tool_response.exit_code // 0' 2>/dev/null)
 # jq auf leerem/kaputtem Input liefert Leerstring — das ist kein Fail,
 # sonst zählt jeder Hook-Aufruf ohne parsebares JSON den Counter hoch.
 [ -z "$EXIT_CODE" ] && EXIT_CODE=0
+
+# v2.2: Seit Claude Code 2.1 kommen fehlgeschlagene Tools als eigenes Event
+# (PostToolUseFailure) statt als PostToolUse mit exit_code. Dieses Event ist
+# immer ein Fail — vorher wurde es gar nicht gezaehlt.
+EVENT=$(echo "$INPUT" | jq -r '.hook_event_name // empty' 2>/dev/null)
+[ "$EVENT" = "PostToolUseFailure" ] && EXIT_CODE=1
 
 # Nicht jedes Tool liefert exit_code — Bash liefert stdout/stderr/interrupted.
 if [ "$EXIT_CODE" = "0" ] || [ "$EXIT_CODE" = "null" ]; then

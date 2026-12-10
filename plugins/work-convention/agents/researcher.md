@@ -4,6 +4,7 @@ description: Recherche-Subagent für Library-Vergleiche, API-Doku, Best-Practice
 tools: Bash, Read, WebSearch, WebFetch
 model: sonnet
 effort: medium
+color: cyan
 ---
 
 # Researcher-Subagent

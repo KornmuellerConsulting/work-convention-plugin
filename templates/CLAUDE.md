@@ -122,7 +122,7 @@ Wenn du merkst dass du wiederholt scheiterst oder unsicher bist:
 - Bei einem klaren Themenwechsel: schlage aktiv vor, eine **neue Session** zu
   starten, statt den alten Kontext weiterzuschleppen — der kostet jeden Turn.
 - Große mechanische Lese-Jobs („finde alle Stellen, die X nutzen") delegierst
-  du an den **`scout`-Subagent** statt sie im Hauptkontext zu lesen.
+  du an den eingebauten **`Explore`-Agenten** statt sie im Hauptkontext zu lesen.
 
 ## 10. Anti-Patterns
 

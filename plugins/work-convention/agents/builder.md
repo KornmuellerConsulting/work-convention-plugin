@@ -4,6 +4,7 @@ description: Standard-Modus für Feature-Implementierung. Schreibt Code, Tests, 
 tools: Edit, Write, Bash, Read, Glob, Grep
 model: sonnet
 effort: high
+color: blue
 ---
 
 # Builder-Subagent

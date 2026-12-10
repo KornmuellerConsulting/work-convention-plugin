@@ -36,6 +36,10 @@ keinem Hook mehr automatisch aufgerufen):
 
 `blocker`/`confirm` mentionen beide Co-Founder (`broadcast_both`).
 
+## ntfy (v2.2, Standard fürs Handy)
+
+`notify-ntfy.sh` schickt an die Topics aus den Plugin-Einstellungen (`ntfy_topic_justin`, `ntfy_topic_patrick`, optional `ntfy_token`). `blocker`/`confirm` → Priorität 5 an beide; neue Stufe `warten` (Notification-Hook: eine Session wartet) → Priorität 4 nur an den Operator, ohne Slack.
+
 ## Channels — alle optional
 
 Ohne konfigurierte Keys in `.env` (siehe [SETUP.md](./SETUP.md), Abschnitt

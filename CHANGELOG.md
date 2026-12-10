@@ -7,6 +7,35 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.2.0] — 2026-12-10
+
+> **Auf Stand Claude Code 2.1.341.** Skills statt Commands, offizielle Plugin-Einstellungen (`userConfig`) statt `.env`, Handy-Push über ntfy, Guards gegen die heutigen Token-Formate, und ein Fix, ohne den die Eskalation Fehlschläge gar nicht mehr zählte.
+
+### Added
+- **Merge-Tor** ([docs/MERGE_TOR.md](./docs/MERGE_TOR.md)): Agent **`abnahme`** (Opus, ändert keinen Code) + Skill **`/abnahme`** prüfen jeden PR gegen die Akzeptanzkriterien, lassen Tests selbst laufen, verlangen Beleg und bei Risiko ein Security-Review; Urteil je Commit (`<git-common-dir>/abnahme/<sha>.json`) + GitHub-Status `abnahme`. Die Wache blockt `gh pr merge` ohne BESTANDEN für den aktuellen Commit (bei Außenwirkung zusätzlich Freigabe). `scripts/github-merge-tor.sh` legt das passende GitHub-Ruleset an (Standard: Probelauf). Bestandene Abnahme = OK für den Merge; in HQ-Projekten nimmt die HQ ab und mergt.
+- **Skills** (`skills/<name>/SKILL.md`, ersetzen das alte Command-Format): `/hq`, `/lagebild`, `/fertig`, `/ticket` (Akzeptanzkriterien Pflicht – Claude schreibt sie selbst und zeigt sie), `/uebergabe`, `/aufraeumen`, `/tagesstart`, `/gelernt`, `/abnahme` und `/escalate` (vorher Command).
+- **Agenten `tester`** (Sonnet, Ende-zu-Ende mit Beleg: Playwright, Maestro, Bruno; ehrliches „getestet / nicht getestet“) und **`security-reviewer`** (Opus, nur Bericht mit Ampel; bei Rot kein Merge ohne Layer-3-Decision).
+- **`userConfig`** in `plugin.json`: Operator, ntfy-Topics + Token, Slack-Bot-Token/Kanal/User-IDs, Produktions-Kennungen, Push-Schalter. Geheimes landet im Schlüsselbund (`sensitive`), Hooks lesen `CLAUDE_PLUGIN_OPTION_*`; `.env` bleibt als Fallback.
+- **`scripts/notify-ntfy.sh`** + Severity `warten`: Handy-Push über ntfy. `/escalate 3` geht jetzt an ntfy (Priorität 5) + Slack; WhatsApp/Pushover nur noch, wenn konfiguriert.
+- **`hooks/notification-push.sh`** (Notification, async): wartet eine Session auf ihren Menschen (Freigabe, Rückfrage), kommt ein Push aufs Handy des Operators. Abschaltbar (`push_wenn_wartet`), 5-Min-Dedup, blockt nie.
+- **Prod-Kennungen** für den Destruktiv-Guard: neben den Wörtern prod/production/live greift er jetzt auch bei echten Kennungen (Supabase-Projekt-Ref, Prod-Host) aus `prod_kennungen` bzw. `WORK_CONVENTION_PROD_IDS`.
+- **gitleaks als zweite Secret-Stufe** im Bash-Guard (wenn installiert, ab 20 Zeichen Befehlslänge).
+- 21 neue Tests (126 gesamt), davon 7 für das Merge-Tor.
+
+### Changed
+- Secret-Muster (Bash + Edit): zusätzlich `github_pat_`, `gho_/ghs_/ghu_/ghr_`, `xoxp-/xoxa-/xoxr-`, `xapp-`, ClickUp-Tokens, private Schlüssel (PEM), GitLab-Tokens, Twilio-SID. `grep -e`, damit Muster mit führendem `-` nicht als Option gelesen werden.
+- Agenten: `color` für alle; `solver` auf `effort: xhigh`.
+- Hook-Pfade in `hooks.json` gequotet (`"${CLAUDE_PLUGIN_ROOT}/…"`, Validator-Empfehlung).
+- Healthcheck: keine Warnung mehr ohne Statusline (Desktop-App zeigt sie nicht); Operator gilt auch über die Plugin-Einstellung.
+- `templates/CLAUDE.md`: große Lese-Jobs an den eingebauten `Explore`-Agenten statt `scout`.
+
+### Removed
+- Agent **`scout`** — doppelt zum eingebauten `Explore`-Agenten.
+- `commands/escalate.md` — jetzt Skill `escalate`.
+
+### Fixed
+- **Eskalations-Zähler zählte Fehlschläge nicht mehr:** Claude Code meldet fehlgeschlagene Tools seit 2.1 als eigenes Event `PostToolUseFailure`. `post-tool-state.sh` ist jetzt auch dafür registriert und wertet es immer als Fail.
+
 ### Added
 - **`templates/CLAUDE.md`: Arbeitsweise (immer)** in §3 — vor jeder Aufgabe kurz den autonomsten, am wenigsten störenden Weg wählen; Installationen silent/non-interaktiv; Web-Aufgaben: Tab(s) selbst öffnen, einloggen wo möglich, alle Klick-/Schreibarbeit bis vor den letzten Bestätigen-/Bezahlen-/kritischen Klick übernehmen. Template bleibt durch Straffung von §8/§11 bei ~150 Zeilen.
 

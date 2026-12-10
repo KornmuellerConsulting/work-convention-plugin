@@ -4,6 +4,7 @@ description: Deploy-Orchestrierung. Tag-erstellung, Migration-Check, Abort-Windo
 tools: Bash, Read
 model: opus
 effort: high
+color: red
 ---
 
 # Deployer-Subagent
