@@ -45,19 +45,34 @@ _hq_dir() {
   b="$(git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
   case "$(basename "$d")|$b" in hq-*|*"|hq-"*|*"|"*/hq-*) printf '%s' "$d" ;; *) return 1 ;; esac
 }
-# v2.9: CLAUDE_PROJECT_DIR zuerst. Die Eingabe-cwd nur als Rückfall für den Hinweis
-# (UserPromptSubmit), nie für den Stop-Block: Sonst würde eine fremde Session, die
-# per cd im HQ-Worktree steht, an jedem Turn-Ende geblockt.
+# Ordner der HQ (v2.9.1). Reihenfolge:
+# 1. CLAUDE_PROJECT_DIR, wenn dort eine HQ liegt.
+# 2. Die Eingabe-cwd, aber nur, wenn das Transcript dieser Session im Projektordner genau
+#    dieses Worktrees liegt (Claude legt es unter dem kodierten Startordner ab). In
+#    App-Sessions mit eigenem Worktree zeigt CLAUDE_PROJECT_DIR auf den Haupt-Checkout,
+#    gemessen am 10.12.2026; ohne diesen Weg griff der Anstoß in echten HQs nie. Eine fremde
+#    Session, die nur per cd im HQ-Worktree steht, hat ihr Transcript woanders -> still.
+# 3. Ohne CLAUDE_PROJECT_DIR: pwd; der Hinweis (UPS) darf dann auch die cwd nehmen.
+_kodiert() { printf '%s' "$1" | sed 's/[^A-Za-z0-9]/-/g'; }
+PROJECT_DIR=""
 if [ -n "${CLAUDE_PROJECT_DIR:-}" ]; then
-  PROJECT_DIR="$(_hq_dir "$CLAUDE_PROJECT_DIR")" || exit 0
-else
-  # Ohne CLAUDE_PROJECT_DIR: Stop nur über pwd, der Hinweis (UPS) darf die Eingabe-cwd nehmen.
-  PROJECT_DIR="$(_hq_dir "$(pwd)")" || PROJECT_DIR=""
-  if [ -z "$PROJECT_DIR" ]; then
-    [ "$EVENT" = "Stop" ] && exit 0
-    PROJECT_DIR="$(_hq_dir "$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)")" || exit 0
+  PROJECT_DIR="$(_hq_dir "$CLAUDE_PROJECT_DIR")" || PROJECT_DIR=""
+fi
+if [ -z "$PROJECT_DIR" ]; then
+  _CWD="$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)"
+  _TP="$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/null || true)"
+  _K="$(_hq_dir "$_CWD")" || _K=""
+  if [ -n "$_K" ] && [ -n "$_TP" ] && [ "$(basename "$(dirname "$_TP")")" = "$(_kodiert "$_K")" ]; then
+    PROJECT_DIR="$_K"
   fi
 fi
+if [ -z "$PROJECT_DIR" ] && [ -z "${CLAUDE_PROJECT_DIR:-}" ]; then
+  PROJECT_DIR="$(_hq_dir "$(pwd)")" || PROJECT_DIR=""
+  if [ -z "$PROJECT_DIR" ] && [ "$EVENT" != "Stop" ]; then
+    PROJECT_DIR="$(_hq_dir "${_CWD:-}")" || PROJECT_DIR=""
+  fi
+fi
+[ -n "$PROJECT_DIR" ] || exit 0
 
 # v2.9: Pfad der Anleitung aus DIESER (über starter.sh neuesten) Version – laufende
 # HQs haben den HQ-Skill sonst in der Fassung ihres Sessionstarts.

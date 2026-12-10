@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.9.0** (2026-12-10) — HQ-Wechsel automatisch im Hintergrund: ab `hq_wechsel_ab` (Standard 350000 Tokens) stößt `hq-kontext.sh` über den bestehenden Stop-Hook (`stop-completeness.sh`, wirkt ohne Neustart) den Wechsel am Turn-Ende an, nur zu einem sinnvollen Zeitpunkt (Mensch oder Unter-Session-Ende). Dann neue HQ starten, alte sofort entpinnen, sichern und archivieren, die neue HQ löscht den alten Ordner. HQ-Erkennung an der Kopfzeile von HQ.md, keine Startkarte mehr.
+**v2.9.1** (2026-12-10) — HQ-Wechsel gehärtet: Positivliste ignorierter Dateien als Befehl, Zeile 2 von HQ.md (Session-ID · Worktree · Branch) für die Echtheitsprüfung, Sicherung mit Basis-Stand.
+
+Davor **v2.9.0** (2026-12-10) — HQ-Wechsel automatisch im Hintergrund: ab `hq_wechsel_ab` (Standard 350000 Tokens) stößt `hq-kontext.sh` über den bestehenden Stop-Hook (`stop-completeness.sh`, wirkt ohne Neustart) den Wechsel am Turn-Ende an, nur zu einem sinnvollen Zeitpunkt (Mensch oder Unter-Session-Ende). Dann neue HQ starten, alte sofort entpinnen, sichern und archivieren, die neue HQ löscht den alten Ordner. HQ-Erkennung an der Kopfzeile von HQ.md, keine Startkarte mehr.
 
 Davor **v2.8.1** (2026-12-10) — Starter protokolliert Rückfälle, Healthcheck prüft das Installationsformat, Plugin-PRs an Hooks/Skills/Agents/Skripten brauchen das Ja.
 
