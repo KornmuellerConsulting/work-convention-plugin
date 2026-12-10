@@ -14,7 +14,12 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 ### Behoben
 - `scripts/github-merge-tor.sh`: Die Direkt-Commits der letzten 30 Tage werden jetzt über alle Seiten gezählt (`gh api --paginate`). Bisher zählte das Skript nur die letzten 100 Commits und meldete für apps 33 statt 197 Direkt-Commits. Gefunden hat das HQ Bewerbungspipeline. An der Entscheidung für apps ändert das nichts, bei einem anderen Repo hätte die Zahl aber falsch beruhigen können.
 - `scripts/healthcheck.sh`: Statt fester Zahlen (13 Hook-Skripte, 7 Agents, seit v2.2 veraltet und deshalb Fehlwarnungen) prüft der Healthcheck, ob jedes in `hooks.json` verdrahtete Skript wirklich vorhanden ist. Fehlt eins, ist das ein Fehler (❌). Bei den Agents genügt mindestens einer, die Prüfung auf den Model-Pin bleibt.
-- Tests: Healthcheck ohne Fehlwarnung, fehlendes verdrahtetes Skript als Fehler, Stub-gh mit zwei Seiten (150 statt 100). Alle vier sind mit dem alten Stand rot.
+- Security-Review: Bei 0 Direkt-Commits brach die erste Fassung stumm ab (`grep -c` mit Exit 1 unter `set -e`). Auf sauberen Repos hätte sie damit kein Merge-Tor angelegt. Jetzt wird mit `wc -l` gezählt. Der Healthcheck meldet eine kaputte oder leere `hooks.json` als Fehler statt „alle 0 vorhanden“.
+- Tests:
+  - Healthcheck ohne Fehlwarnung.
+  - Ein fehlendes verdrahtetes Skript, eine kaputte `hooks.json` und eine `hooks.json` ohne Skripte gelten jeweils als Fehler.
+  - Stub-gh mit zwei Seiten liefert 150 statt 100.
+  - Ein sauberes Repo mit 0 Direkt-Commits läuft weiter.
 
 ## [2.7.3] — 2026-12-10
 
