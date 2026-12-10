@@ -7,12 +7,21 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.7.1] — 2026-12-10
+
+> **HQ-Wechsel: Nachtrag aus Abnahme und Live-Test (PLUGIN-006).**
+
+### Behoben
+- `skills/hq` (Wechsel, Auslöser): Der Wechsel läuft nur in einem Turn, den der Mensch ausgelöst hat (`/hq <projekt> wechsel` oder eine Nachricht mit dem `hq-kontext`-Hinweis). Im Live-Test mit 2.7.0 hat die App `start_session` abgelehnt, als der Abschluss eines Hintergrund-Befehls den Turn ausgelöst hatte. Sonst wird nur vorbereitet, und das Paket läuft in der nächsten Nachricht des Menschen, ohne ihn darauf anzusprechen.
+- `skills/hq` (Ablauf 2, Kopie scheitert): Die gescheiterte neue HQ baut selbst zurück. Sie holt die Vorgängerin aus dem Archiv, macht `HQ.alt.md` wieder zu `HQ.md` und setzt den Titel zurück. Pin und Unter-Sessions gehen an die Vorgängerin zurück, und die Vorgängerin erfährt, dass sie wieder HQ ist. Erst danach geht eine Zeile an den Menschen. „Vorgängerin ist schon archiviert“ heißt jetzt „archiviert sich im selben Zug“.
+- CHANGELOG 2.7.0: Punkt 1 sagte noch, die alte HQ melde sich beim Menschen. Das widersprach Schritt 8 („Still bleiben“).
+
 ## [2.7.0] — 2026-12-10
 
 > **HQ-Wechsel als ein Paket (MIGRATE-024).** Wunsch von Justin: Die alte HQ bereitet in Ruhe vor, dann läuft alles in einem Zug, und sie wartet nicht mehr auf die neue.
 
 ### Changed
-- `skills/hq` (Wechsel): Auf das Vorbereiten (HQ.md, Hintergrundaufgaben beenden) folgt ein Paket im selben Durchgang. Die alte HQ setzt ihren Titel auf „(alt)“, benennt `HQ.md` in `HQ.alt.md` um (das ist die Übergabedatei) und startet die neue HQ im eigenen Worktree. Danach koppelt sie die neue HQ und ihre Unter-Sessions ab, leitet die Unter-Sessions um, setzt den Pin um, meldet sich in einer Zeile beim Menschen und archiviert sich selbst.
+- `skills/hq` (Wechsel): Auf das Vorbereiten (HQ.md, Hintergrundaufgaben beenden) folgt ein Paket im selben Durchgang. Die alte HQ setzt ihren Titel auf „(alt)“, benennt `HQ.md` in `HQ.alt.md` um (das ist die Übergabedatei) und startet die neue HQ im eigenen Worktree. Danach koppelt sie die neue HQ und ihre Unter-Sessions ab, leitet die Unter-Sessions um, setzt den Pin um und archiviert sich selbst. Dem Menschen meldet sie den Wechsel nicht (siehe „Still im Hintergrund“).
 - Entfallen sind `wake_when_done`, die Wartegrenze (Timer), „HQ übernommen (cmp ok)“ und „Übergabe bestätigt“. Die neue HQ kopiert `HQ.alt.md`, prüft mit `cmp` und arbeitet sofort los.
 - **Still im Hintergrund:** Beim Wechsel bekommt der Mensch keine Meldung mehr. Die alte HQ meldet sich nicht, die neue gibt nach der Übernahme keinen Lagebericht, und Sessions, die eine neue HQ-ID erfahren (auch die anderer HQs), tragen sie still ein und erzählen sie nicht weiter. Nur Fehler werden gemeldet. Neue Regel unter „Regeln für die HQ“; dazu „nichts Neues“ nicht wiederholen.
 - Fehlerpfade:

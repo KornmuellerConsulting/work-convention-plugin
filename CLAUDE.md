@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.7.0** (2026-12-10) — HQ-Wechsel als ein Paket: Die alte HQ bereitet vor, dann laufen Abgeben, Losschicken, Abkoppeln, Pin umsetzen und Selbst-Archiv in einem Zug, ohne Warten auf die neue HQ.
+**v2.7.1** (2026-12-10) — HQ-Wechsel nur in einem Turn des Menschen (sonst lehnt die App `start_session` ab), Rückbau bei gescheiterter Kopie vollständig.
+
+Davor **v2.7.0** (2026-12-10) — HQ-Wechsel als ein Paket: Die alte HQ bereitet vor, dann laufen Abgeben, Losschicken, Abkoppeln, Pin umsetzen und Selbst-Archiv in einem Zug, ohne Warten auf die neue HQ.
 
 Davor **v2.6.0** (2026-12-10) — `/hq <projekt> wechsel` archiviert die abgelöste HQ selbst, sobald die neue „HQ übernommen“ meldet. Die neue HQ bekommt dafür einen eigenen Worktree, HQ.md zieht mit.
 
