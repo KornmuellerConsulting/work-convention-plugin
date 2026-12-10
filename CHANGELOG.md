@@ -13,13 +13,13 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ### Added
 - **`hooks/hq-anker.sh`** (SessionStart, alle Quellen): lädt in HQ-Sessions (Worktree/Branch `hq-*` mit `HQ.md`) die HQ.md beim Start, Fortsetzen und nach jeder Compaction (gekappt auf 8000 Zeichen, `WORK_CONVENTION_HQ_ANKER_MAX`). Außerhalb von HQs null Ausgabe.
-- **`hooks/hq-kontext.sh`** (UserPromptSubmit): schätzt den Kontext seit der letzten Compaction (~4 Bytes/Token); ab 60 % eines 1M-Fensters (`WORK_CONVENTION_HQ_SCHWELLE`, `WORK_CONVENTION_HQ_FENSTER`) einmal je Session der Hinweis auf `/hq <projekt> wechsel`.
+- **`hooks/hq-kontext.sh`** (UserPromptSubmit): liest den echten Kontext aus `usage` der letzten Antwort im Transcript (Rückfall: Bytes seit der letzten Compaction / 4 – laut Messung der Abnahme 2–12× zu hoch); ab 60 % eines 1M-Fensters (`WORK_CONVENTION_HQ_SCHWELLE`, `WORK_CONVENTION_HQ_FENSTER`) einmal je Session der Hinweis auf `/hq <projekt> wechsel`.
 - **`/hq <projekt> wechsel`**: HQ.md vollständig aktualisieren, frische HQ im selben Worktree starten, Unter-Sessions umhängen, alte HQ als „(alt)“ stilllegen.
-- 12 neue Tests (138 gesamt), davon 5 Regressionstests aus der ersten Abnahme (NICHT BESTANDEN).
+- 17 neue Tests (143 gesamt), davon 10 Regressionstests aus zwei Abnahmen (beide NICHT BESTANDEN).
 
 ### Fixed (aus der Abnahme)
 - `/hq wechsel`: alte HQ wird **vor** dem Start der neuen in „(alt)“ umbenannt; die Doppel-HQ-Prüfung nimmt „(alt)“ und die Vorgänger-ID aus (sonst brach die neue HQ sofort ab).
-- Hooks lesen das Arbeitsverzeichnis aus `cwd` der Hook-Eingabe (Rückfall `CLAUDE_PROJECT_DIR`), folgen keinem Symlink, fangen Fehleingaben ab; Ersatz-Merker im Temp bei unbeschreibbarem State; Kürzungshinweis nennt Bytes.
+- Hooks lesen das Arbeitsverzeichnis aus `cwd` der Hook-Eingabe (Rückfall `CLAUDE_PROJECT_DIR`), folgen keinem Symlink, fangen Fehleingaben ab; Ersatz-Merker im Temp bei unbeschreibbarem State; Kürzungshinweis nennt Bytes. Zweite Abnahme: usage statt Bytes-Schätzung, Dezimalrechnung bei führender Null, Worktree-Wurzel bei cwd im Unterordner, keine stderr-Meldungen, UTF-8-sichere Kürzung.
 
 ### Changed
 - `/hq`: schlanker Start (kein erneutes Lesen von HQ.md, kein Lagebild, kein Memory-Rundgang – der Anker hat geladen); Regel „Die HQ dirigiert, sie baut nicht selbst“.

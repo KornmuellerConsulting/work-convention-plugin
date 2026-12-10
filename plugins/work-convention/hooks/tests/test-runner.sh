@@ -812,6 +812,30 @@ run_test_args "v2.3 hq-kontext: unbeschreibbarer State, erster Hinweis" 0 bash -
 run_test_args "v2.3 hq-kontext: unbeschreibbarer State, danach still" 0 bash -c "o=\$(TMPDIR='$HQR' CLAUDE_PROJECT_DIR='$HQR/hq-ro' bash '$KONTEXT' < '$HQR/in-ro.json'); test -z \"\$o\""
 chmod 755 "$HQR/hq-ro/.claude"; rm -rf "$HQR"
 
+# ---------- v2.3: Abnahme 2 (usage statt Bytes, kleine Funde) ----------
+HQU="$(mktemp -d)"
+mkdir -p "$HQU/hq-u/src"; printf '# HQ U\nStand U\n' > "$HQU/hq-u/HQ.md"
+git -C "$HQU/hq-u" init -q 2>/dev/null
+# Grosse Verwaltungs-Zeile (2,6 MB) + kleine echte usage -> kein Hinweis
+{ printf '{"type":"system","subtype":"prompt_snapshot","x":"%s"}\n' "$(head -c 2600000 /dev/zero | tr '\0' 'a')"
+  printf '{"type":"assistant","message":{"usage":{"input_tokens":5,"cache_read_input_tokens":100000,"cache_creation_input_tokens":500,"output_tokens":100}}}\n'; } > "$HQU/t-klein-usage.jsonl"
+printf '{"transcript_path":"%s","session_id":"u1"}' "$HQU/t-klein-usage.jsonl" > "$HQU/in-u1.json"
+run_test_args "v2.3 hq-kontext: grosse Verwaltungs-Zeilen, kleine usage -> still" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$HQU/in-u1.json'); test -z \"\$o\""
+# Kleine Datei, grosse usage (700k) -> Hinweis
+printf '{"type":"assistant","message":{"usage":{"input_tokens":2,"cache_read_input_tokens":690000,"cache_creation_input_tokens":9000,"output_tokens":300}}}\n' > "$HQU/t-gross-usage.jsonl"
+printf '{"transcript_path":"%s","session_id":"u2"}' "$HQU/t-gross-usage.jsonl" > "$HQU/in-u2.json"
+run_test_args "v2.3 hq-kontext: usage 70 % -> Hinweis" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$HQU/in-u2.json' | grep -q 'ca. 69 %'"
+# Fuehrende Null: kein Fehler, korrekt dezimal
+printf '{"transcript_path":"%s","session_id":"u3"}' "$HQU/t-gross-usage.jsonl" > "$HQU/in-u3.json"
+run_test_args "v2.3 hq-kontext: SCHWELLE=08 ohne Fehler" 0 bash -c "o=\$(WORK_CONVENTION_HQ_SCHWELLE=08 CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$HQU/in-u3.json' 2>&1); echo \"\$o\" | grep -q 'frische HQ' && ! echo \"\$o\" | grep -qiE 'error|unbound|base'"
+# cwd im Unterordner -> Anker kommt trotzdem
+printf '{"source":"compact","cwd":"%s"}' "$HQU/hq-u/src" > "$HQU/in-sub.json"
+run_test_args "v2.3 hq-anker: cwd im Unterordner laedt HQ.md" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$ANKER' < '$HQU/in-sub.json' | grep -q 'Stand U'"
+# Riesenzahl in ANKER_MAX -> kein stderr
+run_test_args "v2.3 hq-anker: ANKER_MAX Riesenzahl ohne Fehler" 0 bash -c "o=\$(echo '{}' | WORK_CONVENTION_HQ_ANKER_MAX=99999999999999999999999 CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$ANKER' 2>&1 >/dev/null); test -z \"\$o\""
+rm -rf "$HQU"
+
+
 
 AGENT_DIR="$(cd "$HOOK_DIR/../agents" && pwd)"
 for agent_file in "$AGENT_DIR"/*.md; do
