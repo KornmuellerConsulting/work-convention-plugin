@@ -8,7 +8,8 @@
 #   3. Destruktive Befehle mit Prod-Bezug
 #   4. Migrations-Slot-Lock zwischen Operatoren
 #   5. HEAD-Drift-Warnung (warnt nur, blockt nie)
-#   v2.2: 4b. Merge-Tor (gh pr merge nur mit bestandener Abnahme)
+#   v2.2: 4b. Merge-Tor (gh pr merge nur mit bestandener Abnahme;
+#         v2.3.1: Ziel-Repo aus -R/URL/cd, zentraler Urteils-Ordner)
 #
 # Blocks geben exit 2 zurück (Claude-Code-Convention: nur 2 blockt).
 # v2.0 fixt damit einen Alt-Bug: der Eskalations-Block gab exit 1 zurück
@@ -170,32 +171,108 @@ MSG
   ( sleep 1800 && rm -f "$LOCK_FILE" 2>/dev/null ) >/dev/null 2>&1 &
 fi
 
-# --- 4b. Merge-Tor (v2.2) ----------------------------------------------------
+# --- 4b. Merge-Tor (v2.2; v2.3.1: Ziel-Repo unabhängig vom Arbeitsordner) ----
 # `gh pr merge` nur, wenn für den aktuellen Head-Commit des PRs eine bestandene
-# Abnahme (Skill /abnahme) vorliegt: <git-common-dir>/abnahme/<sha>.json mit
-# "ergebnis": "BESTANDEN". Verlangt die Abnahme eine Freigabe (Außenwirkung),
-# muss zusätzlich <sha>.freigabe existieren. Neuer Push = neuer SHA = neue Abnahme.
+# Abnahme (Skill /abnahme) vorliegt: <sha>.json mit "ergebnis": "BESTANDEN" in
+#   a) ~/.claude/work-convention/abnahme/<owner>__<repo>/   (zentral, klein)
+#   b) <git-common-dir>/abnahme/                            (Repo des Arbeitsordners)
+# Liegen mehrere Urteile vor, müssen alle BESTANDEN sein. Verlangt eines eine
+# Freigabe (Außenwirkung), muss <sha>.freigabe in einem der Ordner liegen.
+# Ziel-Repo: -R/--repo, GH_REPO=, PR-URL; sonst Arbeitsordner = cwd der Hook-
+# Eingabe bzw. Projekt, verschoben durch vorangestellte `cd <ordner> &&`.
+# Nichts ermittelbar = harter Block. Neuer Push = neuer SHA = neue Abnahme.
 # Abschalten pro Repo (Ausnahmefall): WORK_CONVENTION_MERGE_TOR=off in der .env.
-if echo "$CMD" | grep -qE '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'; then
+if grep -qE '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)' <<<"$CMD"; then
   TOR="${WORK_CONVENTION_MERGE_TOR:-}"
   if [ -z "$TOR" ] && [ -f "$PROJECT_DIR/.env" ]; then
     TOR=$(sed -n 's/^WORK_CONVENTION_MERGE_TOR=//p' "$PROJECT_DIR/.env" 2>/dev/null | head -1 | tr -d '"'"'")
   fi
   if [ "$TOR" != "off" ]; then
-    # PR-Nummer: erstes rein numerisches Argument nach "merge" (sonst aktueller Branch).
-    PR_NR=$(echo "$CMD" | sed -E 's/.*gh[[:space:]]+pr[[:space:]]+merge//' | tr ' ' '\n' | grep -E '^#?[0-9]+$' | head -1 | tr -d '#')
+    # Basis: aktueller Arbeitsordner der Session (cwd der Hook-Eingabe).
+    ORT=$(echo "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
+    [ -n "$ORT" ] && [ -d "$ORT" ] || ORT="$PROJECT_DIR"
+    EIN=$(printf '%s' "$CMD" | tr '\n' ';')
+    # Alles vor "gh pr merge": vorangestellte cd-Befehle der Reihe nach anwenden.
+    VOR=$(printf '%s' "$EIN" | sed -E 's/gh[[:space:]]+pr[[:space:]]+merge.*//')
+    CD_FEHLT=""
+    while IFS= read -r _ziel; do
+      [ -z "$_ziel" ] && continue
+      _ziel=$(printf '%s' "$_ziel" | sed -E "s/^[\"']//; s/[\"']\$//")
+      # shellcheck disable=SC2088  # Muster sind absichtlich wörtliche Tilden
+      case "$_ziel" in
+        "~"|"~/"*) _ziel="${HOME:-}${_ziel#\~}" ;;
+        '${HOME}'*) _ziel="${HOME:-}${_ziel#\$\{HOME\}}" ;;
+        '$HOME'*) _ziel="${HOME:-}${_ziel#\$HOME}" ;;
+      esac
+      case "$_ziel" in /*) ;; *) _ziel="$ORT/$_ziel" ;; esac
+      if [ -d "$_ziel" ]; then ORT=$(cd "$_ziel" 2>/dev/null && pwd -P); else CD_FEHLT="$_ziel"; fi
+    done <<CDS
+$(printf '%s' "$VOR" | grep -oE "(^|[;&|(])[[:space:]]*cd[[:space:]]+(\"[^\"]*\"|'[^']*'|[^;&|[:space:]]+)" | sed -E "s/^[;&|(]?[[:space:]]*cd[[:space:]]+//")
+CDS
+    REPO=$(printf '%s' "$VOR" | grep -oE 'GH_REPO=[^;&|[:space:]]+' | tail -1 | sed -E "s/^GH_REPO=//; s/[\"']//g")
+    # Argumente von gh pr merge: Zitate ohne Leerzeichen entpacken, Texte mit
+    # Leerzeichen (Betreff, Body) neutralisieren, beim nächsten Befehl abschneiden.
+    REST=$(printf '%s' "$EIN" | sed -E 's/.*gh[[:space:]]+pr[[:space:]]+merge//' \
+      | sed -E "s/\"([^\"[:space:]]*)\"/\1/g; s/'([^'[:space:]]*)'/\1/g; s/\"[^\"]*\"/Q/g; s/'[^']*'/Q/g" \
+      | sed -E 's/(;|&|\|).*//')
+    PR_NR=""
+    set -f; set -- $REST; set +f
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        -R|--repo) REPO="${2:-}"; shift ;;
+        --repo=*) REPO="${1#--repo=}" ;;
+        -R?*) REPO="${1#-R}" ;;
+        -A|--author-email|-b|--body|-F|--body-file|--match-head-commit|-t|--subject) shift ;;
+        -*) ;;
+        *) [ -z "$PR_NR" ] && PR_NR="${1#\#}" ;;
+      esac
+      shift
+    done
     _T=""; command -v timeout >/dev/null 2>&1 && _T="timeout 20"
-    SHA=$(cd "$PROJECT_DIR" 2>/dev/null && $_T gh pr view ${PR_NR:+"$PR_NR"} --json headRefOid -q .headRefOid 2>/dev/null)
-    COMMON=$(git -C "$PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
-    URTEIL="$COMMON/abnahme/$SHA.json"
-    GRUND=""
-    if [ -z "$SHA" ]; then
-      GRUND="Head-Commit des PRs nicht ermittelbar (gh pr view)."
-    elif [ ! -f "$URTEIL" ]; then
-      GRUND="Keine Abnahme für Commit ${SHA:0:10}."
-    elif ! jq -e '.ergebnis == "BESTANDEN"' "$URTEIL" >/dev/null 2>&1; then
+    INFO=""; GRUND=""
+    case "$PR_NR" in http://*|https://*) _URL_PR=1 ;; *) _URL_PR="" ;; esac
+    if [ -n "$CD_FEHLT" ] && [ -z "$REPO" ] && [ -z "$_URL_PR" ]; then
+      GRUND="Ordner aus cd nicht gefunden ($CD_FEHLT) – Repo mit -R <owner/repo> angeben."
+    else
+      INFO=$(cd "$ORT" 2>/dev/null && $_T gh pr view ${PR_NR:+"$PR_NR"} ${REPO:+-R "$REPO"} --json headRefOid,url -q '.headRefOid + " " + .url' 2>/dev/null | head -1)
+    fi
+    SHA="${INFO%% *}"
+    case "$SHA" in *[!0-9a-f]*) SHA="" ;; esac
+    [ "${#SHA}" -eq 40 ] || SHA=""
+    # Repo-Kennung <owner>__<repo> (klein): aus der PR-URL, sonst aus -R.
+    SLUG=$(printf '%s' "${INFO#* }" | sed -nE 's#^https?://[^/]+/([^/]+)/([^/[:space:]]+)/pull/[0-9]+.*#\1__\2#p')
+    if [ -z "$SLUG" ] && [ -n "$REPO" ]; then
+      SLUG=$(printf '%s' "$REPO" | sed -E 's#^https?://##; s#/+$##' | awk -F/ 'NF>=2{print $(NF-1) "__" $NF}')
+    fi
+    SLUG=$(printf '%s' "$SLUG" | tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd 'a-z0-9._-')
+    case "$SLUG" in *..*|.*|*__*__*) SLUG="" ;; *__*) ;; *) SLUG="" ;; esac
+    ORDNER=""
+    [ -n "$SLUG" ] && [ -n "${HOME:-}" ] && ORDNER="$HOME/.claude/work-convention/abnahme/$SLUG"
+    COMMON=$(git -C "$ORT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+    [ -n "$COMMON" ] && ORDNER="$ORDNER
+$COMMON/abnahme"
+    GEFUNDEN=0; NICHT=0; FREIGABE_NOETIG=0; FREIGABE=0
+    if [ -n "$SHA" ]; then
+      while IFS= read -r _d; do
+        [ -z "$_d" ] && continue
+        if [ -f "$_d/$SHA.json" ]; then
+          GEFUNDEN=1
+          jq -e '.ergebnis == "BESTANDEN"' "$_d/$SHA.json" >/dev/null 2>&1 || NICHT=1
+          jq -e '.freigabe_noetig == true' "$_d/$SHA.json" >/dev/null 2>&1 && FREIGABE_NOETIG=1
+        fi
+        [ -f "$_d/$SHA.freigabe" ] && FREIGABE=1
+      done <<DIRS
+$ORDNER
+DIRS
+    fi
+    if [ -n "$GRUND" ]; then :
+    elif [ -z "$SHA" ]; then
+      GRUND="Head-Commit des PRs nicht ermittelbar (gh pr view) – außerhalb des Repos mit -R <owner/repo> oder PR-URL mergen."
+    elif [ "$GEFUNDEN" = 0 ]; then
+      GRUND="Keine Abnahme für Commit ${SHA:0:10}${SLUG:+ ($SLUG)}."
+    elif [ "$NICHT" = 1 ]; then
       GRUND="Abnahme für Commit ${SHA:0:10} ist NICHT bestanden."
-    elif jq -e '.freigabe_noetig == true' "$URTEIL" >/dev/null 2>&1 && [ ! -f "$COMMON/abnahme/$SHA.freigabe" ]; then
+    elif [ "$FREIGABE_NOETIG" = 1 ] && [ "$FREIGABE" = 0 ]; then
       GRUND="Außenwirkung: Abnahme bestanden, aber die Freigabe des Menschen fehlt."
     fi
     if [ -n "$GRUND" ]; then
@@ -203,7 +280,8 @@ if echo "$CMD" | grep -qE '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge([
 🚫 BLOCKED: Merge-Tor. $GRUND
 
 Erst /abnahme ${PR_NR:-<pr>} ausführen (prüft Akzeptanzkriterien, Tests, Beleg, Sicherheit).
-Das Urteil gilt nur für genau den aktuellen Commit des PRs.
+Das Urteil gilt nur für genau den aktuellen Commit des PRs. Gesucht unter
+~/.claude/work-convention/abnahme/<owner>__<repo>/ und <git-common-dir>/abnahme/.
 MSG
       exit 2
     fi

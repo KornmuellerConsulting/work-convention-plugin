@@ -747,24 +747,72 @@ echo ""
 echo "═══ v2.2 Merge-Tor ═══"
 TOR="$(mktemp -d)"
 git -C "$TOR" init -q 2>/dev/null
-mkdir -p "$TOR/bin" "$TOR/.git/abnahme"
+FREMD="$(mktemp -d)"; mkdir -p "$FREMD/sub"   # außerhalb jedes git-Repos
+mkdir -p "$TOR/bin" "$TOR/.git/abnahme" "$TOR/home"
 TOR_SHA="abc123def4567890abc123def4567890abc12345"
-# gh-Stub: liefert immer denselben Head-Commit
-printf '#!/usr/bin/env bash\necho %s\n' "$TOR_SHA" > "$TOR/bin/gh"; chmod +x "$TOR/bin/gh"
+# gh-Stub (v2.3.1): protokolliert Ordner + Argumente; außerhalb eines git-Repos
+# ohne -R/--repo/URL scheitert er wie das echte gh. STUB_SHA überschreibt den Commit.
+cat > "$TOR/bin/gh" <<STUB
+#!/usr/bin/env bash
+echo "\$(pwd -P)|\$*" >> "$TOR/gh.log"
+case " \$* " in *" -R "*|*"--repo"*|*"github.com/"*) ;; *) git rev-parse --git-dir >/dev/null 2>&1 || exit 1 ;; esac
+echo "\${STUB_SHA:-$TOR_SHA} https://github.com/Acme/Widget/pull/42"
+STUB
+chmod +x "$TOR/bin/gh"
 TOR_PATH="$TOR/bin:$PATH"
-run_test_stdin "v2.2 merge-tor: ohne Abnahme blockt" 2 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42 --squash')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+TOR_ENV=(CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH" HOME="$TOR/home")
+FREMD_ENV=(CLAUDE_PROJECT_DIR="$FREMD" PATH="$TOR_PATH" HOME="$TOR/home")
+ZENTRAL="$TOR/home/.claude/work-convention/abnahme/acme__widget"
+MERGE="gh pr ""merge"   # zerlegt, damit die eigene Wache diese Datei nicht blockt
+cmd_json() { jq -n --arg c "$1" '{tool_input:{command:$c}}'; }
+run_test_stdin "v2.2 merge-tor: ohne Abnahme blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42 --squash")" "${TOR_ENV[@]}"
 echo '{"ergebnis":"NICHT_BESTANDEN","freigabe_noetig":false}' > "$TOR/.git/abnahme/$TOR_SHA.json"
-run_test_stdin "v2.2 merge-tor: nicht bestanden blockt" 2 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42 --squash')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+run_test_stdin "v2.2 merge-tor: nicht bestanden blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42 --squash")" "${TOR_ENV[@]}"
 echo '{"ergebnis":"BESTANDEN","freigabe_noetig":false}' > "$TOR/.git/abnahme/$TOR_SHA.json"
-run_test_stdin "v2.2 merge-tor: bestanden erlaubt" 0 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42 --squash')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+run_test_stdin "v2.2 merge-tor: bestanden erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE 42 --squash")" "${TOR_ENV[@]}"
 echo '{"ergebnis":"BESTANDEN","freigabe_noetig":true}' > "$TOR/.git/abnahme/$TOR_SHA.json"
-run_test_stdin "v2.2 merge-tor: aussenwirkung ohne freigabe blockt" 2 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+run_test_stdin "v2.2 merge-tor: aussenwirkung ohne freigabe blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}"
 echo "justin 2026-12-10" > "$TOR/.git/abnahme/$TOR_SHA.freigabe"
-run_test_stdin "v2.2 merge-tor: aussenwirkung mit freigabe erlaubt" 0 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+run_test_stdin "v2.2 merge-tor: aussenwirkung mit freigabe erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}"
 rm -f "$TOR/.git/abnahme/"*
-run_test_stdin "v2.2 merge-tor: andere gh-befehle unberuehrt" 0 "$GUARDS" "$(emit_cmd_json 'gh pr view 42')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
-run_test_stdin "v2.2 merge-tor: per .env abschaltbar" 0 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH" WORK_CONVENTION_MERGE_TOR=off
-rm -rf "$TOR"
+run_test_stdin "v2.2 merge-tor: andere gh-befehle unberuehrt" 0 "$GUARDS" "$(cmd_json 'gh pr view 42')" "${TOR_ENV[@]}"
+run_test_stdin "v2.2 merge-tor: per .env abschaltbar" 0 "$GUARDS" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}" WORK_CONVENTION_MERGE_TOR=off
+
+# v2.3.1: Session läuft NICHT im Ziel-Repo (Fund beim Merge von PR #8).
+mkdir -p "$ZENTRAL"
+echo '{"ergebnis":"BESTANDEN","freigabe_noetig":false}' > "$ZENTRAL/$TOR_SHA.json"
+run_test_stdin "v2.3.1 merge-tor: fremder Ordner ohne -R blockt weiter" 2 "$GUARDS" "$(cmd_json "$MERGE 42 --squash")" "${FREMD_ENV[@]}"
+: > "$TOR/gh.log"
+run_test_stdin "v2.3.1 merge-tor: -R + zentrales Urteil erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE 42 -R Acme/Widget --squash")" "${FREMD_ENV[@]}"
+run_test_args "v2.3.1 merge-tor: -R an gh pr view durchgereicht" 0 grep -q 'pr view 42 -R Acme/Widget' "$TOR/gh.log"
+run_test_stdin "v2.3.1 merge-tor: --repo=… erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE --squash --repo=Acme/Widget 42")" "${FREMD_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: GH_REPO=… erlaubt" 0 "$GUARDS" "$(cmd_json "GH_REPO=Acme/Widget $MERGE 42")" "${FREMD_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: PR-URL erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE https://github.com/Acme/Widget/pull/42 --squash")" "${FREMD_ENV[@]}"
+: > "$TOR/gh.log"
+run_test_stdin "v2.3.1 merge-tor: Zahl im Betreff ist nicht die PR" 0 "$GUARDS" "$(cmd_json "$MERGE --subject \"Fix 99\" -R Acme/Widget 42")" "${FREMD_ENV[@]}"
+run_test_args "v2.3.1 merge-tor: Betreff-Zahl nicht an gh" 0 grep -q 'pr view 42 -R' "$TOR/gh.log"
+run_test_stdin "v2.3.1 merge-tor: -R ohne Urteil blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42 -R Acme/Andere")" "${FREMD_ENV[@]}" STUB_SHA="1111111111111111111111111111111111111111"
+rm -f "$ZENTRAL/"*
+# cd <ordner> && …: Urteil im git-common-dir des cd-Ziels
+echo '{"ergebnis":"BESTANDEN","freigabe_noetig":false}' > "$TOR/.git/abnahme/$TOR_SHA.json"
+: > "$TOR/gh.log"
+run_test_stdin "v2.3.1 merge-tor: cd <repo> && merge erlaubt" 0 "$GUARDS" "$(cmd_json "cd \"$TOR\" && $MERGE 42 --squash")" "${FREMD_ENV[@]}"
+run_test_args "v2.3.1 merge-tor: gh lief im cd-Ziel" 0 grep -qF "$(cd "$TOR" && pwd -P)|pr view 42" "$TOR/gh.log"
+run_test_stdin "v2.3.1 merge-tor: relatives cd erlaubt" 0 "$GUARDS" "$(cmd_json "cd .git/.. && $MERGE 42")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: relatives cd ins Fremde blockt" 2 "$GUARDS" "$(cmd_json "cd sub && $MERGE 42")" "${FREMD_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: cd ins Leere blockt" 2 "$GUARDS" "$(cmd_json "cd /gibt/es/nicht && $MERGE 42")" "${TOR_ENV[@]}"
+run_test_stdin "v2.3.1 merge-tor: cwd der Hook-Eingabe zaehlt" 0 "$GUARDS" "$(jq -n --arg d "$TOR" --arg c "$MERGE 42" '{cwd:$d,tool_input:{command:$c}}')" "${FREMD_ENV[@]}"
+# Mehrere Urteile: alle muessen bestanden sein; Freigabe darf im zentralen Ordner liegen
+mkdir -p "$ZENTRAL"
+echo '{"ergebnis":"NICHT_BESTANDEN","freigabe_noetig":false}' > "$ZENTRAL/$TOR_SHA.json"
+run_test_stdin "v2.3.1 merge-tor: ein Urteil nicht bestanden blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}"
+echo '{"ergebnis":"BESTANDEN","freigabe_noetig":true}' > "$ZENTRAL/$TOR_SHA.json"
+run_test_stdin "v2.3.1 merge-tor: zentral Freigabe noetig, fehlt -> blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}"
+echo "justin 2026-12-10" > "$ZENTRAL/$TOR_SHA.freigabe"
+run_test_stdin "v2.3.1 merge-tor: zentrale Freigabe zaehlt" 0 "$GUARDS" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}"
+# Unsauberer Commit aus gh (Pfad-Tricks) -> harter Block
+run_test_stdin "v2.3.1 merge-tor: kaputter SHA blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}" STUB_SHA="../../../$TOR_SHA"
+rm -rf "$TOR" "$FREMD"
 
 # ---------- v2.3: HQ-Anker + HQ-Kontext ----------
 echo ""
@@ -786,7 +834,7 @@ _json() { printf '{"transcript_path":"%s","session_id":"%s"}' "$1" "$2" > "$HQT/
 _still() { local o; o=$(CLAUDE_PROJECT_DIR="$1" bash "$KONTEXT" < "$2" 2>/dev/null); [ -z "$o" ]; }
 run_test_args "v2.3 hq-kontext: unter Schwelle still" 0 _still "$HQT/hq-test" "$(_json "$HQT/t-klein.jsonl" s1)"
 J2="$(_json "$HQT/t-gross.jsonl" s2)"
-run_test_args "v2.3 hq-kontext: ueber Schwelle Hinweis" 0 bash -c "CLAUDE_PROJECT_DIR='$HQT/hq-test' bash '$KONTEXT' < '$J2' | grep -q 'frische HQ'"
+run_test_args "v2.3 hq-kontext: ueber Schwelle Hinweis (Rueckfall = Schätzung)" 0 bash -c "CLAUDE_PROJECT_DIR='$HQT/hq-test' bash '$KONTEXT' < '$J2' | grep -q '(Schätzung). Zeit für eine frische HQ'"
 run_test_args "v2.3 hq-kontext: nur einmal je Session" 0 _still "$HQT/hq-test" "$J2"
 run_test_args "v2.3 hq-kontext: ausserhalb HQ still" 0 _still "$HQT/normal" "$(_json "$HQT/t-gross.jsonl" s3)"
 rm -rf "$HQT"
@@ -828,14 +876,21 @@ run_test_args "v2.3 hq-kontext: usage 70 % -> Hinweis" 0 bash -c "CLAUDE_PROJECT
 # Fuehrende Null: kein Fehler, korrekt dezimal
 printf '{"transcript_path":"%s","session_id":"u3"}' "$HQU/t-gross-usage.jsonl" > "$HQU/in-u3.json"
 run_test_args "v2.3 hq-kontext: SCHWELLE=08 ohne Fehler" 0 bash -c "o=\$(WORK_CONVENTION_HQ_SCHWELLE=08 CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$HQU/in-u3.json' 2>&1); echo \"\$o\" | grep -q 'frische HQ' && ! echo \"\$o\" | grep -qiE 'error|unbound|base'"
+# v2.3.1: Hinweis nennt die Art; nach /compact ohne neue Antwort zaehlt die alte usage nicht
+printf '{"transcript_path":"%s","session_id":"u4"}' "$HQU/t-gross-usage.jsonl" > "$HQU/in-u4.json"
+run_test_args "v2.3.1 hq-kontext: usage -> (gemessen)" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$HQU/in-u4.json' | grep -q '(gemessen)'"
+{ cat "$HQU/t-gross-usage.jsonl"; printf '{"type":"system","subtype":"compact_boundary"}\n{"type":"user","isCompactSummary":true,"message":{"content":"kurz"}}\n'; } > "$HQU/t-nach-compact.jsonl"
+printf '{"transcript_path":"%s","session_id":"u5"}' "$HQU/t-nach-compact.jsonl" > "$HQU/in-u5.json"
+run_test_args "v2.3.1 hq-kontext: direkt nach /compact still" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$HQU/in-u5.json'); test -z \"\$o\""
+{ cat "$HQU/t-nach-compact.jsonl"; cat "$HQU/t-gross-usage.jsonl"; } > "$HQU/t-nach-compact-neu.jsonl"
+printf '{"transcript_path":"%s","session_id":"u6"}' "$HQU/t-nach-compact-neu.jsonl" > "$HQU/in-u6.json"
+run_test_args "v2.3.1 hq-kontext: neue Antwort nach /compact zaehlt" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$KONTEXT' < '$HQU/in-u6.json' | grep -q '(gemessen)'"
 # cwd im Unterordner -> Anker kommt trotzdem
 printf '{"source":"compact","cwd":"%s"}' "$HQU/hq-u/src" > "$HQU/in-sub.json"
 run_test_args "v2.3 hq-anker: cwd im Unterordner laedt HQ.md" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$ANKER' < '$HQU/in-sub.json' | grep -q 'Stand U'"
 # Riesenzahl in ANKER_MAX -> kein stderr
 run_test_args "v2.3 hq-anker: ANKER_MAX Riesenzahl ohne Fehler" 0 bash -c "o=\$(echo '{}' | WORK_CONVENTION_HQ_ANKER_MAX=99999999999999999999999 CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$ANKER' 2>&1 >/dev/null); test -z \"\$o\""
 rm -rf "$HQU"
-
-
 
 AGENT_DIR="$(cd "$HOOK_DIR/../agents" && pwd)"
 for agent_file in "$AGENT_DIR"/*.md; do
