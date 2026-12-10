@@ -30,6 +30,11 @@ END {
   # jedem $var- oder [-Befehl einen Fehlalarm aus. Teile davon zur Laufzeit
   # herauszuschneiden (${M%-x}) zählt wie Zusammensetzen – siehe MERGE_TOR.md.
   T = S; gsub(/["'\\]/, "", T); HASMERGE = (tolower(T) ~ /(^|[^a-z0-9_])merge([^a-z0-9_-]|$)/)
+  # gh-artiges Token irgendwo (auch Pfad, g[h], g?, g*)
+  HASGH = (T ~ /(^|[^A-Za-z0-9_.-])(gh|[gh?*\[\]][gh?*\[\]][gh?*\[\]]*)([^A-Za-z0-9_.-]|$)/ && \
+           T ~ /(^|[^A-Za-z0-9_.-])(gh|[g?*\[][^ \t\n]*[h?*\]]|[?*][h?*])([^A-Za-z0-9_.-]|$)/)
+  RECHEN_T = 0                     # Rechenauswertung, vom Leser gesehen (nicht in '…'/<<'E')
+  NEULESEN_T = 0                   # zsh ${(e)…}
   tok(1, 0, 0, 0)
   analyse()
 }
@@ -39,16 +44,16 @@ function newcmd(depth, sep,   c) {
   c = ++ncmd; C_depth[c] = depth; C_sep[c] = sep; C_nw[c] = 0; C_kind[c] = "K"; C_fdr[c] = 0
   return c
 }
-function adddata(depth, text,   c) {
+function adddata(depth, text, live,   c) {
   c = ++ncmd; C_depth[c] = depth; C_sep[c] = "X"; C_kind[c] = "X"; C_nw[c] = 1; C_fdr[c] = 0
-  CW[c, 1] = text; CF[c, 1] = ""
+  CW[c, 1] = text; CF[c, 1] = ""; C_live[c] = (live == 1)
 }
 function startw(L) { if (!Win[L]) { Win[L] = 1; Wt[L] = ""; Wf[L] = "" } }
 function endw(L) {
   if (!Win[L]) return
   Win[L] = 0
   if (Rd[L] == 1) { Rd[L] = 0; return }                                   # Ziel einer Umleitung
-  if (Rd[L] == 2) { Rd[L] = 0; HDn[L]++; HDd[L, HDn[L]] = Wt[L]; HDs[L, HDn[L]] = Hs[L]; return }
+  if (Rd[L] == 2) { Rd[L] = 0; HDn[L]++; HDd[L, HDn[L]] = Wt[L]; HDs[L, HDn[L]] = Hs[L]; HDq[L, HDn[L]] = (Wf[L] ~ /q/); return }
   if (Rd[L] == 3) { Rd[L] = 0; adddata(Dp[L] + 1, Wt[L]); return }        # Here-String = Daten
   if (Cc[L] == 0) Cc[L] = newcmd(Dp[L], Sep[L])
   C_nw[Cc[L]]++; CW[Cc[L], C_nw[Cc[L]]] = Wt[L]; CF[Cc[L], C_nw[Cc[L]]] = Wf[L]
@@ -71,7 +76,8 @@ function heredocs(i, L,   k, j, line, cmp, body, found) {
       body = body line " "
     }
     if (!found) UNTERM = 1
-    adddata(Dp[L] + 1, body)
+    if (!HDq[L, k] && rechenmarker(body)) RECHEN_T = 1
+    adddata(Dp[L] + 1, body, !HDq[L, k])
   }
   HDn[L] = 0
   return i
@@ -81,16 +87,22 @@ function subst(i, L,   nx, j, d, e, lvl, end) {
   if (substr(S, i, 1) == "`") {
     j = i + 1
     while (j <= N) { d = substr(S, j, 1); if (d == "\\") { j += 2; continue }; if (d == "`") break; j++ }
-    if (j > N) { UNTERM = 1; T_TEXT = substr(S, i); adddata(Dp[L] + 1, substr(S, i + 1)); return N + 1 }
-    adddata(Dp[L] + 1, substr(S, i + 1, j - i - 1)); T_TEXT = substr(S, i, j - i + 1); return j + 1
+    if (j > N) { UNTERM = 1; T_TEXT = substr(S, i); adddata(Dp[L] + 1, substr(S, i + 1), 1); return N + 1 }
+    adddata(Dp[L] + 1, substr(S, i + 1, j - i - 1), 1); T_TEXT = substr(S, i, j - i + 1); return j + 1
   }
   nx = substr(S, i + 1, 1)
-  if (nx == "(") { end = tok(i + 2, L + 1, Dp[L] + 1, 1); T_TEXT = substr(S, i, end - i); return end }
+  if (nx == "(") {
+    if (naechstes(i + 1) == "(") RECHEN_T = 1                            # $(( … ))
+    end = tok(i + 2, L + 1, Dp[L] + 1, 1); T_TEXT = substr(S, i, end - i); return end
+  }
+  if (nx == "[") RECHEN_T = 1                                             # $[ … ]
   if (nx == "{") {
     j = i + 2; lvl = 1
     while (j <= N && lvl > 0) { d = substr(S, j, 1); if (d == "{") lvl++; else if (d == "}") lvl--; j++ }
     if (lvl > 0) UNTERM = 1
-    adddata(Dp[L] + 1, substr(S, i + 2, j - i - 3)); T_TEXT = substr(S, i, j - i); return j
+    if (rechenparam(substr(S, i + 2, j - i - 3))) RECHEN_T = 1
+    if (substr(S, i + 2, j - i - 3) ~ /^\([^)]*e/) NEULESEN_T = 1             # zsh ${(e)…}
+    adddata(Dp[L] + 1, substr(S, i + 2, j - i - 3), 1); T_TEXT = substr(S, i, j - i); return j
   }
   if (nx == "'") {
     j = i + 2
@@ -100,6 +112,7 @@ function subst(i, L,   nx, j, d, e, lvl, end) {
   }
   if (nx ~ /[A-Za-z_]/) {
     j = i + 1; while (j <= N && substr(S, j, 1) ~ /[A-Za-z0-9_]/) j++
+    if (substr(S, j, 1) == "[" && substr(S, j + 1, 1) !~ /[@*]/) RECHEN_T = 1   # zsh: $a[…]
     T_TEXT = substr(S, i, j - i); return j
   }
   if (nx ~ /[0-9@*#?$!-]/) { T_TEXT = substr(S, i, 2); return i + 2 }
@@ -158,7 +171,7 @@ function tok(i, L, depth, stop,    ch, nx, d, e, closed, op) {
       if (nx == "|") { endc(L, "||"); i += 2; continue }
       endc(L, "|"); i += (nx == "&") ? 2 : 1; continue
     }
-    if (ch == "(") { endc(L, "("); Dp[L]++; i++; continue }
+    if (ch == "(") { if (naechstes(i) == "(") RECHEN_T = 1; endc(L, "("); Dp[L]++; i++; continue }
     if (ch == ")") {
       if (Dp[L] == depth) {
         endc(L, ")")
@@ -217,7 +230,52 @@ function ghtail(c, k,   j, n) {
 # Enthält der GANZE Befehl (auch zitiert) eine Befehlsersetzung $(…) oder `…`?
 # Nicht nur die Wörter von c: x='a[$(…)]'; [[ x -eq 0 ]] holt sie über eine
 # Variable aus demselben Befehl (Security-Review PR #13, Runde 2).
-function befehlstext(c) { return (S ~ /\$\(|`/) }
+# Rechen-Marker in Here-Doc-Inhalt (unzitierter Begrenzer: die Shell expandiert ihn).
+function rechenmarker(t,   r, s) {
+  if (t ~ /\$\(\(|\$\[|\$[A-Za-z_][A-Za-z0-9_]*\[[^@*]/) return 1
+  s = t
+  while (match(s, /\$\{[^}]*\}/)) {
+    r = substr(s, RSTART + 2, RLENGTH - 3); s = substr(s, RSTART + RLENGTH)
+    if (rechenparam(r)) return 1
+  }
+  return 0
+}
+# Inhalt von ${…} mit Rechenauswertung? ${!x}, ${a[i]}, ${#a[i]}, ${x:n}, ${@:n} –
+# nicht aber ${a[@]}, ${a[*]}, ${#name}, ${x:-…}/${x:=…}/${x:+…}/${x:?…}.
+function rechenparam(r) {
+  if (r ~ /^!/) return 1
+  if (r ~ /^#?[A-Za-z_0-9]+\[/ && r !~ /^#?[A-Za-z_0-9]+\[[@*]\]/) return 1
+  if (r ~ /^#?[A-Za-z_@*0-9]+:([^-=+?]|$)/) return 1
+  return 0
+}
+# Nächstes Zeichen nach i, Zeilenfortsetzungen (\ + Umbruch) übersprungen.
+function naechstes(i,   j) {
+  j = i + 1
+  while (substr(S, j, 2) == "\\\n") j += 2
+  return substr(S, j, 1)
+}
+# Wortname ohne einfache $'…'-Hülle ($'let' -> let).
+function wortname(w) {
+  if (w ~ /^\$'[A-Za-z_.][A-Za-z0-9_.]*'$/) w = substr(w, 3, length(w) - 3)
+  return base(w)
+}
+# Erstes echtes Befehlswort ab w0: überspringt builtin/command/exec/env/xargs …,
+# deren Flags, Zuweisungen und Zahlen (timeout 5). Liefert den Index oder 0.
+function befehlswort(c, w0,   k, t, hulle) {
+  hulle = 0
+  for (k = w0; k <= C_nw[c]; k++) {
+    t = wortname(CW[c, k])
+    # env/command/exec/xargs … vor einem Platzhalter- oder Variablen-Befehl
+    # (env $SHELL -c, env /bin/b?sh -c) oder env -S: die Shell ist unklar.
+    if (hulle && CF[c, k] ~ /[$g]/) NEULESEN = 1
+    if (hulle && t ~ /^(-S|--split-string(=.*)?)$/) NEULESEN = 1
+    if (t ~ /^(builtin|command|exec|nohup|time|nice|env|timeout|xargs|sudo|doas|stdbuf|setsid|caffeinate)$/) { hulle = 1; continue }
+    if (t ~ /^(if|then|elif|else|while|until|do|!|\{|coproc)$/) continue
+    if (k > w0 && (t ~ /^-/ || t ~ /^[A-Za-z_][A-Za-z0-9_]*=/ || t ~ /^[0-9.]+[smhd]?$/)) continue
+    return k
+  }
+  return 0
+}
 function isfalse(v) { return v ~ /^(0|f|F|false|FALSE|False)$/ }
 # gh-artiges Token in freiem Text: "/usr/bin/gh", "=gh", "(gh", "gh;" …
 function ghtok(t) {
@@ -225,6 +283,9 @@ function ghtok(t) {
   return t == "gh"
 }
 function clean(t) { sub(/[^A-Za-z0-9_.=\/-]+$/, "", t); return t }
+# ${X:-merge}, ${X-pr}, ${X:=gh}, ${X/a/merge} -> der Teil, den die Shell einsetzt,
+# wenn X leer ist (v2.6.1: eval/bash -c mit Standardwert).
+function ohnestandard(t) { if (t ~ /^\$\{/) sub(/^\$\{[^}]*[-=+?\/]/, "", t); return t }
 # c ab Wort k0 = "gh [Flags] pr [Flags] merge"? Liefert Index von "merge", 0 (kein
 # Merge) oder -1 (Unterbefehl unklar: $X, {a,b} … – könnte ein Merge sein).
 # -R/--repo zählt vor und nach "pr" (gh nimmt beides an).
@@ -259,7 +320,7 @@ function mentions(c,   k, all, m, toks, i, j, t, seenpr) {
     }
     seenpr = 0
     for (j = i + 1; j <= m; j++) {
-      t = clean(toks[j])
+      t = ohnestandard(clean(toks[j]))
       if (!seenpr) {
         if (t == "pr") { seenpr = 1; continue }
         if (t == "-R" || t == "--repo") { j++; continue }
@@ -275,11 +336,36 @@ function mentions(c,   k, all, m, toks, i, j, t, seenpr) {
   return 0
 }
 function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m, kmm, t0, toks, havepr) {
-  MERGES = 0; MENTION = 0; m = 0
+  MERGES = 0; MENTION = 0; m = 0; RECHEN = 0; NEULESEN = 0
   for (c = 1; c <= ncmd; c++) {
-    if (C_kind[c] == "X") { if (mentions(c)) MENTION = 1; continue }
+    if (C_kind[c] == "X") {
+      if (mentions(c)) MENTION = 1
+      # v2.6.1: verschachtelter, ausgeführter Text (`…`, ${…:-$(…)}, <<E ohne Zitat)
+      if (C_live[c]) {
+        if (CW[c, 1] ~ /(^|[^A-Za-z0-9_.-])(eval|source|trap|bash|sh|zsh|dash|ksh|mksh|busybox)([^A-Za-z0-9_.-]|$)/) NEULESEN = 1
+        if (CW[c, 1] ~ /(^|[^A-Za-z0-9_.-])(let|integer|float|repeat)([^A-Za-z0-9_.-]|$)|\(\(/) RECHEN = 1
+      }
+      continue
+    }
     na = nassign(c); w0 = na + 1
     if (w0 > C_nw[c]) continue
+    # v2.6.1: Rechenauswertung und Shells, die Text neu einlesen. Das Befehlswort
+    # zählt auch zitiert (\let, 'let') und hinter builtin/command/env/xargs ….
+    p = befehlswort(c, w0)
+    if (p) {
+      t0 = wortname(CW[c, p])
+      if (t0 ~ /^(let|integer|float|repeat)$/) RECHEN = 1
+      if (t0 ~ /^(declare|typeset|local|export|readonly)$/) for (k = p + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /^-[A-Za-z]*i/) RECHEN = 1
+      if (t0 ~ /^(unset|read|printf|mapfile|readarray)$/) for (k = p + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /[A-Za-z_]\[/) RECHEN = 1
+      if (t0 == "shift") for (k = p + 1; k <= C_nw[c]; k++) if (CW[c, k] !~ /^[0-9]*$/) RECHEN = 1
+      if (t0 == "[[") for (k = p + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /^-(eq|ne|lt|le|gt|ge|v)$/ || CW[c, k] ~ /[A-Za-z_]\[[^@*]/) RECHEN = 1
+      # [ / test rechnen nicht, aber -v mit Subskript wertet bash 5 aus (vorsorglich)
+      if (t0 ~ /^(\[|test)$/) for (k = p + 1; k <= C_nw[c]; k++) if (CW[c, k] == "-v") RECHEN = 1
+      if (t0 ~ /^(declare|typeset|local|export|readonly)$/) for (k = p + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /^[A-Za-z_][A-Za-z0-9_]*\[[^@*]/) RECHEN = 1
+      if (t0 == "print") for (k = p + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /^-[A-Za-z]*P/) NEULESEN = 1
+      if (t0 ~ /^(eval|source|\.|trap)$/) NEULESEN = 1
+    }
+    for (k = w0; k <= C_nw[c]; k++) if (wortname(CW[c, k]) ~ /^(eval|source|trap|bash|sh|zsh|dash|ksh|mksh|busybox)$/) NEULESEN = 1
     if (isgh(c, w0) && (km = ghmerge(c, w0))) {
       if (km < 0) { MENTION = 1; continue }
       MERGES++
@@ -291,7 +377,7 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
     # [ und [[ sind Test-Befehle – kein Merge-Verdacht, solange der Befehl kein $(…)
     # oder `…` enthält: bei [[ … -eq … ]] wertet bash (zsh bei vorhandenem Array)
     # Subskripte arithmetisch aus und führt darin auch zitierte Ersetzungen aus.
-    if (CF[c, w0] ~ /[$g]/ && !((t0 == "[" || t0 == "[[") && !befehlstext(c))) {                                             # $G pr merge …, $X 7
+    if (CF[c, w0] ~ /[$g]/ && t0 != "[" && t0 != "[[") {                                             # $G pr merge …, $X 7
       if (HASMERGE) MENTION = 1
       for (k = w0 + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /(^|[^A-Za-z0-9_])merge([^A-Za-z0-9_-]|$)/) MENTION = 1
       continue
@@ -312,6 +398,15 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
       }
     }
   }
+  # v2.6.1: Rechenauswertung (vom Leser außerhalb von '…' und <<'E' gesehen oder als
+  # Befehlswort let/declare -i/[[ … -eq …) + Befehlsersetzung irgendwo + gh oder
+  # Variable: zitierter Code wie 'a[$(gh …)]' kann bei der Auswertung laufen.
+  # [ und test rechnen nicht (gemessen bash 3.2, zsh 5.9, ksh) und zählen nicht.
+  if (RECHEN_T) RECHEN = 1
+  if (NEULESEN_T) NEULESEN = 1
+  if (HASMERGE && RECHEN && S ~ /\$\(|`/ && (HASGH || S ~ /\$[A-Za-z_{@*]/)) MENTION = 1
+  # Shell liest Text neu (eval, bash -c, bash <<…) und nennt gh: blocken.
+  if (HASMERGE && NEULESEN && HASGH) MENTION = 1
   print "UNTERM=" UNTERM; print "MERGES=" MERGES; print "MENTION=" MENTION
   if (m) {
     print "M_DEPTH=" C_depth[m]; print "M_SEP=" C_sep[m]; print "FDR=" C_fdr[m]
