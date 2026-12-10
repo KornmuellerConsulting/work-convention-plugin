@@ -125,6 +125,21 @@ run_test_stdin "bash-guards: migration-slot fremder holder blockt" 2 \
   "$GUARDS" "$(emit_cmd_json 'supabase db push')" CLAUDE_PROJECT_DIR="$T3"
 run_test_stdin "bash-guards: nicht-migration befehl ignoriert lock" 0 \
   "$GUARDS" "$(emit_cmd_json 'npm test')" CLAUDE_PROJECT_DIR="$T3"
+# v2.5.1: Ablauf über das Datei-Alter statt Hintergrund-sleep
+touch -t 202001010000 "$T3/.claude/state/migration.lock"
+run_test_stdin "v2.5.1 migration-slot: abgelaufener fremder lock (>30 min) gibt frei" 0 \
+  "$GUARDS" "$(emit_cmd_json 'supabase db push')" CLAUDE_PROJECT_DIR="$T3"
+run_test_args "v2.5.1 migration-slot: abgelaufener lock geht an neuen operator" 0 \
+  grep -qx justin "$T3/.claude/state/migration.lock"
+run_test_args "v2.5.1 migration-slot: neuer lock ist frisch (nicht abgelaufen)" 0 \
+  bash -c "[ -z \"\$(find '$T3/.claude/state/migration.lock' -mmin +30)\" ]"
+SLEEP_VOR=$(pgrep -f 'sleep 1800' 2>/dev/null | wc -l | tr -d ' ')
+echo "$(emit_cmd_json 'supabase db push')" | CLAUDE_PROJECT_DIR="$T3" bash "$GUARDS" >/dev/null 2>&1
+SLEEP_NACH=$(pgrep -f 'sleep 1800' 2>/dev/null | wc -l | tr -d ' ')
+run_test_args "v2.5.1 migration-slot: kein sleep-1800-prozess bleibt zurück" 0 \
+  test "$SLEEP_NACH" -le "$SLEEP_VOR"
+run_test_args "v2.5.1 migration-slot: kein hintergrund-sleep mehr im hook (ohne kommentare)" 1 \
+  grep -qE '^[[:space:]]*[^#[:space:]].*sleep [0-9]' "$GUARDS"
 rm -rf "$T3"
 
 # ---------- pre-edit-guards: Plugin-File-Schutz ----------

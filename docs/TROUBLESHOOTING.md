@@ -55,7 +55,7 @@
 rm .claude/state/migration.lock
 ```
 
-Auto-Cleanup nach 30 Min, aber falls der Prozess tot ist: manuell.
+Seit v2.5.1 gibt der Hook den Slot 30 Minuten nach dem letzten Migrationsbefehl von selbst frei (geprüft am Datei-Alter, ohne Hintergrundprozess). Vorher freigeben: Datei manuell löschen.
 
 ## Layer-3-Notify (`/escalate 3`)
 

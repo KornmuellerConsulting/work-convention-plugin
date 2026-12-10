@@ -163,6 +163,14 @@ if grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*migrate' <<<"$C
   # v2.2: Fallback auf die Plugin-Einstellung "Wer bist du?" (userConfig)
   OPERATOR="${OPERATOR:-${CLAUDE_PLUGIN_OPTION_OPERATOR:-unknown}}"
   LOCK_FILE="$STATE_DIR/migration.lock"
+  # v2.5.1: Der Slot läuft 30 Min. nach dem letzten Migrationsbefehl ab –
+  # geprüft am Datei-Alter statt per Hintergrund-`sleep 1800`. Der alte Weg
+  # ließ bei jedem Aufruf einen Prozess zurück (auch in jedem Testlauf), und
+  # ein früherer Timer löschte einen später erneuerten Lock zu früh.
+  # `find -mmin` können BSD-, GNU- und Git-Bash-find gleichermaßen.
+  if [ -f "$LOCK_FILE" ] && [ -n "$(find "$LOCK_FILE" -mmin +30 2>/dev/null)" ]; then
+    rm -f "$LOCK_FILE" 2>/dev/null
+  fi
   if [ -f "$LOCK_FILE" ]; then
     HOLDER=$(cat "$LOCK_FILE" 2>/dev/null)
     if [ "$HOLDER" != "$OPERATOR" ]; then
@@ -176,10 +184,8 @@ MSG
     fi
   fi
   mkdir -p "$STATE_DIR"
+  # Schreiben erneuert das Datei-Alter = die 30 Minuten beginnen neu.
   echo "$OPERATOR" > "$LOCK_FILE"
-  # TTL-Subshell mit geschlossenen FDs — ein geerbtes stdout würde CI-Steps
-  # und Hook-Aufrufer bis zum Ablauf der 30 Minuten am Leben halten.
-  ( sleep 1800 && rm -f "$LOCK_FILE" 2>/dev/null ) >/dev/null 2>&1 &
 fi
 
 # --- 4b. Merge-Tor (v2.2; v2.3.1 Ziel-Repo; v2.5.0 Shell-Leser + GitHub-Status)

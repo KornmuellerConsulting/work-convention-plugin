@@ -7,6 +7,14 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.5.1] — 2026-12-10
+
+> **Migrations-Slot ohne Hintergrundprozess (PLUGIN-004).**
+
+### Behoben
+- `pre-bash-guards.sh` (Migrations-Slot): Der Lock läuft jetzt 30 Minuten nach dem **letzten** Migrationsbefehl ab. Das prüft der Hook beim nächsten Aufruf am Datei-Alter (`find -mmin +30`). Bisher startete jeder Migrationsbefehl einen eigenen Hintergrundprozess `sleep 1800`. Dadurch blieben nach jedem Testlauf Prozesse übrig, und ein früherer Timer konnte einen später erneuerten Lock zu früh löschen.
+- Tests: Ein abgelaufener fremder Lock gibt den Slot frei und geht an den neuen Operator. Der neue Lock ist frisch. Nach dem Aufruf bleibt kein `sleep 1800` zurück, und im Hook-Code gibt es keinen Hintergrund-sleep mehr. Gegenprobe: Der alte Hook hinterlässt einen Prozess.
+
 ## [2.5.0] — 2026-12-10
 
 > **Merge-Wache gehärtet (MIGRATE-022).** Die Restpunkte aus der Security-Review von v2.3.1: Bekannte Umgehungen sind geschlossen, und Befehlsteile nach dem Merge lösen keine Fehlalarme mehr aus. Dazu muss jetzt zusätzlich der GitHub-Status `abnahme` gesetzt sein.
