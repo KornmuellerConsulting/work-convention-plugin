@@ -20,14 +20,14 @@ Projekt = erstes Wort von `$ARGUMENTS`. Fehlt es: einmal fragen, welches Projekt
 ## Ablauf
 1. **Doppelte HQ ausschließen:** `list_sessions` → gibt es schon eine Session „HQ <Projekt>“, die nicht diese ist? Ausgenommen sind Sessions mit „(alt)“ oder „(gescheitert)“ im Titel und die im eigenen Brief genannte Vorgänger-ID (Wechsel). Gibt es dann noch eine: stoppen und <Mensch> ID + letzte Aktivität nennen. Nichts anlegen.
 2. **Worktree finden:**
-   - **Nach einem Wechsel** (der Brief nennt Vorgänger-ID und Übergabedatei): Dein eigener Worktree ist der HQ-Worktree. `cp "<Übergabedatei>" ./HQ.md && cmp "<Übergabedatei>" ./HQ.md`, dann HQ.md **vollständig lesen** (der Hook `hq-anker` lief vor dem Kopieren und hat nichts geladen) und sofort mit 3. weitermachen. Die Vorgängerin ist dann schon archiviert, und die Unter-Sessions kennen deine ID. Scheitert die Kopie: Titel → „HQ <Projekt> (gescheitert)“, nichts weiter tun und <Mensch> in einer Zeile Bescheid geben. Zum Wiederherstellen: `unarchive_session <Vorgänger-ID>`, dort `HQ.alt.md` zurück in `HQ.md` umbenennen.
+   - **Nach einem Wechsel** (der Brief nennt Vorgänger-ID und Übergabedatei): Dein eigener Worktree ist der HQ-Worktree. `cp "<Übergabedatei>" ./HQ.md && cmp "<Übergabedatei>" ./HQ.md`, dann HQ.md **vollständig lesen** (der Hook `hq-anker` lief vor dem Kopieren und hat nichts geladen) und sofort mit 3. weitermachen, **ohne Meldung an <Mensch>**: kein Lagebericht, keine Begrüßung, kein „nichts Neues“. Die Vorgängerin ist dann schon archiviert, und die Unter-Sessions kennen deine ID. Scheitert die Kopie: Titel → „HQ <Projekt> (gescheitert)“, nichts weiter tun und <Mensch> in einer Zeile Bescheid geben. Zum Wiederherstellen: `unarchive_session <Vorgänger-ID>`, dort `HQ.alt.md` zurück in `HQ.md` umbenennen.
    - Sonst im Projekt-Repo `git worktree list | grep -i "hq-<projekt>"`. Bei mehreren Treffern zählt der mit HQ.md.
    - Diese Session ist schon dort → weiter.
    - Worktree da, aber diese Session woanders → <Mensch> sagen, die HQ-Session dort zu öffnen. Stopp.
    - Kein Worktree → `EnterWorktree` mit Name `hq-<projekt>`.
 3. **Identität:** `get_session` mit `self` → eigene Session-ID merken. `set_session_title` → „HQ <Projekt>“.
 4. **HQ.md** im Worktree-Root:
-   - Gibt es sie: Der Hook `hq-anker` hat sie beim Start schon geladen (nach einem Wechsel: in Schritt 2 gelesen) – nicht neu lesen, kein `/lagebild`, nicht das ganze Memory durchgehen. Nur prüfen, ob seit „Zuletzt aktualisiert“ neue PRs/Übergaben kamen (`gh pr list`, Nachrichten). Dann <Mensch> in höchstens 6 Zeilen: Lage, „Wartet auf <Mensch>“, nächster Schritt.
+   - Gibt es sie: Der Hook `hq-anker` hat sie beim Start schon geladen (nach einem Wechsel: in Schritt 2 gelesen) – nicht neu lesen, kein `/lagebild`, nicht das ganze Memory durchgehen. Nur prüfen, ob seit „Zuletzt aktualisiert“ neue PRs/Übergaben kamen (`gh pr list`, Nachrichten). Dann <Mensch> in höchstens 6 Zeilen: Lage, „Wartet auf <Mensch>“, nächster Schritt. **Nach einem Wechsel entfällt diese Meldung.** Gemeldet wird nur, was seit der Übergabe wirklich neu ist und nur <Mensch> kann.
    - Gibt es sie nicht: aus der Vorlage unten anlegen. Danach `echo HQ.md >> "$(git rev-parse --git-common-dir)/info/exclude"` (nur wenn noch nicht drin). Ziel bei <Mensch> erfragen, falls es nicht klar ist.
 5. Offene Punkte sofort angehen (Jetzt statt später).
 
@@ -43,19 +43,20 @@ Auslöser: Hinweis des Hooks `hq-kontext` (ca. 60 % Kontext) oder `/hq <projekt>
 4. **Neue HQ losschicken:** `start_session` mit context `fresh`, `use_worktree: true`, `branch_name: "hq-<projekt>"` und Titel „HQ <Projekt>“. Brief: „Du bist die neue HQ <Projekt>. Führe `/hq <projekt>` aus (Fall ‚Nach einem Wechsel‘). Vorgänger-Session (ausgenommen von der Doppel-HQ-Prüfung): <alte ID>. Übergabedatei: <alter Worktree>/HQ.alt.md.“ **Eigener Worktree, nicht `use_worktree: false`:** Teilt die neue HQ den Worktree der alten, archiviert die App sie mit, und sie lässt sich nicht abkoppeln (getestet am 10.12.2026).
    Scheitert der Start, alles zurücknehmen: `mv HQ.alt.md HQ.md`, Titel zurück auf „HQ <Projekt>“, <Mensch> eine Zeile schreiben, als HQ weiterarbeiten. Ende.
 5. **Abkoppeln:** `detach_session` für die neue HQ und für jede eigene Unter-Session (`list_sessions` mit `linked: true`: `startedBy` oder `nestedUnder` = eigene ID). Sonst archiviert die App fertige Unter-Sessions mit.
-6. **Umleiten:** jeder laufenden Unter-Session per `send_message` die neue HQ-ID schicken.
+6. **Umleiten:** jeder laufenden Unter-Session per `send_message` die neue HQ-ID schicken, mit dem Satz „Nur die ID tauschen, nicht weitermelden.“
 7. **Pin umsetzen:** War diese Session angepinnt, `set_pinned` für die neue HQ auf `true` und für `self` auf `false`. Angepinnte Sessions archiviert die App nicht.
-8. **Melden:** <Mensch> eine Zeile: „HQ-Wechsel erledigt, neue HQ: <Link>“.
+8. **Still bleiben:** <Mensch> bekommt keine Meldung. Der Wechsel läuft im Hintergrund, die neue HQ ist an Titel und Pin zu erkennen.
 9. **Selbst archivieren:** `archive_session` mit `session_id: "self"`, reason „HQ-Wechsel: abgelöst von <neue ID>“. Damit endet diese Session. Den alten Worktree nicht löschen: Die App lässt ihn stehen, `HQ.alt.md` bleibt als Sicherung.
 
-Lässt sich in 5 eine Session nicht abkoppeln: 6–8 trotzdem ausführen, 9 nicht. Dasselbe gilt, wenn die App das Archivieren ablehnt: kein zweiter Versuch. Die neue HQ läuft in jedem Fall weiter. Diese Session behält „(alt)“, und in der Meldung an <Mensch> steht der Grund.
+Lässt sich in 5 eine Session nicht abkoppeln: 6–7 trotzdem ausführen, 9 nicht. Dasselbe gilt, wenn die App das Archivieren ablehnt: kein zweiter Versuch. Die neue HQ läuft in jedem Fall weiter. Diese Session behält „(alt)“ und schreibt <Mensch> eine Zeile mit dem Grund. Nur bei Fehlern meldet sich überhaupt jemand.
 
 Sonst wird nichts automatisch archiviert. Die App-Einstellungen `auto_archive_*` bleiben aus, Unter-Sessions und gescheiterte HQs bleiben stehen.
 
 ## Regeln für die HQ (gelten die ganze Session)
 - **Sprachrohr:** Nur die HQ spricht für dieses Projekt mit <Mensch>. Unter-Sessions melden per `send_message` an die HQ, nie an <Mensch>.
 - **Selbst klären:** Was die HQ selbst klären kann, klärt sie selbst. An <Mensch> geht nur, was **nur <Mensch>** kann: Entscheidungen, Logins/2FA, Geld, Freigaben bei Außenwirkung.
-- **Bündeln:** Dinge für <Mensch> zuerst unter „Wartet auf <Mensch>“ sammeln. Dann gebündelt melden, wichtigstes zuerst, mit einer klaren Frage.
+- **Bündeln:** Dinge für <Mensch> zuerst unter „Wartet auf <Mensch>“ sammeln. Dann gebündelt melden, wichtigstes zuerst, mit einer klaren Frage. Was sich nicht geändert hat, wird nicht wiederholt.
+- **HQ-Wechsel sind still:** Erfährt eine Session von einem HQ-Wechsel, egal ob im eigenen Projekt oder in einer anderen HQ, trägt sie die neue ID still ein (HQ.md, Memory, Listen) und erwähnt das <Mensch> gegenüber nicht. Gemeldet wird nur ein Fehler beim Wechsel.
 - **Neue Aufträge** (Übergaben von <Partner>, Issues, Einladungen) kommen als Nachricht. Sofort in „Offene Punkte“ eintragen und anfangen.
 - **Die HQ dirigiert, sie baut nicht selbst.** Bauen, Testen, Recherchieren machen Unter-Sessions bzw. Agenten; die HQ plant, verteilt, nimmt ab (`/abnahme`), mergt und hält HQ.md aktuell. So bleibt ihr Kontext klein.
 - **Unter-Sessions** arbeiten in eigenen Worktrees, nie im HQ-Worktree. Jeder Brief enthält den Block unten.

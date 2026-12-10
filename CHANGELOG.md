@@ -14,6 +14,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 ### Changed
 - `skills/hq` (Wechsel): Auf das Vorbereiten (HQ.md, Hintergrundaufgaben beenden) folgt ein Paket im selben Durchgang. Die alte HQ setzt ihren Titel auf „(alt)“, benennt `HQ.md` in `HQ.alt.md` um (das ist die Übergabedatei) und startet die neue HQ im eigenen Worktree. Danach koppelt sie die neue HQ und ihre Unter-Sessions ab, leitet die Unter-Sessions um, setzt den Pin um, meldet sich in einer Zeile beim Menschen und archiviert sich selbst.
 - Entfallen sind `wake_when_done`, die Wartegrenze (Timer), „HQ übernommen (cmp ok)“ und „Übergabe bestätigt“. Die neue HQ kopiert `HQ.alt.md`, prüft mit `cmp` und arbeitet sofort los.
+- **Still im Hintergrund:** Beim Wechsel bekommt der Mensch keine Meldung mehr. Die alte HQ meldet sich nicht, die neue gibt nach der Übernahme keinen Lagebericht, und Sessions, die eine neue HQ-ID erfahren (auch die anderer HQs), tragen sie still ein und erzählen sie nicht weiter. Nur Fehler werden gemeldet. Neue Regel unter „Regeln für die HQ“; dazu „nichts Neues“ nicht wiederholen.
 - Fehlerpfade:
   - Scheitert der Start, nimmt die alte HQ alles zurück und bleibt HQ.
   - Scheitert das Abkoppeln oder das Archivieren, wird nicht archiviert, und die neue HQ läuft weiter.
