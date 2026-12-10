@@ -1,8 +1,7 @@
 ---
 name: hq
-description: "HQ-Session für ein Projekt einrichten, fortsetzen oder an eine frische HQ übergeben (/hq <projekt> [wechsel]). Legt HQ.md im HQ-Worktree an oder liest sie, setzt den Session-Namen „HQ <Projekt>“ und die Sprachrohr-Regeln."
+description: "HQ-Session für ein Projekt einrichten, fortsetzen oder an eine frische HQ übergeben (/hq <projekt> [wechsel]). Legt HQ.md im HQ-Worktree an oder liest sie, setzt den Session-Namen „HQ <Projekt>“ und die Sprachrohr-Regeln. NICHT von selbst aufrufen – nur wenn der Mensch /hq tippt oder ein HQ-Wechsel-Brief es ausdrücklich verlangt."
 argument-hint: "<projekt> [wechsel]"
-disable-model-invocation: true
 ---
 
 # /hq $ARGUMENTS
@@ -40,7 +39,7 @@ Auslöser: Hinweis des Hooks `hq-kontext` (ca. 60 % Kontext) oder `/hq <projekt>
 
 **Paket** (alles im selben Durchgang):
 3. **Abgeben:** `set_session_title` → „HQ <Projekt> (alt)“, dann `mv HQ.md HQ.alt.md`. Ab jetzt ist diese Session keine HQ mehr, und `HQ.alt.md` ist die Übergabedatei.
-4. **Neue HQ losschicken:** `start_session` mit context `fresh`, `use_worktree: true`, `branch_name: "hq-<projekt>"` und Titel „HQ <Projekt>“. Brief: „Du bist die neue HQ <Projekt>. Führe `/hq <projekt>` aus (Fall ‚Nach einem Wechsel‘). Vorgänger-Session (ausgenommen von der Doppel-HQ-Prüfung): <alte ID>. Übergabedatei: <alter Worktree>/HQ.alt.md.“ **Eigener Worktree, nicht `use_worktree: false`:** Teilt die neue HQ den Worktree der alten, archiviert die App sie mit, und sie lässt sich nicht abkoppeln (getestet am 10.12.2026).
+4. **Neue HQ losschicken:** `start_session` mit context `fresh`, `use_worktree: true`, `branch_name: "hq-<projekt>"` und Titel „HQ <Projekt>“. Brief: „Du bist die neue HQ <Projekt>. Rufe sofort den Skill `work-convention:hq` mit dem Argument `<projekt>` auf (Skill-Werkzeug, Fall ‚Nach einem Wechsel‘). Vorgänger-Session (ausgenommen von der Doppel-HQ-Prüfung): <alte ID>. Übergabedatei: <alter Worktree>/HQ.alt.md.“ Ein Brief, der mit `/hq …` beginnt, wird nicht als Befehl ausgeführt, sondern kommt als Text an (getestet am 10.12.2026). **Eigener Worktree, nicht `use_worktree: false`:** Teilt die neue HQ den Worktree der alten, archiviert die App sie mit, und sie lässt sich nicht abkoppeln (getestet am 10.12.2026).
    Scheitert der Start, alles zurücknehmen: `mv HQ.alt.md HQ.md`, Titel zurück auf „HQ <Projekt>“, <Mensch> eine Zeile schreiben, als HQ weiterarbeiten. Ende.
 5. **Abkoppeln:** `detach_session` für die neue HQ und für jede eigene Unter-Session (`list_sessions` mit `linked: true`: `startedBy` oder `nestedUnder` = eigene ID). Sonst archiviert die App fertige Unter-Sessions mit.
 6. **Umleiten:** jeder laufenden Unter-Session per `send_message` die neue HQ-ID schicken, mit dem Satz „Nur die ID tauschen, nicht weitermelden.“

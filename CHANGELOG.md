@@ -7,6 +7,15 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.7.3] — 2026-12-10
+
+> **HQ-Wechsel: Die neue HQ kann den HQ-Skill wirklich aufrufen (PLUGIN-008).**
+
+### Behoben
+- `skills/hq`: Die Sperre `disable-model-invocation: true` ist entfernt. Im Live-Wechsel mit 2.7.1 kam der Brief „Führe `/hq testr` aus“ (auch mit `/hq testr` in der ersten Zeile) in der neuen HQ nur als Text an. Das Skill-Werkzeug lehnte den Aufruf ab („cannot be used with Skill tool due to disable-model-invocation … Do not replicate this skill's workflow by other means“). Die neue HQ blieb stehen, während die alte sich schon archiviert hatte. Damit niemand den Skill von selbst aufruft, steht jetzt in der Beschreibung: „NICHT von selbst aufrufen – nur wenn der Mensch /hq tippt oder ein HQ-Wechsel-Brief es ausdrücklich verlangt.“
+- Der Wechsel-Brief (Schritt 4) sagt jetzt: „Rufe sofort den Skill `work-convention:hq` mit dem Argument `<projekt>` auf (Skill-Werkzeug)“.
+- Tests: Der HQ-Skill bleibt aufrufbar, die Beschreibung enthält den Schutzsatz, und der Brief nutzt das Skill-Werkzeug. Gegen den Stand von 2.7.2 sind alle drei rot.
+
 ## [2.7.2] — 2026-12-10
 
 > **Merge-Wache: neu einlesender und schlafender Code (PLUGIN-007).**
