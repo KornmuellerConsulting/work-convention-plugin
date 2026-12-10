@@ -7,6 +7,20 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.2] — 2026-12-11
+
+> **HQ-Wechsel: Aufräumen und Sicherung aus der Abnahme von #29 (PLUGIN-023).** Nur `skills/hq/SKILL.md` und Tests, der Hook bleibt unverändert.
+
+### Behoben
+- **Positivliste (3a) mit venv:** Schlüssel-Endungen (`.pem`, `.key`, `.p12`, `.pfx`, `.p8`, `.jks`, `.keystore`) zählen nur noch außerhalb von `node_modules/`, `.venv/` und `site-packages/`. Vorher traf `certifi/cacert.pem` in jeder pip-venv, und ein alter HQ-Ordner mit venv wurde nie gelöscht. Geheimnis-**Namen** zählen weiter überall, jetzt ohne Rücksicht auf Groß- und Kleinschreibung (`grep -i`) und erweitert um `.dev.vars`, `.git-credentials`, `credentials.json`, `key.properties`, `id_rsa*` und `id_ed25519*`. Die Liste kommt per `ls-files -z` und wird mit `grep -z` gelesen, sodass auch Dateinamen mit Zeilenumbruch zusammenbleiben.
+- **Schritt 9 bricht vorher ab**, wenn Konflikte offen sind (`git ls-files -u`) oder `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `rebase-merge` oder `rebase-apply` existiert. Den Pfad bestimmt `git rev-parse --git-path`, damit die Prüfung auch im Worktree greift.
+- **`git rm --cached` (f):** Schritt 9 brach dort ab, schon auf main. Jetzt sichert er `index.patch` (HEAD → Index) und `arbeitsbaum.patch` (Index → Arbeitsbaum, `git diff-files`) statt eines Patches HEAD → Arbeitsbaum. Zurückgespielt wird mit `git apply --index` und danach `git apply`. Geprüft mit `M_`, `MM`, `AD`, `A_` (binär), ` D`, `D_` plus `??`, `R_` und `??`: Status und Index sind nachher gleich. Sicherungen bis 2.10.1 (`aenderungen.patch`) spielt man wie bisher zurück, der Skill nennt den Weg.
+- **Branch in 3a:** wird per `sed` aus Zeile 2 von HQ.alt.md in `b` gelesen; danach nur `"$b"`, `git log "refs/heads/$b" --not --remotes --oneline --`.
+- **Projektkennung:** wird vor 3a und Schritt 9 auf `^[a-z0-9][a-z0-9-]*$` geprüft, mit `LC_ALL=C tr` statt eines `case`-Bereichs. `[!a-z…]` ließ in bash 3.2 (macOS) mit UTF-8-Locale Großbuchstaben durch.
+
+### Tests
+- 638 Tests (neu: cacert/fixture in venv und node_modules, 7 Geheimnis-Namen, 4 Endungen, Zeilenumbruch im Namen, Branch-sed wörtlich aus SKILL.md, 5 Marker im verknüpften Worktree, offene Konflikte, 5 ungültige Projektkennungen, `git rm --cached`). Gegenprobe mit SKILL.md von #29: 46 rot. Zusätzlich die Verhaltens-Gegenprobe mit den alten Befehlen: cacert → Ordner bleibt stehen, `MERGE_HEAD` → Kette läuft trotzdem, `git rm --cached` → Kette bricht ab.
+
 ## [2.10.1] — 2026-12-10
 
 > **HQ-Wechsel: nur noch die Nachricht des Menschen stößt an, Sicherung und Aufräumen gehärtet (PLUGIN-022).** Live-Test 2.10.0: Der Turn des Menschen lief komplett durch (Wechsel, Pin, Archiv, Aufräumen). Ein `<side-sessions-event>`-Turn bekam den Anstoß zwar am Turn-Anfang, die App lehnte `start_session` dort aber ab. Die Ausnahme gilt nur direkt nach einem Turn des Menschen.
