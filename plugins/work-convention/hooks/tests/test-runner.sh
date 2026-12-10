@@ -1360,6 +1360,15 @@ run_test_args "v2.9 hq-kontext Stop: fremde Session per cd im HQ-Worktree -> sti
 printf '{"hook_event_name":"UserPromptSubmit","transcript_path":"%s","session_id":"f2","cwd":"%s"}' "$HQU/t-gross-usage.jsonl" "$HQU/hq-u" > "$HQU/in-f2.json"
 run_test_args "v2.9 hq-kontext UPS: cwd-Rueckfall nur ohne CLAUDE_PROJECT_DIR" 0 bash -c "env -u CLAUDE_PROJECT_DIR bash '$KONTEXT' < '$HQU/in-f2.json' | grep -q 'frische HQ'"
 run_test_args "v2.9 hq-kontext UPS: CLAUDE_PROJECT_DIR ohne HQ -> still, trotz HQ-cwd" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/haupt-ohne-hq' bash '$KONTEXT' < '$HQU/in-f2.json'); test -z \"\$o\""
+# v2.9.1: App-Worktree-Session – CLAUDE_PROJECT_DIR zeigt auf den Haupt-Checkout, cwd ist der HQ-Worktree,
+# das Transcript liegt im Projektordner GENAU dieses Worktrees -> Anstoss am Turn-Ende
+_HQU_TOP="$(git -C "$HQU/hq-u" rev-parse --show-toplevel)"; _ENC="$(printf '%s' "$_HQU_TOP" | sed 's/[^A-Za-z0-9]/-/g')"
+mkdir -p "$HQU/projekte/$_ENC"; cp "$HQU/t-gross-usage.jsonl" "$HQU/projekte/$_ENC/wt1.jsonl"
+printf '{"hook_event_name":"Stop","transcript_path":"%s","session_id":"wt1","stop_hook_active":false,"cwd":"%s"}' "$HQU/projekte/$_ENC/wt1.jsonl" "$_HQU_TOP" > "$HQU/in-wt1.json"
+run_test_args "v2.9.1 Worktree-Session: CLAUDE_PROJECT_DIR=Haupt-Checkout, Transcript passt -> Block" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/haupt-ohne-hq' bash '$KONTEXT' < '$HQU/in-wt1.json' | jq -e '.decision==\"block\"' >/dev/null"
+mkdir -p "$HQU/projekte/-anderer-ordner"; cp "$HQU/t-gross-usage.jsonl" "$HQU/projekte/-anderer-ordner/wt2.jsonl"
+printf '{"hook_event_name":"Stop","transcript_path":"%s","session_id":"wt2","stop_hook_active":false,"cwd":"%s"}' "$HQU/projekte/-anderer-ordner/wt2.jsonl" "$_HQU_TOP" > "$HQU/in-wt2.json"
+run_test_args "v2.9.1 Fremde Session per cd im HQ-Worktree (Transcript woanders) -> still" 0 bash -c "o=\$(CLAUDE_PROJECT_DIR='$HQU/haupt-ohne-hq' bash '$KONTEXT' < '$HQU/in-wt2.json'); test -z \"\$o\""
 run_test_args "v2.9 hq: unklarer Startfehler -> erst list_sessions pruefen" 0 grep -q 'Erst prüfen, ob die neue HQ doch entstanden ist' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.9 hq: dritter Versuch -> wartet auf <Mensch> + genau eine Zeile" 0 grep -q 'HQ-Wechsel steht an, die App startet die neue HQ nur auf deine Nachricht' "$HOOK_DIR/../skills/hq/SKILL.md"
 # v2.8: Grenze als Plugin-Einstellung hq_wechsel_ab (Tokens, Standard 350000 – Justin, 10.12.2026)
