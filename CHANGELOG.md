@@ -7,6 +7,17 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.9.1] — 2026-12-10
+
+> **HQ-Wechsel: Härtungen aus Abnahme und Security-Review von PR #26 (PLUGIN-020).**
+
+### Behoben
+- **Positivliste als Befehl (G1):** Vor dem Löschen des alten HQ-Ordners muss die Ausgabe von `ls-files -o -i --exclude-standard | grep -vE '<Positivliste>'` leer sein. Am echten HQ-Worktree gab es 45.407 ignorierte Zeilen, darin wäre eine `.env` von Hand leicht zu übersehen. Getestet wird mit dem Befehl wörtlich aus SKILL.md.
+- **Echtheit ab dem zweiten Wechsel (G2):** Die neue HQ setzt nach dem Kopieren Zeile 2 von HQ.md auf sich selbst (`Session-ID · Worktree · Branch`). Die alte HQ prüft das beim Vorbereiten ebenfalls. Ohne das wäre die Echtheitsprüfung in Schritt 3a ab dem zweiten Wechsel immer gescheitert. Die Prüfung nimmt jetzt ausdrücklich Zeile 2, der Pfad endet vor „ ·“.
+- **Schritt-9-Kette:** Sie verlangt `test -f HQ.alt.md` und sichert `basis` (HEAD) und `branch`, sodass man in einen neuen Worktree auf dem gesicherten Stand zurückspielen kann. Außerdem `git -c submodule.recurse=false reset`, `git clean -fdq -e HQ.alt.md` und beim Zurückspielen `git apply --whitespace=nowarn`. Die Statusprüfungen laufen mit `-uall --ignore-submodules=none`.
+- Das Aufräumen alter Sicherungen (älter als 30 Tage) macht jetzt die neue HQ in Schritt 3a.
+- Test-Runner: Alle `mktemp`-Ordner eines Laufs liegen unter einem Lauf-Ordner, der am Ende gelöscht wird. Vorher blieben je Lauf Dutzende `tmp.*` liegen.
+
 ## [2.9.0] — 2026-12-10
 
 > **HQ-Wechsel automatisch im Hintergrund (PLUGIN-010).** Justin: Ab 350.000 Tokens oder auf sein „wechsel“ soll die HQ zum nächsten sinnvollen Zeitpunkt wechseln, ohne Zutun. Die neue HQ wird gestartet, die alte im selben Zug entpinnt und archiviert, ihr Ordner gelöscht. Keine Karte, keine Frage, keine Meldung. Anlass war der verunglückte Wechsel der HQ Bewerbungspipeline am 10.12. Dabei lief eine veraltete Skill-Fassung, der Start in einem Turn nach einer Hintergrund-Meldung wurde abgelehnt, und als Ausweg kam eine Startkarte. Die neue HQ landete dadurch im Ordner `gifted-gagarin-…` ohne Pin, und die alte blieb angepinnt, sodass das Archiv abgelehnt wurde.

@@ -28,6 +28,11 @@ done
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLUGIN_DIR="$(cd "$HOOK_DIR/.." && pwd)"
 PASS=0; FAIL=0
+# v2.9.1: alle mktemp-Ordner dieses Laufs unter einem Lauf-Ordner, der am Ende weg ist
+# (vorher blieben je Lauf Dutzende tmp.*-Ordner liegen; auch Merker der Hooks landen hier).
+_LAUF_TMP="$(mktemp -d "${TMPDIR:-/tmp}/wc-tests.XXXXXX")"
+export TMPDIR="$_LAUF_TMP"
+trap 'rm -rf "$_LAUF_TMP"' EXIT
 
 # Secret-like patterns aus Fragmenten — keines matcht alleine einen Hook-Pattern.
 ANTHROPIC_HEAD="s""k-"
@@ -1421,18 +1426,31 @@ run_test_args "v2.9 hq: Aufraeumen nur, wenn der Wechsel-Brief die erste Nachric
 run_test_args "v2.9 hq: Bitte in eigenen Worten loest den Wechsel aus" 0 grep -q '^description:.*in eigenen Worten um einen HQ-Wechsel bittet' "$HOOK_DIR/../skills/hq/SKILL.md"
 # v2.9 Abnahme #26: Ketten WOERTLICH aus SKILL.md ausfuehren (Sichern + Zurueckspielen), auch bei leerem Patch
 _skill_zeile() { grep -F "$1" "$HOOK_DIR/../skills/hq/SKILL.md" | head -1 | sed -e 's/^ *`//' -e 's/`$//' -e 's/<projekt>/test/g'; }
-SICHERN="$(_skill_zeile 'cd "$(git rev-parse --show-toplevel)" && B=')"
-ZURUECK="$(_skill_zeile '{ [ ! -s "$B/aenderungen.patch" ] || git apply --binary')"
+SICHERN="$(_skill_zeile 'cd "$(git rev-parse --show-toplevel)" && test -f HQ.alt.md && B=')"
+ZURUECK="$(_skill_zeile '{ [ ! -s "$B/aenderungen.patch" ] || git apply --whitespace=nowarn --binary')"
 HQK="$(mktemp -d)"; git -C "$HQK" init -q -b main 2>/dev/null || git -C "$HQK" init -q; git -C "$HQK" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 git -C "$HQK" config diff.noprefix true; git -C "$HQK" config color.diff always
-mkdir -p "$HQK/d"; echo neu > "$HQK/nur-neu.txt"; echo ue > "$HQK/d/ümlaut.txt"
+mkdir -p "$HQK/d"; echo neu > "$HQK/nur-neu.txt"; echo ue > "$HQK/d/ümlaut.txt"; echo stand > "$HQK/HQ.alt.md"; echo HQ.alt.md >> "$HQK/.git/info/exclude"
 run_test_args "v2.9 Skill-Kette Sichern: nur neue Dateien (leeres Patch) -> Worktree sauber" 0 bash -c "cd '$HQK/d' && HOME='$HQK-home' bash -c '$SICHERN' && test -z \"\$(git -C '$HQK' status --porcelain)\""
+run_test_args "v2.9.1 Skill-Kette: HQ.alt.md bleibt, basis + branch gesichert" 0 bash -c "test -f '$HQK/HQ.alt.md' && B=\$(find '$HQK-home/.claude/backups' -mindepth 1 -maxdepth 1 -type d | head -1) && test \"\$(cat \"\$B/basis\")\" = \"\$(git -C '$HQK' rev-parse HEAD)\" && test -f \"\$B/branch\""
 run_test_args "v2.9 Skill-Kette Zurueckspielen: leeres Patch + tar -> Dateien wieder da" 0 bash -c "cd '$HQK' && B=\$(find '$HQK-home/.claude/backups' -mindepth 1 -maxdepth 1 -type d | head -1) && eval '$ZURUECK' && test -f nur-neu.txt && test -f d/ümlaut.txt"
 run_test_args "v2.9 Skill-Kette: Backup-Ordner hat Rechte 700" 0 bash -c "B=\$(find '$HQK-home/.claude/backups' -mindepth 1 -maxdepth 1 -type d | head -1); test \"\$(command ls -ld \"\$B\" | cut -c1-10)\" = drwx------"
 git -C "$HQK" add -A >/dev/null 2>&1; git -C "$HQK" -c user.name=t -c user.email=t@t commit -qm c 2>/dev/null; echo mehr >> "$HQK/nur-neu.txt"; git -C "$HQK" add nur-neu.txt; printf '\000\011' > "$HQK/b.bin"; git -C "$HQK" add b.bin; echo neu2 > "$HQK/neu2.txt"
 run_test_args "v2.9 Skill-Kette: gestagt + binaer + neu gesichert und zurueckgespielt" 0 bash -c "cd '$HQK' && sleep 1 && HOME='$HQK-home2' bash -c '$SICHERN' && test -z \"\$(git status --porcelain)\" && B=\$(find '$HQK-home2/.claude/backups' -mindepth 1 -maxdepth 1 -type d | head -1) && eval '$ZURUECK' && grep -q mehr nur-neu.txt && test -f b.bin && test -f neu2.txt"
 run_test_args "v2.9 hq: 3a Echtheit, Branch aus worktree list, Positivliste ignorierter Dateien" 0 bash -c "grep -q '^3a\. \*\*Vorgängerin aufräumen\*\*' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'Den Branch nimmst du von dort, nicht aus dem Brief' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'ls-files -o -i --exclude-standard' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'Session-ID: … · Worktree: …' '$HOOK_DIR/../skills/hq/SKILL.md'"
 run_test_args "v2.9 hq: alte Sicherungen nach 30 Tagen aufraeumen" 0 grep -q -- "-name '\*-hq-alt-\*' -mtime +30" "$HOOK_DIR/../skills/hq/SKILL.md"
+# v2.9.1: Positivliste ignorierter Dateien als Befehl WOERTLICH aus SKILL.md; Zeile 2; Aufraeumen in 3a
+POSITIV="$(grep -F 'ls-files -o -i --exclude-standard | grep -vE' "$HOOK_DIR/../skills/hq/SKILL.md" | head -1 | sed -e 's/^ *`//' -e 's/`$//')"
+HQP="$(mktemp -d)"; git -C "$HQP" init -q 2>/dev/null; printf 'HQ.alt.md\n.claude/\n__pycache__/\n.env\n' > "$HQP/.gitignore"; git -C "$HQP" add .gitignore; git -C "$HQP" -c user.name=t -c user.email=t@t commit -qm i
+mkdir -p "$HQP/.claude/state" "$HQP/pkg/__pycache__"; echo x > "$HQP/HQ.alt.md"; echo x > "$HQP/.claude/state/m"; echo x > "$HQP/.claude/settings.local.json"; echo x > "$HQP/pkg/__pycache__/a.pyc"
+run_test_args "v2.9.1 Positivliste: nur erlaubte ignorierte Dateien -> Ausgabe leer" 0 bash -c "o=\$(eval \"\$(printf '%s' \"\$1\" | sed 's#<Vorgänger-Worktree>#$HQP#')\"); test -z \"\$o\"" _ "$POSITIV"
+echo GEHEIM=1 > "$HQP/.env"
+run_test_args "v2.9.1 Positivliste: .env -> Ausgabe nicht leer (stehen lassen)" 0 bash -c "o=\$(eval \"\$(printf '%s' \"\$1\" | sed 's#<Vorgänger-Worktree>#$HQP#')\"); test \"\$o\" = .env" _ "$POSITIV"
+run_test_args "v2.9.1 hq: neue HQ setzt Zeile 2 nach dem Kopieren" 0 grep -q 'Danach Zeile 2 von HQ.md auf dich setzen' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.9.1 hq: Echtheit an Zeile 2, Pfad endet vor ' ·'" 0 grep -q 'Zeile 2 der Übergabedatei' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.9.1 hq: Backup-Aufraeumen in 3a, nicht mehr in Schritt 9" 0 bash -c "a=\$(grep -n 'Alte Sicherungen:' '$HOOK_DIR/../skills/hq/SKILL.md' | cut -d: -f1); b=\$(grep -n '^9\. ' '$HOOK_DIR/../skills/hq/SKILL.md' | cut -d: -f1); test -n \"\$a\" && test \"\$a\" -lt \"\$b\""
+run_test_args "v2.9.1 hq: status -uall --ignore-submodules=none und submodule.recurse=false" 0 bash -c "grep -q 'status --porcelain -uall --ignore-submodules=none' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'git -c submodule.recurse=false reset' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'git clean -fdq -e HQ.alt.md' '$HOOK_DIR/../skills/hq/SKILL.md'"
+rm -rf "$HQK" "$HQK-home" "$HQK-home2" "$HQP" 2>/dev/null
 run_test_args "v2.9 hq: nie own_initiative beim Wechsel" 0 grep -q '\*\*Nie\*\* `own_initiative` (keine Karte)' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.9 hq: Pin immer umsetzen" 0 grep -q 'Immer, egal ob diese Session angepinnt war' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.9 hq: offene Dateien sichern vor dem Archiv" 0 grep -q 'git diff-index -p --binary HEAD > "$B/aenderungen.patch"' "$HOOK_DIR/../skills/hq/SKILL.md"
