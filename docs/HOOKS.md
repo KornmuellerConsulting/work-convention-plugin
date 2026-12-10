@@ -1,9 +1,9 @@
-# Hooks — Inventar (v2.8)
+# Hooks — Inventar (v2.10)
 
 18 Hook-Scripts in `plugins/work-convention/hooks/`, Wiring in
 `plugins/work-convention/hooks/hooks.json`. 13 davon sind bei Claude Code
 als Event-Hooks registriert (14 Registrierungen auf 7 Events; `post-tool-state.sh`
-zweimal; `hq-kontext.sh` läuft zusätzlich über `stop-completeness.sh`), 4 sind git-Hook-Targets (werden
+zweimal), 4 sind git-Hook-Targets (werden
 nicht von Claude Code, sondern von echtem `git commit`/`git push` aufgerufen).
 
 **Starter (v2.8):** Jede Registrierung ruft `bash "${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh" <skript.sh>` auf. Der Starter führt das Skript der **gerade installierten** Version aus, aber nur aus dem `user`-Eintrag. Das Ziel muss nach Auflösen der Symlinks im Cache liegen, einen Versionsnamen tragen und mindestens so neu sein wie die eigene Version. Fehlt eine Wache, blockt er mit exit 2. Den Pfad liest er aus `~/.claude/plugins/installed_plugins.json`, und er läuft nur aus dem Plugin-Cache und nur bei einfachen Dateinamen. Claude Code merkt sich `${CLAUDE_PLUGIN_ROOT}` beim Sessionstart, deshalb liefen Hooks offener Sessions nach einem Update sonst bis zu `/reload-plugins` aus der alten Version. Jetzt greifen neue Wachen sofort überall. `userprompt-context-refresh.sh` erkennt das Update und gibt der Session einmal die neuen Regeln samt den Pfaden der neuen Skills. Neue Hook-Ereignisse in `hooks.json` brauchen weiterhin einen Neustart bzw. `/reload-plugins`.
@@ -31,8 +31,7 @@ abschaltbar), `userprompt-context-refresh.sh` (einmal nach einem Plugin-Update) 
 | `Stop` | – | `stop-completeness.sh` |
 | `PostToolUseFailure` | – | `post-tool-state.sh` (v2.2: zählt immer als Fail) |
 | `SessionStart` | – | `hq-anker.sh` (v2.3: HQ.md in HQ-Sessions laden) |
-| `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ; seit v2.9 ab `hq_wechsel_ab`, Standard 350000 Tokens; Hinweis, wenn ein vorgemerkter Wechsel nach 3 Ablehnungen auf den Menschen wartet) |
-| `Stop` | – | `stop-completeness.sh` ruft seit v2.9 zuerst `hq-kontext.sh` auf (HQ-Wechsel-Anstoß am Turn-Ende ab `hq_wechsel_ab` oder bei offener Checkbox `- [ ] HQ-Wechsel steht an`, höchstens 3-mal, nur zu einem sinnvollen Zeitpunkt; kein eigener Eintrag, damit es ohne Neustart in offenen Sessions wirkt) |
+| `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ; seit v2.10 Anstoß zum HQ-Wechsel am Turn-Anfang ab `hq_wechsel_ab`, Standard 350000 Tokens, oder bei offener Checkbox `- [ ] HQ-Wechsel steht an`; nur bei Turns des Menschen oder nach dem Ende einer eigenen Unter-Session, höchstens 3-mal je HQ) |
 | `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet) |
 
 Nur valide Events sind in `hooks.json` erlaubt zu benutzen (siehe
@@ -103,6 +102,24 @@ das heißt einen eigenen Prozess-Spawn pro Tool-Use. v2.0 bündelt das:
 - `userprompt-context-refresh.sh` — still. Meldet nur, wenn ein Hard-Trigger
   aktiv ist oder ein offenes Reviewer-Finding existiert. Kein Auto-Kontext
   sonst.
+- `hq-kontext.sh` (v2.10, nur noch hier) — nur in HQ-Sessions (HQ.md beginnt mit
+  „# HQ “ oder Ordner/Branch `hq-*`; eine von git verfolgte HQ.md zählt nicht). Ab der
+  Grenze der Plugin-Einstellung `hq_wechsel_ab` (Standard 350000 Tokens) oder solange
+  in HQ.md die offene Checkbox `- [ ] HQ-Wechsel steht an` steht (nicht abgehakt,
+  durchgestrichen oder nur erwähnt), gibt er **am Turn-Anfang** einen Hinweis als Kontext:
+  erst das Anliegen dieses Turns erledigen, dann im selben Turn den Wechsel ausführen
+  (Skill `work-convention:hq` mit `<projekt> wechsel`), dazu der Pfad der aktuellen
+  HQ-Anleitung. Den Auslöser liest er aus der Hook-Eingabe: `origin.kind`, wenn vorhanden
+  („human“ = Mensch), sonst der Text von `prompt` (die Eingabe hat heute kein `origin`,
+  gemessen am 10.12.2026). Sinnvoll sind Klartext des Menschen (auch nach vorangestellten
+  `<system-reminder>`-Blöcken) und ein am Anfang verankertes Unter-Session-Ende mit
+  `<side-sessions-event>`. Alles andere bleibt still und zählt nicht: Nachrichten anderer
+  Sessions, `<task-notification>`, `<ci-monitor-event>`, `[SYSTEM NOTIFICATION`,
+  Start-Briefs, Stop-Hook-Fortsetzungen, App-Meldungen, Leeres und Unbekanntes.
+  Höchstens 3 Anstöße je HQ (Zähler `.claude/state/hq-wechsel-versuche` im HQ-Ordner,
+  Ersatz im Temp); danach oder bei „(wartet auf …)“ in der Vormerkung nur noch bei
+  Nachrichten des Menschen. Ist weder Grenze noch Vormerkung erreicht, setzt er den
+  Zähler zurück. `hq_wechsel_ab` außerhalb 50000..1000000 gilt als 350000.
 
 ### PreToolUse
 - `pre-bash-guards.sh` — Dispatcher, siehe oben.
@@ -115,7 +132,11 @@ das heißt einen eigenen Prozess-Spawn pro Tool-Use. v2.0 bündelt das:
 - `stop-completeness.sh` — warnt bei Session-Ende über uncommitted changes,
   einen noch aktiven Hard-Trigger, oder offene Einträge in `BLOCKERS.md`.
   Warnt nur, blockt nicht.
-- `hq-kontext.sh` (v2.9, aufgerufen von `stop-completeness.sh` und auf `UserPromptSubmit`) —
+- Bis v2.9.1 rief `stop-completeness.sh` hier zusätzlich `hq-kontext.sh` auf (Anstoß per
+  Stop-Block). Seit v2.10 nicht mehr: Die Fortsetzung durch einen Stop-Hook gilt für die
+  App als automatisches Ereignis, dort lehnt sie `start_session` ab (Live-Test
+  10.12.2026). Nicht-HQ-Sessions zahlen am Turn-Ende damit nichts mehr.
+- (alt, bis v2.9.1) `hq-kontext.sh` auf Stop —
   nur in HQ-Sessions (HQ.md beginnt mit „# HQ “ oder Ordner/Branch `hq-*`). Ab der
   Grenze der Plugin-Einstellung `hq_wechsel_ab` (Standard 350000 Tokens) oder solange
   in HQ.md die offene Checkbox `- [ ] HQ-Wechsel steht an` steht (nicht abgehakt, durchgestrichen oder nur erwähnt), gibt er am Turn-Ende

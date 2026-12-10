@@ -7,6 +7,31 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.0] — 2026-12-10
+
+> **HQ-Wechsel zuverlässig: Anstoß am Turn-Anfang statt per Stop-Block (PLUGIN-021).** Live-Test 10.12.2026: Der Stop-Hook stieß den Wechsel nach dem Ende einer Unter-Session korrekt an. Die Fortsetzung, die er auslöst, gilt für die App aber als automatisches Ereignis, und dort lehnte sie `start_session` ab („this turn runs an automated event…“). Ein Wechsel nach einer Nachricht von Justin klappte dagegen.
+
+### Changed
+- **`hq-kontext.sh` nur noch auf `UserPromptSubmit`:** Ab `hq_wechsel_ab` oder bei offener Vormerkung `- [ ] HQ-Wechsel steht an` kommt am Turn-Anfang der Hinweis „Erledige zuerst das Anliegen dieses Turns, dann im SELBEN Turn den HQ-Wechsel ausführen (Skill work-convention:hq mit "<projekt> wechsel") …“ samt Pfad der aktuellen Anleitung. Der Wechsel läuft damit im Turn, den der Mensch oder das Ende einer eigenen Unter-Session ausgelöst hat.
+- **Auslöser aus der Hook-Eingabe statt aus dem Transcript:** Beim Turn-Anfang steht die aktuelle Nachricht noch nicht im Transcript. Gemessen: Die UPS-Eingabe hat `prompt`, aber kein `origin`. Der Hook nimmt `origin.kind`, wenn es künftig mitkommt („human“ = Mensch, alles andere fremd), sonst den Text: Klartext des Menschen (auch nach führenden `<system-reminder>`-Blöcken) und ein verankertes Unter-Session-Ende mit `<side-sessions-event>` sind sinnvoll. Fremd und damit still: andere Sessions, `<task-notification>`, `<ci-monitor-event>`, `[SYSTEM NOTIFICATION`, Start-Briefs, Stop-Hook-Fortsetzungen, App-Meldungen, Leeres, Unbekanntes.
+- **Höchstens 3 Anstöße je HQ** (Zähler im HQ-Ordner, gilt jetzt auch für die Grenze, nicht nur für die Vormerkung). Danach oder bei „(wartet auf …)“ nur noch bei Nachrichten des Menschen. Beim dritten Mal sagt der Hinweis, was bei erneuter Ablehnung zu tun ist: Vormerkung auf „(wartet auf <Mensch>)“ und genau eine Zeile an den Menschen.
+- **Kein Stop-Block mehr:** `stop-completeness.sh` ruft `hq-kontext.sh` nicht mehr auf, Nicht-HQ-Sessions zahlen am Turn-Ende nichts mehr. Ein Stop-Aufruf aus einer älteren Fassung bleibt still. `hooks.json` unverändert (14 Registrierungen).
+- `skills/hq` (Wechsel): Anstoß am Turn-Anfang, zuerst das Anliegen, dann im selben Turn wechseln, ohne Turn-Ende dazwischen.
+
+### Behoben (Review-Punkte der HQ Vetting zu #27)
+- **Positivliste scheitert mit git:** Der Befehl ist jetzt `out=$(git -c core.quotePath=false -C "<W>" ls-files -o -i --exclude-standard) && test -z "$(… | grep -vE '…')"`. Vorher war die Ausgabe auch leer, wenn git selbst scheiterte, und Umlaut-Pfade kamen gequotet an der Positivliste vorbei.
+- **Schritt-9-Kette** endet mit `test -z "$(git status --porcelain -uall --ignore-submodules=none)"`.
+- **Alte Sicherungen:** `[ -d "$HOME/.claude/backups" ] && find …`, kein Fehler ohne Sicherungsordner.
+- **Detached HEAD in 3a:** Fehlt die `branch`-Zeile, nimmt die neue HQ den Branch aus Zeile 2 der Übergabedatei, aber nur wenn er auf denselben Commit zeigt; sonst bleibt er stehen (Befund echter Vetting-Wechsel 22:30: `claude/hq-vetting-0cdf82` blieb liegen).
+- Zeile 2 heißt „Stimmigkeitsprüfung“ statt „Echtheit“.
+- Unter-Sessions: `start_session` immer mit `use_worktree: true`.
+- Hook liest `cwd`, `transcript_path`, `hook_event_name` und den Auslöser in einem `jq`-Aufruf, Ordnernamen per Parameter-Expansion.
+- Tests prüfen, dass die aus SKILL.md gelesenen Ketten (Sichern, Zurückspielen, Positivliste, alte Sicherungen) nicht leer sind.
+- CLAUDE.md nennt beim 2.9.1-Eintrag den Hook-Fix.
+
+### Tests
+- `hq-kontext`-Tests auf UPS-Eingaben mit `prompt` umgestellt: Anstoß 1/3–3/3, danach nur beim Menschen, Auslöser (Mensch, Unter-Session, `origin.kind`, andere Session, Hintergrund-/CI-Meldung, Start-Brief, Stop-Fortsetzung, App-Meldung, leer), Stop-Event still, `stop-completeness` ohne Aufruf, Ketten wörtlich aus SKILL.md. Gegenprobe mit `hq-kontext.sh`/`stop-completeness.sh` von main: rot.
+
 ## [2.9.1] — 2026-12-10
 
 > **HQ-Wechsel: Härtungen aus Abnahme und Security-Review von PR #26 (PLUGIN-020).**
