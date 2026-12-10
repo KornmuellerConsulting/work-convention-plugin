@@ -968,7 +968,18 @@ run_grund "v2.5 review B7: ohne jq mehrzeilig blockt" "jq fehlt" "$(cmd_json "cd
 $MERGE 7")" "${NOJQ_ENV[@]}"
 run_grund "v2.5 review B7: ohne jq mit Tab blockt" "jq fehlt" "$(cmd_json "gh pr	""merge 7")" "${NOJQ_ENV[@]}"
 run_grund "v2.5 review: enqueuePullRequest blockt" "GitHub-API" "$(cmd_json "gh api graphql -f query='mutation { enqueuePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'")" "${TOR_ENV[@]}"
+# Nachprüfung (N1/N2): Indirektion im selben Befehl
+run_grund "v2.5 review N1: Variablen fuer gh, pr und merge blocken" "unklarer Form" "$(cmd_json "G=gh; P=pr; M=""merge; \$G \$P \$M 7")" "${TOR_ENV[@]}"
+run_grund "v2.5 review N1: Funktion mit gh pr \"\$@\" blockt" "unklarer Form" "$(cmd_json "f() { gh pr \"\$@\"; }; f ""merge 7")" "${TOR_ENV[@]}"
+run_grund "v2.5 review N1: xargs gh blockt" "unklarer Form" "$(cmd_json "printf '%s\\n' pr ""merge 7 | xargs gh")" "${TOR_ENV[@]}"
+run_grund "v2.5 review N1: while-read mit gh \$a blockt" "unklarer Form" "$(cmd_json "echo 'pr ""merge 7' | while read a b c; do gh \$a \$b \$c; done")" "${TOR_ENV[@]}"
+run_grund "v2.5 review N1: \$X mit ganzem Befehl blockt" "unklarer Form" "$(cmd_json "X='gh pr ""merge'; \$X 7")" "${TOR_ENV[@]}"
+run_grund "v2.5 review N2: REST-Pfad mit Variable blockt" "GitHub-API" "$(cmd_json "M=""merge; gh api -X PUT repos/Acme/Widget/pulls/7/\$M")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5 review N1: brew install gh unberuehrt" 0 "$GUARDS" "$(cmd_json 'brew install gh')" "${TOR_ENV[@]}"
+run_test_stdin "v2.5 review N1: Schleife mit gh pr view \$p unberuehrt" 0 "$GUARDS" "$(cmd_json 'for p in 1 2; do gh pr view $p --json state; done')" "${TOR_ENV[@]}"
+run_test_stdin "v2.5 review N2: gh api pulls/\$N lesen unberuehrt" 0 "$GUARDS" "$(cmd_json 'gh api repos/Acme/Widget/pulls/$N --jq .mergeable_state')" "${TOR_ENV[@]}"
 LANG_TEXT="$(printf 'x%.0s' $(seq 1 70000))"
+run_test_stdin "v2.5 review: >64 KB mit 'github' + merge im Text unberuehrt" 0 "$GUARDS" "$(cmd_json "echo github $LANG_TEXT; git ""merge main")" "${TOR_ENV[@]}"
 run_grund "v2.5 review: >64 KB mit gh+merge blockt" "64 KB" "$(cmd_json "echo $LANG_TEXT; $MERGE_OK 42")" "${TOR_ENV[@]}"
 run_test_stdin "v2.5 review: >64 KB ohne gh-Merge unberuehrt" 0 "$GUARDS" "$(cmd_json "echo $LANG_TEXT")" "${TOR_ENV[@]}"
 # Parser = Shell: Was die Wache an gh pr view gibt, muss zu dem passen, was

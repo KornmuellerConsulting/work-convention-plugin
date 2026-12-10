@@ -22,11 +22,11 @@
     - mehr als ein Merge je Befehl;
     - Merge hinter `eval`, `bash -c`/`sh -c`, `env`, `xargs`, `sudo`/`command`/`exec`, über eine Variable statt `gh`, über einen `gh`-Alias oder eine Shell-Funktion `gh`;
     - Merge in Klammern, Subshell, `$(…)` oder Backticks;
-    - der Merge-Text in `echo`, Kommentar oder Here-Doc (Text darüber aus Teilen bauen);
+    - der Merge-Text in `echo`, Kommentar oder Here-Doc (Text, der ihn nur erwähnt, per `-F`/`--body-file` aus einer Datei);
     - Variablen/`$(…)` in den Merge-Argumenten (Text per `--body-file`);
     - andere Zuweisungen als `GH_REPO=` vor `gh`, Platzhalter oder Klammer-Expansion (`{-R,x}`) im Merge-Befehl, mehrstellige fd-Umleitung (`42>datei`), offene Anführungszeichen;
-    - ein Unterbefehl als Variable (`gh $X 7`, `gh pr mer${x}ge`);
-    - Merge über die API (`…/pulls/<nr>/merge`, `mergePullRequest`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, auch per curl);
+    - ein Unterbefehl als Variable (`gh $X 7`, `gh pr mer${x}ge`) und Indirektion im selben Befehl (`$G $P $M 7`, Funktion mit `gh pr "$@"`, `xargs gh`, Schleife mit `gh $a $b`);
+    - Merge über die API (`…/pulls/<nr>/merge`, auch mit Variable im Pfad, `mergePullRequest`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, auch per curl);
     - Befehle über 64 KB, die gh und merge enthalten (der Leser wäre zu langsam).
   - **Pflicht bei jedem Merge (seit v2.5.0):** eine ausgeschriebene PR-Nummer oder -URL und `--match-head-commit <sha>` des abgenommenen Commits. Fehlt der Commit, nennt die Meldung den passenden SHA. Damit lehnt GitHub selbst jeden anderen Stand ab, etwa einen Push kurz vor dem Merge, einen Branch-Wechsel, ein anderes Repo/einen anderen Host oder einen späteren Stand bei `--auto`.
   - **Flags:** `--admin` wird immer geblockt. Ein angegebener `--match-head-commit` muss dem Head-Commit entsprechen. `--disable-auto` braucht keine Abnahme.

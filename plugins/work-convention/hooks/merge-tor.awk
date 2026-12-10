@@ -24,6 +24,7 @@
 
 END {
   N = length(S); ncmd = 0; UNTERM = 0
+  T = S; gsub(/["'\\]/, "", T); HASMERGE = (tolower(T) ~ /merge/)    # merge irgendwo (ohne Zitate)
   tok(1, 0, 0, 0)
   analyse()
 }
@@ -197,6 +198,17 @@ function base(t) { sub(/.*\//, "", t); return t }
 function isassign(t) { return t ~ /^[A-Za-z_][A-Za-z0-9_]*=/ }
 function nassign(c,   k) { k = 0; while (k < C_nw[c] && isassign(CW[c, k + 1])) k++; return k }
 function isgh(c, k) { return k <= C_nw[c] && CF[c, k] !~ /[$g]/ && base(CW[c, k]) == "gh" }
+# Nach gh bei k nur noch Flags bzw. "pr"? (xargs gh …, xargs gh pr …: Argumente kommen erst zur Laufzeit)
+function ghtail(c, k,   j, n) {
+  n = 0
+  for (j = k + 1; j <= C_nw[c]; j++) {
+    if (CW[c, j] ~ /^-/) continue
+    n++
+    if (n == 1 && CW[c, j] == "pr") continue
+    return 0
+  }
+  return 1
+}
 function isfalse(v) { return v ~ /^(0|f|F|false|FALSE|False)$/ }
 # gh-artiges Token in freiem Text: "/usr/bin/gh", "=gh", "(gh", "gh;" …
 function ghtok(t) {
@@ -267,9 +279,17 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
     }
     if (mentions(c)) { MENTION = 1; continue }
     t0 = CW[c, w0]
-    if (CF[c, w0] ~ /[$g]/) {                                             # $G pr merge …
+    if (CF[c, w0] ~ /[$g]/) {                                             # $G pr merge …, $X 7
+      if (HASMERGE) MENTION = 1
       for (k = w0 + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /(^|[^A-Za-z0-9_-])merge([^A-Za-z0-9_-]|$)/) MENTION = 1
       continue
+    }
+    # gh hinter einem anderen Wort ({ gh …, do gh $a …, xargs gh, sudo gh …): Merge oder
+    # unklarer Unterbefehl ($@, $a) blockt; gh ohne Unterbefehl hinter einem Starter auch.
+    for (k = w0 + 1; k <= C_nw[c]; k++) {
+      if (!isgh(c, k)) continue
+      if (ghmerge(c, k)) MENTION = 1
+      else if (HASMERGE && t0 ~ /^(xargs|parallel|sudo|doas|env|command|exec|builtin|nohup|time|nice|timeout|watch|eval|[{!]|do|then|else|elif)$/ && ghtail(c, k)) MENTION = 1
     }
     if (t0 == "alias" || t0 == "function" || t0 == "unalias") {
       for (k = w0 + 1; k <= C_nw[c]; k++) {

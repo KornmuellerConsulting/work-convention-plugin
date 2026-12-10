@@ -216,7 +216,7 @@ if grep -qiE 'merge|(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)' <<<"$NACKT"; then
        && grep -qE '(^|[^[:alnum:]_-])merge([^[:alnum:]_-]|$)' <<<"$NACKT"; then
       GH_NAH=1
     fi
-    if grep -qE 'pulls/[^/[:space:]]+/merge([^[:alnum:]_-]|$)|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest' <<<"$NACKT"; then
+    if grep -qE 'pulls/[^/[:space:]]+/merge([^[:alnum:]_-]|$)|pulls/[^/[:space:]]+/[^[:space:]]*[$`]|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest' <<<"$NACKT"; then
       GRUND="Merge über die GitHub-API (…/pulls/<nr>/merge, mergePullRequest, enqueuePullRequest) ist gesperrt – nur gh pr merge mit Abnahme."
     elif grep -qE '(^|[^[:alnum:]_])function[[:space:]]+gh([^[:alnum:]_.-]|$)|(^|[^[:alnum:]_.-])gh[[:space:]]*\([[:space:]]*\)' <<<"$NACKT"; then
       GRUND="Shell-Funktion namens gh im selben Befehl – gh nicht umdefinieren."
@@ -225,7 +225,7 @@ if grep -qiE 'merge|(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)' <<<"$NACKT"; then
       [ -n "$GH_ROH" ] && GRUND="jq fehlt – das Merge-Tor kann nicht prüfen und blockt (brew install jq bzw. apt-get install jq)."
     elif [ "${#CMD}" -gt 65536 ]; then
       # Sehr lange Befehle liest der Leser zu langsam (Hook-Timeout = offen).
-      [ -n "$GH_ROH" ] && GRUND="Befehl über 64 KB mit gh und merge – Merge als eigenen, kurzen Befehl ausführen."
+      [ -n "$GH_NAH" ] && GRUND="Befehl über 64 KB mit gh und merge – Merge als eigenen, kurzen Befehl ausführen."
     else
       PRUEFEN=1
     fi
@@ -263,7 +263,7 @@ $_w" ;;
       elif [ "$UNTERM" = 1 ] && [ -n "$GH_NAH" ]; then
         GRUND="Anführungszeichen, Klammer oder Here-Doc nicht geschlossen – Merge-Befehl nicht eindeutig."
       elif [ "$MENTION" = 1 ]; then
-        GRUND="Merge in unklarer Form (eval, bash -c, env, xargs, sudo, Variable, Alias, Kommentar oder Text) – direkt als 'gh pr merge <nr> …' aufrufen, Texte darüber aus Teilen bauen."
+        GRUND="Merge in unklarer Form (eval, bash -c, env, xargs, sudo, Variable, Alias, Kommentar oder Text) – direkt als 'gh pr merge <nr> …' aufrufen. Text, der den Befehl nur erwähnt, in eine Datei schreiben (-F/--body-file)."
       elif [ "${MERGES:-0}" -gt 1 ]; then
         GRUND="Mehr als ein 'gh pr merge' in einem Befehl – je PR einzeln mergen."
       elif [ "${MERGES:-0}" -eq 0 ]; then

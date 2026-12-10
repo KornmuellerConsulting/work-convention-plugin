@@ -30,16 +30,17 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - Ausgeführter Text (eval, `bash -c`, Here-Doc, Backticks, `${…}`) wird ohne Zitate gelesen, und `$X pr … merge` zählt wie gh.
   - Ohne jq wird ohne Wortgrenzen geprüft (mehrzeilig, Tab).
   - `enqueuePullRequest` und Befehle über 64 KB werden geblockt.
+  - Nachprüfung (N1/N2) geblockt: Indirektion im selben Befehl (Variablen für gh/pr/merge, Funktion mit `gh pr "$@"`, `xargs gh`, Schleife mit `gh $a $b`) und REST-Pfad mit Variable (`…/pulls/7/$M`).
 - **Fehlalarme:** Maskierung und gemischte Anführungszeichen werden nicht mehr pauschal geblockt, und Befehlsteile nach dem Merge zählen nicht mehr. Beispiele: `… ; grep '"version"' x | grep "\|"`, Apostroph im Betreff, `2>&1`, Commit-Here-Doc mit Apostroph vor dem Merge. `gh pr view --json mergeable` und `gh pr comment --body "ready to merge"` bleiben unberührt.
 - Längentest der Arbeitsregeln misst jetzt die längste, neutrale Ausgabe ohne Operator (in Bytes, < 2000).
 - `pre-bash-guards.sh`: die übrigen SC2337-Stellen (`echo … | grep -q` unter `pipefail`) auf Here-Strings umgestellt.
-- 104 neue bzw. umgestellte Tests (314 gesamt; ohne zsh entfallen die 13 zsh-Differenzfälle).
+- 114 neue bzw. umgestellte Tests (324 gesamt; ohne zsh entfallen die 13 zsh-Differenzfälle).
 
 ### Changed (Arbeitsregeln)
 - **Sprache auch im sichtbaren Denken** (Wunsch von Justin, 10.12.2026): `session-start-regeln.sh` sagt jetzt „Deutsch in jeder Nachricht, Frage, Zusammenfassung und im sichtbaren Denken“. Damit die neutrale Ausgabe unter 2000 Zeichen bleibt, heißt es im Sprachrohr-Punkt kürzer „an die Session, die sie startete“; inhaltlich ist das dasselbe. Neutral sind es jetzt 1991 Bytes, mit Operator 1950–1955.
 
 ### Bekannte Grenzen
-- Aliasse/Funktionen aus dem Shell-Snapshot der Session, Indirektion über Variablen in anderen Befehlen oder Skript-Dateien kann keine Textprüfung sicher erkennen. Die harte Grenze bleibt das GitHub-Ruleset „Merge-Tor“ (Pflicht-Status `abnahme`).
+- Aliasse/Funktionen aus dem Shell-Snapshot der Session, Variablen aus früheren Bash-Aufrufen oder Skript-Dateien kann keine Textprüfung sicher erkennen. Die Pflicht zu `--match-head-commit` greift nur bei erkannten Merges. Ein konstruierter Text wie `--body "Kosten $5 pr merge"` blockt (bewusst fail-closed). Die harte Grenze bleibt das GitHub-Ruleset „Merge-Tor“ (Pflicht-Status `abnahme`).
 - Den Status `abnahme` kann Claude technisch selbst setzen. Er ist aber auf GitHub sichtbar und dem Konto zugeordnet, also nachvollziehbar.
 
 ## [2.4.0] — 2026-12-10
