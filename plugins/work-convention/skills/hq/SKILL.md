@@ -1,6 +1,6 @@
 ---
 name: hq
-description: "HQ-Session für ein Projekt einrichten, fortsetzen oder an eine frische HQ übergeben (/hq <projekt> [wechsel]). Legt HQ.md im HQ-Worktree an oder liest sie, setzt den Session-Namen „HQ <Projekt>“ und die Sprachrohr-Regeln. NICHT von selbst aufrufen – nur wenn der Mensch /hq tippt oder ein HQ-Wechsel-Brief es ausdrücklich verlangt."
+description: "HQ-Session für ein Projekt einrichten, fortsetzen oder an eine frische HQ übergeben (/hq <projekt> [wechsel]). Legt HQ.md im HQ-Worktree an oder liest sie, setzt den Session-Namen „HQ <Projekt>“ und die Sprachrohr-Regeln. NICHT von selbst aufrufen – nur wenn der Mensch /hq tippt, wenn der hq-kontext-Hinweis eine frische HQ verlangt (dann mit `<projekt> wechsel`) oder wenn ein HQ-Wechsel-Brief es ausdrücklich verlangt."
 argument-hint: "<projekt> [wechsel]"
 ---
 
@@ -31,7 +31,11 @@ Projekt = erstes Wort von `$ARGUMENTS`. Fehlt es: einmal fragen, welches Projekt
 5. Offene Punkte sofort angehen (Jetzt statt später).
 
 ## Wechsel (frische HQ statt vollem Kontext) – ein Paket, ohne Warten
-Auslöser: Hinweis des Hooks `hq-kontext` (ca. 60 % Kontext) oder `/hq <projekt> wechsel`. **Nur in einem Turn, den <Mensch> selbst ausgelöst hat.** Es zählt allein, wer den Turn ausgelöst hat, nicht ob ein `hq-kontext`-Hinweis dranhängt: also eine eigene Nachricht von <Mensch> wie `/hq <projekt> wechsel`. Hat ein Hintergrund-Befehl, ein Timer, eine Task-Benachrichtigung oder eine andere Session den Turn ausgelöst, lehnt die App `start_session` ab (getestet am 10.12.2026). Dann nicht anfangen, nur vorbereiten (1–2), und das Paket in der nächsten Nachricht von <Mensch> ausführen, ohne ihn darauf anzusprechen. Direkt davor 1–2 kurz nachziehen: HQ.md auf den neuesten Stand bringen und inzwischen gestartete Hintergrundaufgaben beenden, sonst blockieren sie Schritt 9. Erst wird in Ruhe vorbereitet, dann läuft das Paket **in einem Zug**: ohne Rückfrage (Auto-Archiv auf Wunsch von <Mensch> vom 10.12.2026) und ohne auf die neue HQ zu warten.
+Auslöser: nur der Hinweis des Hooks `hq-kontext` (ca. 60 % Kontext) oder `/hq <projekt> wechsel` von <Mensch>. Erst wird in Ruhe vorbereitet, dann läuft das Paket **in einem Zug**: ohne Rückfrage (Auto-Archiv auf Wunsch von <Mensch> vom 10.12.2026) und ohne auf die neue HQ zu warten.
+
+**Vorbedingung:** Nur weitermachen, wenn im eigenen Worktree eine `HQ.md` liegt und der eigene Titel genau „HQ <Projekt>“ lautet (`get_session self`). Sonst sofort stoppen, ohne „(alt)“ zu setzen, und <Mensch> eine Zeile schreiben: Diese Session ist keine HQ.
+
+**Wann starten:** Bevorzugt in einem Turn, den <Mensch> selbst ausgelöst hat. Ob die App `start_session` zulässt, hängt am Auslöser des Turns, und das ist nicht ganz verlässlich. Getestet am 10.12.2026: In Turns, die eine Hintergrundaufgabe oder die Nachricht einer anderen Session ausgelöst hatte, lehnte sie ab. Nach dem Ende einer eigenen Unter-Session ließ sie zu. Lehnt die App den Start ab, greift der Fehlerpfad in Schritt 4 (alles zurücknehmen). Das Paket läuft dann in der nächsten Nachricht von <Mensch>, ohne ihn darauf anzusprechen. Direkt davor 1–2 kurz nachziehen: HQ.md auf den neuesten Stand bringen und inzwischen gestartete Hintergrundaufgaben beenden, sonst blockieren sie Schritt 9.
 
 **Vorbereiten** (darf dauern):
 1. **HQ.md vollständig aktualisieren:** Lage, offene Punkte, „Wartet auf <Mensch>“, alle Unter-Sessions mit ID/Auftrag/Stand, laufende Abnahmen, nächste Schritte, Zeitstempel. Die neue HQ kennt nur HQ.md. `HQ.alt.md` und `HQ.gescheitert.md` in `"$(git rev-parse --git-common-dir)/info/exclude"` eintragen (nur was noch nicht drin ist).

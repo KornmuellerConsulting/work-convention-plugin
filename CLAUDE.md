@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.7.3** (2026-12-10) — HQ-Wechsel: neue HQ ruft den HQ-Skill per Skill-Werkzeug auf (Aufruf-Sperre entfernt, Schutzsatz in der Beschreibung).
+**v2.7.4** (2026-12-10) — HQ-Wechsel: Vorbedingung (HQ.md + Titel), Auslöser nur hq-kontext oder `/hq … wechsel`, Turn-Regel korrigiert.
+
+Davor **v2.7.3** (2026-12-10) — HQ-Wechsel: neue HQ ruft den HQ-Skill per Skill-Werkzeug auf (Aufruf-Sperre entfernt, Schutzsatz in der Beschreibung).
 
 Davor **v2.7.2** (2026-12-10) — Merge-Wache erkennt Shells, die Text neu einlesen (`eval`, `bash -c` …), und schlafenden Code für die Rechenauswertung (`let`, `(( ))`, `${a[…]}`); Commit- und PR-Texte per `<<'EOF'` bleiben frei.
 

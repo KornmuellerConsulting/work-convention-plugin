@@ -1355,6 +1355,8 @@ run_test_args "v2.4 neutral: /hq definiert <Mensch>" 0 grep -q '`<Mensch>` = dei
 run_test_args "v2.7.3 hq: Skill fuer die neue HQ aufrufbar (keine disable-model-invocation)" 1 grep -q '^disable-model-invocation: *true' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.7.3 hq: Beschreibung verbietet Aufruf von selbst" 0 grep -q '^description:.*NICHT von selbst aufrufen' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.7.3 hq: Wechsel-Brief nutzt das Skill-Werkzeug" 0 grep -q 'Rufe sofort den Skill `work-convention:hq`' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.7.4 hq: Wechsel hat Vorbedingung (HQ.md + Titel)" 0 grep -q '^\*\*Vorbedingung:\*\* Nur weitermachen, wenn im eigenen Worktree eine `HQ.md` liegt' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.7.4 hq: Beschreibung nennt den hq-kontext-Weg" 0 grep -q '^description:.*hq-kontext-Hinweis' "$HOOK_DIR/../skills/hq/SKILL.md"
 
 # Healthcheck: Modell & Aufwand (v2.4)
 HCH="$(mktemp -d)"; mkdir -p "$HCH/.claude"
