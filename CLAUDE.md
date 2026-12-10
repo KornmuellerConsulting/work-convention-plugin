@@ -69,7 +69,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.2.0** (2026-12-10) — Skills statt Commands, `userConfig`, ntfy-Push, aktuelle Secret-Muster, Prod-Kennungen, Fix: PostToolUseFailure zählt für die Eskalation. Agenten: +tester, +security-reviewer, +abnahme, −scout. **Merge-Tor:** kein Merge ohne bestandene Abnahme ([docs/MERGE_TOR.md](./docs/MERGE_TOR.md)).
+**v2.3.0** (2026-12-10) — HQ-Anker (HQ.md beim Start/nach Compaction), HQ-Kontext-Hinweis + `/hq wechsel`.
+
+Davor **v2.2.0** (2026-12-10) — Skills statt Commands, `userConfig`, ntfy-Push, aktuelle Secret-Muster, Prod-Kennungen, Fix: PostToolUseFailure zählt für die Eskalation. Agenten: +tester, +security-reviewer, +abnahme, −scout. **Merge-Tor:** kein Merge ohne bestandene Abnahme ([docs/MERGE_TOR.md](./docs/MERGE_TOR.md)).
 
 Davor **v2.1.0** (2026-07-21) — Tacho & Selbstversorgung. Statusline-Tacho
 (`scripts/statusline.sh`, Opt-in via [docs/STATUSLINE.md](./docs/STATUSLINE.md) —
