@@ -1,14 +1,14 @@
 ---
 name: uebergabe
 description: "Übergabe schreiben: an den anderen Co-Founder (Justin bzw. Patrick) über den im Projekt vereinbarten Kanal (z. B. Übergabe-Issue oder Slack) oder an eine andere Session per send_message mit vollständigem Brief. Nutzen bei „Übergabe“, „übergib an Patrick“, „übergib an Justin“, „gib das an Session X ab“, „Patrick soll weitermachen“, „Justin soll weitermachen“, „ich höre hier auf“."
-argument-hint: "<patrick | session-name/-id> [thema]"
+argument-hint: "<partner | session-name/-id> [thema]"
 ---
 
 # Übergabe
 
 Empfänger aus `$ARGUMENTS`. Fehlt er: einmal fragen.
 
-`<Mensch>` = dein Operator laut Plugin-Einstellung `operator` (Justin oder Patrick), `<Partner>` = der andere Co-Founder. Die Arbeitsregeln beim Sessionstart nennen beide Namen.
+`<Mensch>` = dein Operator laut Plugin-Einstellung `operator` (Justin oder Patrick), `<Partner>` = der andere Co-Founder. Die Arbeitsregeln beim Sessionstart nennen beide Namen; sind sie abgeschaltet: `CURRENT_OPERATOR` der App-`.env`, sonst einmal fragen.
 
 ## Harte Regeln
 - Nie Geheimnisse übergeben: keine Tokens, Passwörter, Schlüssel, `.env`-Inhalte. Nur sagen, *wo* etwas liegt.

@@ -928,7 +928,10 @@ REGT="$(mktemp -d)"; mkdir -p "$REGT/app"
 run_test_args "v2.4 regeln: Operator patrick -> Patrick + Partner Justin" 0 bash -c "echo '{}' | CLAUDE_PLUGIN_OPTION_OPERATOR=patrick bash '$REG' | grep -q '<Mensch> = Patrick (Operator dieser Session) · <Partner> = Justin'"
 run_test_args "v2.4 regeln: Operator justin -> Justin" 0 bash -c "echo '{}' | CLAUDE_PLUGIN_OPTION_OPERATOR=Justin bash '$REG' | grep -q 'Freigabe von Justin'"
 run_test_args "v2.4 regeln: enthaelt Merge-Tor, Sprachrohr, Jetzt statt spaeter" 0 bash -c "o=\$(echo '{}' | bash '$REG'); echo \"\$o\" | grep -q 'Merge-Tor' && echo \"\$o\" | grep -q 'Ein Sprachrohr' && echo \"\$o\" | grep -q 'Jetzt statt später'"
-run_test_args "v2.4 regeln: ohne Operator neutral" 0 bash -c "echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR bash '$REG' | grep -q '<Mensch> = dein Mensch'"
+run_test_args "v2.4 regeln: ohne Operator neutral" 0 bash -c "echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR bash '$REG' | grep -q '<Mensch> = dein Operator'"
+run_test_args "v2.4 regeln: ohne Operator keine kaputte Grammatik" 1 bash -c "echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR bash '$REG' | grep -q 'dein Mensch'"
+run_test_args "v2.4 regeln: Sprache gegen Englisch-Abrutschen" 0 bash -c "echo '{}' | bash '$REG' | grep -q 'Ist sie deutsch?'"
+run_test_args "v2.4 regeln: Sprachrohr mit Selbst-Klaeren und Zugaengen" 0 bash -c "o=\$(echo '{}' | bash '$REG'); echo \"\$o\" | grep -q 'klärt so viel wie möglich selbst' && echo \"\$o\" | grep -q 'Zugänge'"
 printf 'CURRENT_OPERATOR="patrick"\n' > "$REGT/app/.env"
 run_test_args "v2.4 regeln: .env-Operator als Rueckfall" 0 bash -c "jq -n --arg d '$REGT/app' '{cwd:\$d}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR bash '$REG' | grep -q '<Mensch> = Patrick'"
 run_test_args "v2.4 regeln: Plugin-Einstellung schlaegt .env" 0 bash -c "jq -n --arg d '$REGT/app' '{cwd:\$d}' | CLAUDE_PLUGIN_OPTION_OPERATOR=justin bash '$REG' | grep -q '<Mensch> = Justin'"
@@ -944,7 +947,7 @@ rm -rf "$REGT"
 for s in hq lagebild tagesstart; do
   run_test_args "v2.4 neutral: /$s ohne festes Justin" 1 bash -c "grep -v '<Mensch>\` = dein Operator' '$HOOK_DIR/../skills/$s/SKILL.md' | grep -q Justin"
 done
-run_test_args "v2.4 neutral: /uebergabe ohne festes 'An Patrick'" 1 grep -q -e "\*\*An Patrick:\*\*" -e "Bittet Justin" "$HOOK_DIR/../skills/uebergabe/SKILL.md"
+run_test_args "v2.4 neutral: /uebergabe ohne festes 'An Patrick'" 1 grep -q -e "\*\*An Patrick:\*\*" -e "Bittet Justin" -e "<patrick |" "$HOOK_DIR/../skills/uebergabe/SKILL.md"
 run_test_args "v2.4 neutral: /hq definiert <Mensch>" 0 grep -q '`<Mensch>` = dein Operator' "$HOOK_DIR/../skills/hq/SKILL.md"
 
 # Healthcheck: Modell & Aufwand (v2.4)

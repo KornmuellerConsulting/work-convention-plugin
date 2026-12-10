@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Tagesstart
 
-Ziel: **ein** kurzer Überblick, mit dem dein Mensch (Operator) sofort loslegen kann. ADHS-freundlich: kurz, priorisiert, keine Romane.
+Ziel: **ein** kurzer Überblick, mit dem dein Mensch (Operator) sofort loslegen kann. Kurz, priorisiert, keine Romane.
 
 ## Ablauf
 1. **HQs finden:**

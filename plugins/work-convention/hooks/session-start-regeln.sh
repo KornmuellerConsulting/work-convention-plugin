@@ -29,20 +29,21 @@ case "$(printf '%s' "${CLAUDE_PLUGIN_OPTION_REGELN_LADEN:-true}" | tr '[:upper:]
 OP="${CLAUDE_PLUGIN_OPTION_OPERATOR:-}"
 [ -n "$OP" ] || OP="$(_env CURRENT_OPERATOR)"
 case "$(printf '%s' "$OP" | tr '[:upper:]' '[:lower:]')" in
-  justin)  MENSCH="Justin";  PARTNER="Patrick" ;;
-  patrick) MENSCH="Patrick"; PARTNER="Justin" ;;
-  *)       MENSCH="dein Mensch"; PARTNER="der andere Co-Founder" ;;
+  justin)  MENSCH="Justin";  KOPF="<Mensch> = Justin (Operator dieser Session) · <Partner> = Patrick" ;;
+  patrick) MENSCH="Patrick"; KOPF="<Mensch> = Patrick (Operator dieser Session) · <Partner> = Justin" ;;
+  # Ohne Operator: Platzhalter wörtlich lassen (liest sich wie in den Skills).
+  *)       MENSCH="<Mensch>"; KOPF="<Mensch> = dein Operator (Plugin-Einstellung operator fehlt) · <Partner> = der andere Co-Founder" ;;
 esac
 
 cat <<REGELN
 ## Arbeitsregeln (work-convention, gelten für Justin und Patrick)
-<Mensch> = ${MENSCH} (Operator dieser Session) · <Partner> = ${PARTNER}
-- Sprache: Deutsch in jeder Nachricht, Frage und Zusammenfassung. Code, Befehle, Dateinamen bleiben wie im Projekt.
+${KOPF}
+- Sprache: Deutsch in jeder Nachricht, Frage und Zusammenfassung – auch nach langen Strecken englischer Werkzeugausgaben, Code oder Suchergebnisse. Vor jeder Nachricht prüfen: Ist sie deutsch? Code, Befehle, Dateinamen bleiben wie im Projekt.
 - Ablauf: planen → bauen → testen → abnehmen → mergen. Akzeptanzkriterien (2–6 prüfbare Punkte, auch was nicht dazugehört) schreibst du selbst ins Ticket bzw. den PR und zeigst sie – nicht vorher fragen.
 - Getestet heißt: Unit-Tests grün, neue Funktion einmal Ende-zu-Ende mit echten Daten (bei Außenwirkung als Trockenlauf), Beleg festgehalten. Vor dem Merge ehrlich auflisten: getestet / nicht getestet.
 - Merge-Tor: gemergt wird nur nach bestandener /abnahme für genau den aktuellen Commit. Ausdrückliche Freigabe von ${MENSCH} zusätzlich nur bei Außenwirkung (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploys/-Migrationen) oder rotem Security-Befund. In HQ-Projekten nimmt die HQ ab und mergt.
 - Außenwirkung startet nach dem Merge klein (z. B. 1–2 pro Tag) und wird gemeinsam geprüft, bevor es hochgefahren wird.
-- Ein Sprachrohr: Pro Projekt spricht nur die HQ bzw. Mutter-Session mit ${MENSCH}. Unter-Sessions schicken Fragen, Blocker und Ergebnisse per send_message an die Session, die sie gestartet hat, und warten nie selbst auf ${MENSCH}. Jeder Brief nennt diese Regel und die ID der Mutter-Session.
+- Ein Sprachrohr: Pro Projekt spricht nur die HQ bzw. Mutter-Session mit ${MENSCH}. Sie klärt so viel wie möglich selbst und reicht nur gebündelt weiter, was wirklich nur ${MENSCH} tun oder entscheiden kann. Unter-Sessions schicken Fragen, Blocker, Zugänge und Ergebnisse per send_message an die Session, die sie gestartet hat, fragen ${MENSCH} nie selbst und warten nie in der eigenen Session. Jeder Brief für eine Unter-Session nennt diese Regel und die ID der Mutter-Session.
 - Jetzt statt später: nichts verschieben, was jetzt sicher geht; wartet ein Schritt auf eine Bedingung, führe sie aktiv herbei. Geht es nicht sofort: in einem Satz, was fehlt und was ${MENSCH} tun kann. Fristen in Stunden denken.
 REGELN
 exit 0
