@@ -1,4 +1,4 @@
-# Hooks — Inventar (v2.10)
+# Hooks — Inventar (v2.10.1)
 
 18 Hook-Scripts in `plugins/work-convention/hooks/`, Wiring in
 `plugins/work-convention/hooks/hooks.json`. 13 davon sind bei Claude Code
@@ -31,7 +31,7 @@ abschaltbar), `userprompt-context-refresh.sh` (einmal nach einem Plugin-Update) 
 | `Stop` | – | `stop-completeness.sh` |
 | `PostToolUseFailure` | – | `post-tool-state.sh` (v2.2: zählt immer als Fail) |
 | `SessionStart` | – | `hq-anker.sh` (v2.3: HQ.md in HQ-Sessions laden) |
-| `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ; seit v2.10 Anstoß zum HQ-Wechsel am Turn-Anfang ab `hq_wechsel_ab`, Standard 350000 Tokens, oder bei offener Checkbox `- [ ] HQ-Wechsel steht an`; nur bei Turns des Menschen oder nach dem Ende einer eigenen Unter-Session, höchstens 3-mal je HQ) |
+| `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ; seit v2.10 Anstoß zum HQ-Wechsel am Turn-Anfang ab `hq_wechsel_ab`, Standard 350000 Tokens, oder bei offener Checkbox `- [ ] HQ-Wechsel steht an`; seit v2.10.1 nur bei Nachrichten des Menschen, höchstens 3-mal je HQ) |
 | `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet) |
 
 Nur valide Events sind in `hooks.json` erlaubt zu benutzen (siehe
@@ -111,11 +111,13 @@ das heißt einen eigenen Prozess-Spawn pro Tool-Use. v2.0 bündelt das:
   (Skill `work-convention:hq` mit `<projekt> wechsel`), dazu der Pfad der aktuellen
   HQ-Anleitung. Den Auslöser liest er aus der Hook-Eingabe: `origin.kind`, wenn vorhanden
   („human“ = Mensch), sonst der Text von `prompt` (die Eingabe hat heute kein `origin`,
-  gemessen am 10.12.2026). Sinnvoll sind Klartext des Menschen (auch nach vorangestellten
-  `<system-reminder>`-Blöcken) und ein am Anfang verankertes Unter-Session-Ende mit
-  `<side-sessions-event>`. Alles andere bleibt still und zählt nicht: Nachrichten anderer
-  Sessions, `<task-notification>`, `<ci-monitor-event>`, `[SYSTEM NOTIFICATION`,
-  Start-Briefs, Stop-Hook-Fortsetzungen, App-Meldungen, Leeres und Unbekanntes.
+  gemessen am 10.12.2026). Sinnvoll ist seit v2.10.1 nur Klartext des Menschen (auch nach vorangestellten
+  `<system-reminder>`-Blöcken). Alles andere bleibt still und zählt nicht: das Ende einer
+  Unter-Session (`<side-sessions-event>`; live am 10.12.2026 abgelehnt, die App erlaubt den
+  Start dort nur direkt nach einem Turn des Menschen), Nachrichten anderer Sessions,
+  `<task-notification>`, `<ci-monitor-event>`, `[SYSTEM NOTIFICATION`, Start-Briefs,
+  Stop-Hook-Fortsetzungen, App-Meldungen („This session is being continued…“, „Your
+  response above was cut off…“, „The app was quit…“), Leeres und Unbekanntes.
   Höchstens 3 Anstöße je HQ (Zähler `.claude/state/hq-wechsel-versuche` im HQ-Ordner,
   Ersatz im Temp); danach oder bei „(wartet auf …)“ in der Vormerkung nur noch bei
   Nachrichten des Menschen. Ist weder Grenze noch Vormerkung erreicht, setzt er den

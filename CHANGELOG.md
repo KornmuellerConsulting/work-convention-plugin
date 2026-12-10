@@ -7,6 +7,22 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.1] — 2026-12-10
+
+> **HQ-Wechsel: nur noch die Nachricht des Menschen stößt an, Sicherung und Aufräumen gehärtet (PLUGIN-022).** Live-Test 2.10.0: Der Turn des Menschen lief komplett durch (Wechsel, Pin, Archiv, Aufräumen). Ein `<side-sessions-event>`-Turn bekam den Anstoß zwar am Turn-Anfang, die App lehnte `start_session` dort aber ab. Die Ausnahme gilt nur direkt nach einem Turn des Menschen.
+
+### Changed
+- **`hq-kontext.sh`: nur noch Klartext des Menschen löst aus.** Das Ende einer Unter-Session bleibt still und wird nicht gezählt. Der Turn des Menschen verhält sich wie in 2.10.0.
+- **Mehr App-Texte gelten als fremd:** „This session is being continued from a previous conversation…“ (Fortsetzung nach Compaction) und „Your response above was cut off…“, am Anfang und irgendwo im Text.
+
+### Behoben (Review der HQ Vetting zu #28)
+- **Schritt 9 sichert den Index:** `git diff-index --cached -p --binary HEAD > "$B/index.patch"` (Plumbing, wie der Arbeitsbaum-Patch unabhängig von `color.diff`/`diff.noprefix`), mit `git apply --check --cached -R`. Eine gestagte und danach gelöschte Datei (Status `AD`) fehlte vorher. Zurückspielen: zuerst `git apply --cached`, dann der Arbeitsbaum-Patch, dann `tar`.
+- **Sicherungsordner ohne `-p`:** `mkdir -p "$HOME/.claude/backups" && mkdir -m 700 "$B"`. Eine Sicherung aus derselben Sekunde wird nicht mehr überschrieben, die Kette bricht dann ab.
+- **Alte Sicherungen:** `[ ! -d … ] || find … -name '<projekt>-hq-alt-*'`, also rc 0 ohne Ordner und nur das eigene Projekt.
+- **Branch aus Zeile 2:** in Anführungszeichen und erst nach `git check-ref-format --branch`.
+- **Positivliste:** Ein zweiter Teil verwirft Geheimnis-Dateinamen (`.env*`, `.npmrc`, `.netrc`, `.pypirc`, `*.pem|key|p12|pfx`) auch in sonst erlaubten Ordnern wie `node_modules/` oder `.venv/`.
+- Test-Runner: Der Test „neue HQ nach Übergabe → Hook still“ war seit 2.10.0 inhaltsleer (Hilfsfunktion `_sj` fehlte, die Eingabe blieb leer). Jetzt läuft er mit echter UPS-Eingabe und einer Gegenprobe.
+
 ## [2.10.0] — 2026-12-10
 
 > **HQ-Wechsel zuverlässig: Anstoß am Turn-Anfang statt per Stop-Block (PLUGIN-021).** Live-Test 10.12.2026: Der Stop-Hook stieß den Wechsel nach dem Ende einer Unter-Session korrekt an. Die Fortsetzung, die er auslöst, gilt für die App aber als automatisches Ereignis, und dort lehnte sie `start_session` ab („this turn runs an automated event…“). Ein Wechsel nach einer Nachricht von Justin klappte dagegen.

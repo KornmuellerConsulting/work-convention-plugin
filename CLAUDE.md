@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.10.0** (2026-12-10) — HQ-Wechsel zuverlässig: `hq-kontext.sh` stößt am Turn-ANFANG an (UserPromptSubmit: erst das Anliegen, dann im selben Turn wechseln), nur bei Turns des Menschen oder nach dem Ende einer eigenen Unter-Session (Auslöser aus `prompt`/`origin.kind`), höchstens 3-mal je HQ. Kein Stop-Block mehr (die App lehnt `start_session` in Stop-Fortsetzungen ab), `stop-completeness.sh` ruft ihn nicht mehr auf. Dazu die Review-Punkte zu #27 (Positivliste scheitert mit git, detached HEAD, Stimmigkeitsprüfung).
+**v2.10.1** (2026-12-10) — HQ-Wechsel: nur noch Klartext des Menschen stößt an (`<side-sessions-event>`-Turns live abgelehnt), weitere App-Texte gelten als fremd. Schritt 9 sichert den Index (`index.patch`, Status AD), Sicherungsordner ohne `-p`, Aufräumen nur `<projekt>-hq-alt-*`, Branch aus Zeile 2 geprüft, Positivliste verwirft Geheimnis-Dateinamen auch in `node_modules/`.
+
+Davor **v2.10.0** (2026-12-10) — HQ-Wechsel zuverlässig: `hq-kontext.sh` stößt am Turn-ANFANG an (UserPromptSubmit: erst das Anliegen, dann im selben Turn wechseln), nur bei Turns des Menschen oder nach dem Ende einer eigenen Unter-Session (Auslöser aus `prompt`/`origin.kind`), höchstens 3-mal je HQ. Kein Stop-Block mehr (die App lehnt `start_session` in Stop-Fortsetzungen ab), `stop-completeness.sh` ruft ihn nicht mehr auf. Dazu die Review-Punkte zu #27 (Positivliste scheitert mit git, detached HEAD, Stimmigkeitsprüfung).
 
 Davor **v2.9.1** (2026-12-10) — HQ-Wechsel gehärtet: Hook findet die HQ in App-Worktree-Sessions (cwd + passender Transcript-Ordner, weil `CLAUDE_PROJECT_DIR` dort auf den Haupt-Checkout zeigt), Positivliste ignorierter Dateien als Befehl, Zeile 2 von HQ.md (Session-ID · Worktree · Branch) für die Stimmigkeitsprüfung, Sicherung mit Basis-Stand.
 
@@ -180,7 +182,7 @@ Vor jedem Release:
    # → /exit
    grep -iE "registered.*hooks|hook.*load|sessionstart" /tmp/claude-debug.log
    ```
-   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.10). Wenn 0: invalid Event in hooks.json.
+   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.10.1). Wenn 0: invalid Event in hooks.json.
 
 ## Debugging
 
