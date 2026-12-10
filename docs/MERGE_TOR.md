@@ -3,7 +3,7 @@
 **Grundsatz:** Gemergt wird nur, was unabhängig abgenommen ist. Die bestandene Abnahme ist das OK für den Merge. Ein Mensch gibt nur zusätzlich frei bei **Außenwirkung** (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration) oder einem **roten Security-Befund**.
 
 ## Ablauf
-1. **Ticket mit Akzeptanzkriterien** (`/ticket` – Pflicht: „Fertig heißt: …“, 2–6 prüfbare Punkte).
+1. **Ticket mit Akzeptanzkriterien** (`/ticket` – Pflicht, 2–6 prüfbare Punkte). Claude schreibt sie immer selbst ins Ticket und zeigt sie; der Mensch widerspricht nur, wenn etwas nicht passt.
 2. **Bauen** in einer (Unter-)Session, Beleg mit dem `tester`, PR über `/fertig`.
 3. **Abnahme** `/abnahme <pr>` – in HQ-Projekten durch die **HQ**:
    - Agent `abnahme` (Opus, ändert keinen Code) prüft jedes Kriterium gegen Diff und Belege, lässt die Tests selbst laufen, prüft CI, Scope-Drift und die Ehrlichkeit von „getestet / nicht getestet“.

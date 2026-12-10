@@ -33,11 +33,11 @@ Es gab schon doppelte Nummern. Darum: erst prüfen, dann sofort pushen.
    ```
    - `slug`: kurz, klein geschrieben, mit Bindestrichen, ohne Umlaute.
    - Scheitert der Push, weil es den Branch schon gibt: Nummer + 1 und Schritt 4 wiederholen.
-5. **Akzeptanzkriterien (Pflicht):** Vor dem Anlegen die Liste „Fertig heißt: …“ klären – 2–6 prüfbare Punkte (Verhalten, Daten, Grenzen, was ausdrücklich NICHT dazu gehört). Gibt der Auftrag sie nicht her: Vorschlag formulieren und vom Auftraggeber (HQ bzw. Mensch) bestätigen lassen. Ohne Kriterien kann `/abnahme` später nicht bestehen.
+5. **Akzeptanzkriterien (Pflicht, schreibt Claude selbst):** Aus dem Auftrag immer selbst 2–6 prüfbare Punkte formulieren – Verhalten, Daten, Grenzen und was ausdrücklich NICHT dazu gehört. Nicht vorher nachfragen. Ohne Kriterien kann `/abnahme` später nicht bestehen.
 6. **Ticket anlegen** (Kriterien als eigener Abschnitt „Akzeptanzkriterien“ in die Beschreibung):
    - Wenn das Projekt ClickUp nutzt: ClickUp-Task über MCP in der Liste des Projekts anlegen, Titel `<P>-<nr>: <titel>`.
    - Sonst: `gh issue create --title "<P>-<nr>: <titel>" --body "<Ziel, Kontext, ## Akzeptanzkriterien>"`
-7. **Melden** (2 Zeilen): Ticket-ID mit Link und Branch-Name. In einer HQ: unter „Offene Punkte“ in HQ.md eintragen.
+7. **Melden:** Ticket-ID mit Link, Branch-Name und die **Akzeptanzkriterien als Liste** – mit dem Satz „Sag Bescheid, wenn etwas nicht passt.“ Weiterarbeiten, nicht auf Antwort warten. Kommt Widerspruch: Kriterien im Ticket anpassen und kurz bestätigen. In einer HQ: unter „Offene Punkte“ in HQ.md eintragen.
 
 ## Harte Regeln
 - Keine Nummer ohne die Prüfung aus Schritt 3.

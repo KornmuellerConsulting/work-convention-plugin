@@ -10,7 +10,7 @@ Die bestandene Abnahme ist das OK für den Merge. Ausnahme: Außenwirkung (Bewer
 
 ## Ablauf
 1. **PR lesen:** `gh pr view <pr> --json number,url,title,body,headRefOid,baseRefName,files`. Merke `SHA=headRefOid`. Repo: `gh repo view --json nameWithOwner -q .nameWithOwner`.
-2. **Ticket und Akzeptanzkriterien holen:** Ticket-ID aus PR-Titel/Branch (`<PREFIX>-<nr>`), Ticket lesen (ClickUp-MCP bzw. `gh issue view`). Abschnitt „Akzeptanzkriterien“ / „Fertig heißt“. **Fehlen sie:** Abnahme stoppen, Kriterien-Vorschlag aus dem Auftrag formulieren und von der HQ bzw. dem Menschen bestätigen lassen, ins Ticket schreiben, dann weiter.
+2. **Ticket und Akzeptanzkriterien holen:** Ticket-ID aus PR-Titel/Branch (`<PREFIX>-<nr>`), Ticket lesen (ClickUp-MCP bzw. `gh issue view`). Abschnitt „Akzeptanzkriterien“ / „Fertig heißt“. **Fehlen sie:** aus Auftrag und Ticket selbst formulieren, ins Ticket eintragen, im Bericht als „nachgetragen“ zeigen und weiter abnehmen.
 3. **CI:** `gh pr checks <pr>`. Laufen noch Checks: auf das Ereignis warten (`gh event listen --resource <pr-url> --event com.github.pull_request.check_suite.status.changed.v1 --timeout 30m`, im Hintergrund), nicht in einer Schleife abfragen. Rot → NICHT BESTANDEN.
 4. **Beleg:** Fehlt ein Ende-zu-Ende-Beleg bzw. Trockenlauf für diesen Commit → zuerst Agent `tester` beauftragen.
 5. **Risiko:** Berührt der Diff Auth/Rechte, Geheimnisse, Migrationen, Server-/Edge-Funktionen, Zahlungen oder Produktion → zuerst Agent `security-reviewer`.
