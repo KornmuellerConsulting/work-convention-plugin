@@ -7,6 +7,20 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.8.1] — 2026-12-10
+
+> **Härtungen aus Researcher-Bewertung und Security-Review zu v2.8.0 (PLUGIN-011).** Erste Version, die über den Starter live in offene 2.8.0-Sessions geht.
+
+### Added
+- `starter.sh`: Fällt er auf die Startversion zurück, protokolliert er den Grund in `~/.claude/work-convention/starter.log`. Mögliche Gründe: jq fehlt, Datei fehlt oder ist unlesbar, kein `user`-Eintrag (Format geändert?), Ziel außerhalb des Caches, kein Versionsordner, keine Rückstufung, Skript fehlt. Er schreibt eine Zeile je neuer Lage, höchstens 200 Zeilen.
+- Healthcheck, Abschnitt „Plugin-Installation und Starter“: prüft das erwartete Format von `installed_plugins.json` (user-Eintrag, `installPath`, Version passt zum Ordner) und zeigt einen Rückfall des Starters aus den letzten 24 Stunden an.
+
+### Changed
+- `/abnahme` (Agent und Skill): PRs im Work-Plugin, die `hooks/`, `skills/`, `agents/` oder `scripts/` ändern, gelten als Produktions-Deploy und brauchen immer `freigabe_noetig: true`, also das Ja des Menschen. Sie wirken seit v2.8 sofort in allen Sessions.
+- Sitzungsdateien werden erst nach 30 statt 14 Tagen aufgeräumt.
+- Security-Review: Die Versionsprüfung im Starter nimmt jetzt bash `[[ =~ ]]` statt des zeilenweisen `grep`, damit Ordnernamen mit Zeilenumbruch nicht als Version gelten. Log-Felder werden gesäubert.
+- **Bewusst nicht gebaut:** ein Neustart-Hinweis vor dem Löschen alter Versionsordner, wie ihn die Researcher-Bewertung vorgeschlagen hatte. Claude Code markiert genutzte Ordner (`<version>/.in_use/<pid>`) und löscht sie nicht, solange eine Session läuft („Skipping orphan cleanup, in use by live session“). Der Hinweis wäre ein Fehlalarm. Gefunden hat das die Abnahme.
+
 ## [2.8.0] — 2026-12-10
 
 > **Plugin-Updates wirken sofort überall (MIGRATE-025).** Wunsch von Justin: Nach einem Plugin-Update soll er sicher sein, dass es in jeder Session aktiv ist, ohne in jeder `/reload-plugins` zu tippen. Dazu knappere Regeln und eine Lernschleife ins Plugin.

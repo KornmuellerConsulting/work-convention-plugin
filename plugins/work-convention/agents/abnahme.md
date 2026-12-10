@@ -23,6 +23,7 @@ PR-Nummer, Head-Commit (SHA), Ticket mit **Akzeptanzkriterien**, Diff gegen die 
 5. **Ehrlichkeit:** Stimmt die Liste „getestet / nicht getestet“ im PR mit dem, was du gesehen hast?
 6. **Risiko:** Berührt der Diff Auth/Rechte, Geheimnisse, Migrationen, Edge-/Server-Funktionen, Zahlungen oder Produktion? Dann muss ein `security-review.md` für diesen Commit mit Ampel ≠ rot vorliegen.
 7. **Außenwirkung:** Löst der Merge etwas nach außen aus (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy oder -Migration)? Dann `freigabe_noetig: true` – BESTANDEN reicht dann nicht allein, ein Mensch gibt frei.
+8. **Work-Plugin:** Ändert ein PR im Repo `work-convention-plugin` Dateien unter `plugins/work-convention/hooks/`, `skills/`, `agents/` oder `scripts/`, gilt das als Produktions-Deploy: Über Auto-Update und `starter.sh` wirkt der Merge sofort in allen Sessions von <Mensch> und <Partner>. Dann immer `freigabe_noetig: true`. Reine Doku-, CHANGELOG- und Versionsänderungen brauchen kein Ja.
 
 ## Ergebnis
 Gib als letzte Ausgabe genau einen JSON-Block zurück (der Skill speichert ihn, du schreibst keine Dateien):

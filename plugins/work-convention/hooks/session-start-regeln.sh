@@ -35,7 +35,7 @@ merke_version() {
   [ -n "$ver" ] || return 0
   d="${HOME}/.claude/work-convention/sitzungen"
   mkdir -p "$d" 2>/dev/null && printf '%s\n' "$ver" > "$d/$sid" 2>/dev/null
-  find "$d" -type f -mtime +14 -delete 2>/dev/null || true
+  find "$d" -type f -mtime +30 -delete 2>/dev/null || true
 }
 
 # Plugin-Einstellung zuerst (wer an diesem Rechner sitzt), App-.env als Rückfall.

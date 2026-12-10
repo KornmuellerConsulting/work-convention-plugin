@@ -42,6 +42,29 @@ NO_PIN=$(grep -L "^model:" "$PLUGIN_ROOT/agents/"*.md 2>/dev/null | wc -l | tr -
 [ "$NO_PIN" -eq 0 ] && ok "alle Agents haben Model-Pins" || err "$NO_PIN Agent(s) ohne model: — erben Hauptmodell"
 
 echo ""
+echo "═══ Plugin-Installation und Starter (v2.8.1) ═══"
+IPJ="$HOME/.claude/plugins/installed_plugins.json"
+if ! command -v jq >/dev/null 2>&1; then warn "jq fehlt – der Starter kann die installierte Version nicht lesen"
+elif [ ! -f "$IPJ" ]; then warn "installed_plugins.json fehlt (Plugin nicht über den Marketplace installiert?)"
+elif ! jq -e . "$IPJ" >/dev/null 2>&1; then err "installed_plugins.json ist kein gültiges JSON"
+else
+  IPATH=$(jq -r '[.plugins["work-convention@kornmueller-empire"][]? | select(.scope == "user")][0].installPath // empty' "$IPJ")
+  IVER=$(jq -r '[.plugins["work-convention@kornmueller-empire"][]? | select(.scope == "user")][0].version // empty' "$IPJ")
+  if [ -z "$IPATH" ]; then warn "kein user-Eintrag für work-convention@kornmueller-empire – hat Claude Code das Format geändert? Der Starter fällt dann auf die Startversion zurück"
+  elif [ ! -f "$IPATH/.claude-plugin/plugin.json" ]; then err "installPath ohne Plugin: $IPATH"
+  else
+    PV=$(jq -r '.version // empty' "$IPATH/.claude-plugin/plugin.json" 2>/dev/null)
+    [ -n "$IVER" ] && [ "$PV" = "$IVER" ] && ok "installiert: $IVER (Format wie erwartet)" || warn "installiert laut Liste ${IVER:-?}, Ordner sagt ${PV:-?}"
+  fi
+fi
+SLOG="$HOME/.claude/work-convention/starter.log"
+if [ -f "$SLOG" ] && [ -n "$(find "$SLOG" -mtime -1 2>/dev/null)" ]; then
+  warn "Starter fiel zuletzt auf die Startversion zurück: $(tail -n 1 "$SLOG")"
+else
+  ok "Starter ohne Rückfall in den letzten 24 h"
+fi
+
+echo ""
 echo "═══ Git-Hooks (App-lokal) ═══"
 if git -C "$APP_DIR" rev-parse --git-dir >/dev/null 2>&1; then
   GIT_DIR="$(git -C "$APP_DIR" rev-parse --git-common-dir)"
