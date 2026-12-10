@@ -17,6 +17,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **Die neue HQ bekommt einen eigenen Worktree** (`use_worktree: true`, `branch_name: "hq-<projekt>"` → `hq-<projekt>-<kürzel>`) und kopiert HQ.md aus dem Worktree der Vorgängerin. Grund ist ein Test mit Wegwerf-Sessions: Teilt die neue HQ den Worktree der alten (bisher `use_worktree: false`), archiviert die App sie beim Selbst-Archiv der alten mit, und `detach_session` lehnt ab („shares its parent's checkout“). Mit eigenem Worktree ist das Abkoppeln möglich, und die neue HQ läuft nach dem Archiv der alten weiter.
 - `skills/lagebild`: Bei mehreren `hq-*`-Worktrees zählt der mit HQ.md. `skills/aufraeumen`: Der HQ-Wechsel ist als einzige Ausnahme vom ausgeschalteten Auto-Archiv vermerkt.
 - Erfolgsprüfung auf die **letzte Zeile** der Meldung, weil die neue HQ im Test eine Erklärzeile davorsetzte. Belegt mit Wegwerf-HQs im Normal- und Fehlerfall, jeweils angepinnt und mit echter Unter-Session.
+- Nachgezogen aus der Abnahme: Die Doppel-HQ-Prüfung nimmt auch „(gescheitert)“ aus. HQ.md im Worktree einer gescheiterten HQ wird zu `HQ.gescheitert.md` (steht in `info/exclude`). Weckt etwas anderes die alte HQ, solange die neue noch arbeitet, wartet sie weiter.
 - Tests: `hq-anker` lädt HQ.md in einem Wechsel-Worktree `hq-<projekt>-<kürzel>` und schweigt in einem abgelösten Worktree, in dem nur noch `HQ.alt.md` liegt.
 
 ### Unverändert
