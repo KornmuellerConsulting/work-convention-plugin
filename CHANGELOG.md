@@ -14,6 +14,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 ### Behoben
 - `pre-bash-guards.sh` (Migrations-Slot): Der Lock läuft jetzt 30 Minuten nach dem **letzten** Migrationsbefehl ab. Das prüft der Hook beim nächsten Aufruf am Datei-Alter (`find -mmin +30`). Bisher startete jeder Migrationsbefehl einen eigenen Hintergrundprozess `sleep 1800`. Dadurch blieben nach jedem Testlauf Prozesse übrig, und ein früherer Timer konnte einen später erneuerten Lock zu früh löschen.
 - Tests: Ein abgelaufener fremder Lock gibt den Slot frei und geht an den neuen Operator. Der neue Lock ist frisch. Nach dem Aufruf bleibt kein `sleep 1800` zurück, und im Hook-Code gibt es keinen Hintergrund-sleep mehr. Gegenprobe: Der alte Hook hinterlässt einen Prozess.
+- Security-Befund (gelb) behoben: Als abgelaufen gilt der Lock nur, wenn `find` genau seinen Pfad ausgibt. Eine Fehlermeldung auf stdout (etwa Windows-`find.exe` vor `/usr/bin` im PATH) gibt einen frischen fremden Lock nicht mehr frei. Ein Test mit Stub-`find` prüft das, die Gegenprobe zeigt die Lücke im ersten Stand.
 
 ## [2.5.0] — 2026-12-10
 

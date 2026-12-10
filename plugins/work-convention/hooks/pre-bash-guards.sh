@@ -167,8 +167,10 @@ if grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*migrate' <<<"$C
   # geprüft am Datei-Alter statt per Hintergrund-`sleep 1800`. Der alte Weg
   # ließ bei jedem Aufruf einen Prozess zurück (auch in jedem Testlauf), und
   # ein früherer Timer löschte einen später erneuerten Lock zu früh.
-  # `find -mmin` können BSD-, GNU- und Git-Bash-find gleichermaßen.
-  if [ -f "$LOCK_FILE" ] && [ -n "$(find "$LOCK_FILE" -mmin +30 2>/dev/null)" ]; then
+  # `find -mmin` können BSD-, GNU- und Git-Bash-find gleichermaßen. Abgelaufen
+  # nur, wenn find genau den Lock-Pfad liefert – eine Fehlermeldung auf stdout
+  # (z. B. Windows-find.exe vor /usr/bin im PATH) gibt den Slot nicht frei.
+  if [ -f "$LOCK_FILE" ] && [ "$(find "$LOCK_FILE" -mmin +30 -print 2>/dev/null)" = "$LOCK_FILE" ]; then
     rm -f "$LOCK_FILE" 2>/dev/null
   fi
   if [ -f "$LOCK_FILE" ]; then

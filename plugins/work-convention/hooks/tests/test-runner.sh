@@ -138,6 +138,14 @@ echo "$(emit_cmd_json 'supabase db push')" | CLAUDE_PROJECT_DIR="$T3" bash "$GUA
 SLEEP_NACH=$(pgrep -f 'sleep 1800' 2>/dev/null | wc -l | tr -d ' ')
 run_test_args "v2.5.1 migration-slot: kein sleep-1800-prozess bleibt zurück" 0 \
   test "$SLEEP_NACH" -le "$SLEEP_VOR"
+FINDSTUB="$(mktemp -d)"
+printf '#!/bin/sh\necho "File not found - %s"\nexit 2\n' '$1' > "$FINDSTUB/find"; chmod +x "$FINDSTUB/find"
+echo "patrick" > "$T3/.claude/state/migration.lock"
+run_test_stdin "v2.5.1 migration-slot: fremdes find mit fehler auf stdout gibt frischen lock nicht frei" 2 \
+  "$GUARDS" "$(emit_cmd_json 'supabase db push')" CLAUDE_PROJECT_DIR="$T3" PATH="$FINDSTUB:$PATH"
+run_test_args "v2.5.1 migration-slot: frischer fremder lock bleibt bei fremdem find erhalten" 0 \
+  grep -qx patrick "$T3/.claude/state/migration.lock"
+rm -rf "$FINDSTUB"
 run_test_args "v2.5.1 migration-slot: kein hintergrund-sleep mehr im hook (ohne kommentare)" 1 \
   grep -qE '^[[:space:]]*[^#[:space:]].*sleep [0-9]' "$GUARDS"
 rm -rf "$T3"
