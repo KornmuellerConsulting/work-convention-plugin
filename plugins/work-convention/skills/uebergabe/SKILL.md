@@ -1,17 +1,19 @@
 ---
 name: uebergabe
-description: "Übergabe schreiben: an Patrick über den im Projekt vereinbarten Kanal (z. B. Übergabe-Issue oder Slack) oder an eine andere Session per send_message mit vollständigem Brief. Nutzen bei „Übergabe“, „übergib an Patrick“, „gib das an Session X ab“, „Patrick soll weitermachen“, „ich höre hier auf“."
-argument-hint: "<patrick | session-name/-id> [thema]"
+description: "Übergabe schreiben: an den anderen Co-Founder (Justin bzw. Patrick) über den im Projekt vereinbarten Kanal (z. B. Übergabe-Issue oder Slack) oder an eine andere Session per send_message mit vollständigem Brief. Nutzen bei „Übergabe“, „übergib an Patrick“, „übergib an Justin“, „gib das an Session X ab“, „Patrick soll weitermachen“, „Justin soll weitermachen“, „ich höre hier auf“."
+argument-hint: "<partner | session-name/-id> [thema]"
 ---
 
 # Übergabe
 
 Empfänger aus `$ARGUMENTS`. Fehlt er: einmal fragen.
 
+`<Mensch>` = dein Operator laut Plugin-Einstellung `operator` (Justin oder Patrick), `<Partner>` = der andere Co-Founder. Die Arbeitsregeln beim Sessionstart nennen beide Namen; sind sie abgeschaltet: `CURRENT_OPERATOR` der App-`.env`, sonst einmal fragen.
+
 ## Harte Regeln
 - Nie Geheimnisse übergeben: keine Tokens, Passwörter, Schlüssel, `.env`-Inhalte. Nur sagen, *wo* etwas liegt.
-- Eine Unter-Session übergibt nur an ihre Mutter-/HQ-Session, nicht direkt an Patrick oder Justin.
-- Bittet Justin um die Übergabe, wird sie direkt gesendet, nicht als Entwurf liegen gelassen. Danach Text und Link melden.
+- Eine Unter-Session übergibt nur an ihre Mutter-/HQ-Session, nicht direkt an <Mensch> oder <Partner>.
+- Bittet <Mensch> um die Übergabe, wird sie direkt gesendet, nicht als Entwurf liegen gelassen. Danach Text und Link melden.
 - Jeder Brief muss für sich allein verständlich sein, ohne Rückfrage.
 
 ## Ablauf
@@ -31,7 +33,7 @@ Empfänger aus `$ARGUMENTS`. Fehlt er: einmal fragen.
    Achtung: <Fallen, Entscheidungen, die schon gefallen sind>
    ```
 4. **Senden:**
-   - **An Patrick:** über den Kanal, den das Projekt vereinbart hat (steht in der Projekt-CLAUDE.md oder im Memory, z. B. Übergabe-Issue oder Slack-DM). Ist kein Kanal vereinbart: einmal fragen.
+   - **An <Partner>:** über den Kanal, den das Projekt vereinbart hat (steht in der Projekt-CLAUDE.md oder im Memory, z. B. Übergabe-Issue oder Slack-DM). Ist kein Kanal vereinbart: einmal fragen.
    - **An eine Session:** per `send_message` an die Session-ID. Ist es eine neue Unter-Session, gehört der Sprachrohr-Block dazu: Mutter-Session-ID (`get_session self`) und die Regel, dass sie nur an die Mutter meldet.
    - **An die HQ:** ebenfalls per `send_message`. Die HQ trägt es selbst in HQ.md ein.
 5. **Melden:** an wen, über welchen Kanal, mit Link oder Session-ID.

@@ -7,6 +7,19 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.4.0] — 2026-12-10
+
+> **Ein Plugin für zwei.** Bisher stand vieles nur in Justins privater `~/.claude/CLAUDE.md`, und die Skills sprachen fest von „Justin“. Jetzt bringt das Plugin die gemeinsamen Arbeitsregeln selbst mit, und die Skills richten sich nach dem eingetragenen Operator – bei Patrick heißt es also „Wartet auf Patrick“.
+
+### Added
+- **`hooks/session-start-regeln.sh`** (SessionStart, alle Quellen): gibt die gemeinsamen Arbeitsregeln in jede Session – beim Start, beim Fortsetzen und nach jeder Compaction: Deutsch, planen → bauen → testen → abnehmen → mergen, Akzeptanzkriterien selbst schreiben, „getestet“ heißt Unit + Ende-zu-Ende + Beleg, Merge-Tor, Außenwirkung klein starten, ein Sprachrohr, Jetzt statt später. Setzt `<Mensch>` (Operator) und `<Partner>` (der andere Co-Founder) aus der Plugin-Einstellung `operator` (Rückfall `CURRENT_OPERATOR` der App-`.env`). Unter 2000 Zeichen. Abschaltbar über die neue Plugin-Einstellung **`regeln_laden`** oder `WORK_CONVENTION_REGELN=off`.
+- **Healthcheck „Modell & Aufwand für Code“:** warnt, wenn in `~/.claude/settings.json` nicht `"model": "opus"` und `"effortLevel": "high"` stehen (vereinbarter Stand; ein Plugin kann das nicht vorgeben).
+- 22 neue Tests (210 gesamt).
+
+### Changed
+- **Skills personenneutral:** `/hq`, `/lagebild`, `/tagesstart`, `/uebergabe`, `/gelernt` sprechen von `<Mensch>`/`<Partner>` bzw. „dein Mensch“ statt fest von Justin oder Patrick. Bestehende `HQ.md` mit „Wartet auf Justin“ passen weiter (bei Justin ist `<Mensch>` = Justin).
+- `docs/MODEL_ROUTING.md`: Empfehlung für Hauptmodell und Aufwand (Code: Opus, hoch; Chat: Opus, mittel).
+
 ## [2.3.1] — 2026-12-10
 
 > **Merge-Wache auch außerhalb des Ziel-Repos.** Beim Merge von PR #8 fiel auf: Die Wache kannte nur das Session-Verzeichnis und blockte jeden Merge aus einem fremden Arbeitsordner mit „Head-Commit des PRs nicht ermittelbar“.

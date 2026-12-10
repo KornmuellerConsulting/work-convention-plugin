@@ -22,7 +22,7 @@ description: "Korrekturen und Vorlieben des Nutzers aus dieser Session dauerhaft
    | Art | Ziel |
    |---|---|
    | Vorliebe oder Korrektur für Claude, Projektfakt, Verweis | Memory (ohne Rückfrage) |
-   | Regel für alle, die im Repo arbeiten (auch Patrick) | Projekt-CLAUDE.md (Rückfrage) |
+   | Regel für alle, die im Repo arbeiten (auch der andere Co-Founder) | Projekt-CLAUDE.md (Rückfrage) |
    | Regel für jedes Repo und jede Session | `~/.claude/CLAUDE.md` (Rückfrage) |
 
 3. **Duplikate prüfen:** Mit `grep -ril "<Stichwort>"` das Memory-Verzeichnis und beide CLAUDE.md durchsuchen. Gibt es einen Treffer, wird die bestehende Datei geändert.

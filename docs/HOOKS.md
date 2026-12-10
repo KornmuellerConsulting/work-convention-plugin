@@ -1,19 +1,23 @@
-# Hooks — Inventar (v2.2)
+# Hooks — Inventar (v2.4)
 
-13 Hook-Scripts in `plugins/work-convention/hooks/`, Wiring in
-`plugins/work-convention/hooks/hooks.json`. 9 davon sind bei Claude Code
-als Event-Hooks registriert (`hooks.json`), 4 sind git-Hook-Targets (werden
+17 Hook-Scripts in `plugins/work-convention/hooks/`, Wiring in
+`plugins/work-convention/hooks/hooks.json`. 13 davon sind bei Claude Code
+als Event-Hooks registriert (14 Registrierungen auf 7 Events; `post-tool-state.sh`
+zweimal), 4 sind git-Hook-Targets (werden
 nicht von Claude Code, sondern von echtem `git commit`/`git push` aufgerufen).
 
 **Leitprinzip:** Hooks sind deterministische Guards oder ambiente Anzeigen.
 Sie blocken bei Verstoß und schweigen sonst. Kein Auto-Sync, keine Briefings,
 keine Hints — jede Ausgabezeile bei Session-Start ist Kontext, den jede
-Session bezahlt. Output nur, wenn er actionable ist.
+Session bezahlt. Output nur, wenn er actionable ist. Bewusste Ausnahmen:
+`session-start-regeln.sh` (gemeinsame Arbeitsregeln, < 2000 Zeichen,
+abschaltbar) und `hq-anker.sh` (nur in HQ-Sessions).
 
-## Die 13 Registrierungen (`hooks.json`)
+## Die 14 Registrierungen (`hooks.json`)
 
 | Event | Matcher | Script |
 |-------|---------|--------|
+| `SessionStart` | – | `session-start-regeln.sh` (v2.4: gemeinsame Arbeitsregeln mit Operator-Namen) |
 | `SessionStart` | – | `session-start-ensure-git-hooks.sh` |
 | `SessionStart` | – | `session-start-advisor-cleanup.sh` |
 | `SessionStart` | – | `session-start-check-update.sh` |
@@ -55,9 +59,14 @@ das heißt einen eigenen Prozess-Spawn pro Tool-Use. v2.0 bündelt das:
 - **`post-tool-state.sh`** (PostToolUse) — ersetzt 2 Einzel-Hooks: Eskalations-
   Counter (alle Tools) + HEAD-Record (nur nach Bash).
 
-## Die 13 Files
+## Die 17 Files
 
 ### SessionStart
+- `session-start-regeln.sh` *(neu v2.4, alle Quellen)* — gibt die gemeinsamen
+  Arbeitsregeln (Deutsch, Ablauf, Merge-Tor, Sprachrohr, Jetzt statt später)
+  mit dem Namen des Operators in jede Session, auch nach einer Compaction.
+  < 2000 Zeichen. Aus: Plugin-Einstellung `regeln_laden` = false oder
+  `WORK_CONVENTION_REGELN=off`.
 - `session-start-ensure-git-hooks.sh` — installiert/erneuert die git-Hooks
   (commit-msg/pre-commit/pre-push) automatisch pro Session-Start. Siehe
   Gate-Regeln unten.

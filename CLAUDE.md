@@ -2,7 +2,7 @@
 
 Claude-Code-Plugin-Marketplace für das Kornmueller-Consulting-Empire (Patrick + Justin). Liefert model-gepinnte Subagents, selbstinstallierende git-Hooks, Secret/Prod-Guards und das 3-Layer-Eskalations-Modell für alle Apps im Empire.
 
-**Lean-Core-Prinzip (v2.0):** Jede Zeile Session-Output und jedes Kontext-Snippet wird in *jeder* Session bezahlt. Hooks sind entweder deterministische Guards (blocken bei Verstoß, schweigen sonst) oder sie existieren nicht. Kein Briefing, keine Hints, kein Auto-Sync zu externen Diensten.
+**Lean-Core-Prinzip (v2.0):** Jede Zeile Session-Output und jedes Kontext-Snippet wird in *jeder* Session bezahlt. Hooks sind entweder deterministische Guards (blocken bei Verstoß, schweigen sonst) oder sie existieren nicht. Kein Briefing, keine Hints, kein Auto-Sync zu externen Diensten. Bewusste Ausnahmen: die gemeinsamen Arbeitsregeln (`session-start-regeln.sh`, < 2000 Zeichen, abschaltbar) und der HQ-Anker in HQ-Sessions.
 
 ## Architektur (Pattern D)
 
@@ -18,9 +18,9 @@ Public Plugin-Repo + private Apps-Repo. Beide bei `KornmuellerConsulting` auf Gi
 .claude-plugin/marketplace.json    Marketplace-Katalog (1 Plugin)
 plugins/work-convention/
   .claude-plugin/plugin.json       Plugin-Manifest
-  hooks/hooks.json                 Hook-Wiring (9 Registrierungen)
-  hooks/*.sh                       13 Hook-Scripts (3 Dispatcher + 4 git-Hook-Targets + 6 einzelne)
-  agents/*.md                      7 Subagents, alle mit Model-Pin (docs/MODEL_ROUTING.md)
+  hooks/hooks.json                 Hook-Wiring (14 Registrierungen auf 7 Events)
+  hooks/*.sh                       17 Hook-Scripts (3 Dispatcher + 4 git-Hook-Targets + 10 einzelne)
+  agents/*.md                      9 Subagents, alle mit Model-Pin (docs/MODEL_ROUTING.md)
   skills/<name>/SKILL.md           10 Skills (hq, lagebild, fertig, ticket, uebergabe, aufraeumen, tagesstart, gelernt, abnahme, escalate)
   scripts/                         install-git-hooks.sh, healthcheck.sh, statusline.sh, notify.sh-Familie
 templates/                         CLAUDE.md, BLOCKERS/DECISIONS-Templates für Apps
@@ -69,7 +69,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.3.1** (2026-12-10) — Merge-Wache findet PR und Urteil auch außerhalb des Ziel-Repos (`-R`/`--repo`, PR-URL, `cd … &&`, zentraler Urteils-Ordner `~/.claude/work-convention/abnahme/`); HQ-Kontext-Hinweis sagt „gemessen“ und zählt nach `/compact` nicht mehr die alte usage.
+**v2.4.0** (2026-12-10) — Ein Plugin für zwei: gemeinsame Arbeitsregeln per SessionStart-Hook (`session-start-regeln.sh`, Operator-Name aus `operator`), Skills personenneutral (`<Mensch>`/`<Partner>`), Healthcheck prüft Modell Opus + Aufwand hoch.
+
+Davor **v2.3.1** (2026-12-10) — Merge-Wache findet PR und Urteil auch außerhalb des Ziel-Repos (`-R`/`--repo`, PR-URL, `cd … &&`, zentraler Urteils-Ordner `~/.claude/work-convention/abnahme/`); HQ-Kontext-Hinweis sagt „gemessen“ und zählt nach `/compact` nicht mehr die alte usage.
 
 Davor **v2.3.0** (2026-12-10) — HQ-Anker (HQ.md beim Start/nach Compaction), HQ-Kontext-Hinweis + `/hq wechsel`.
 
@@ -147,7 +149,7 @@ Vor jedem Release:
    # → /exit
    grep -iE "registered.*hooks|hook.*load|sessionstart" /tmp/claude-debug.log
    ```
-   Erwartung: `Registered 9 hooks from 1 plugins`. Wenn 0: invalid Event in hooks.json.
+   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.4). Wenn 0: invalid Event in hooks.json.
 
 ## Debugging
 

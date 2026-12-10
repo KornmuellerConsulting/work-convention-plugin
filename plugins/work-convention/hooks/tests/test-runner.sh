@@ -920,6 +920,44 @@ run_test_args "v2.3 hq-anker: cwd im Unterordner laedt HQ.md" 0 bash -c "CLAUDE_
 run_test_args "v2.3 hq-anker: ANKER_MAX Riesenzahl ohne Fehler" 0 bash -c "o=\$(echo '{}' | WORK_CONVENTION_HQ_ANKER_MAX=99999999999999999999999 CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$ANKER' 2>&1 >/dev/null); test -z \"\$o\""
 rm -rf "$HQU"
 
+# ---------- v2.4: Arbeitsregeln + personenneutrale Skills ----------
+echo ""
+echo "═══ v2.4 Arbeitsregeln ═══"
+REG="$HOOK_DIR/session-start-regeln.sh"
+REGT="$(mktemp -d)"; mkdir -p "$REGT/app"
+run_test_args "v2.4 regeln: Operator patrick -> Patrick + Partner Justin" 0 bash -c "echo '{}' | CLAUDE_PLUGIN_OPTION_OPERATOR=patrick bash '$REG' | grep -q '<Mensch> = Patrick (Operator dieser Session) · <Partner> = Justin'"
+run_test_args "v2.4 regeln: Operator justin -> Justin" 0 bash -c "echo '{}' | CLAUDE_PLUGIN_OPTION_OPERATOR=Justin bash '$REG' | grep -q 'Freigabe von Justin'"
+run_test_args "v2.4 regeln: enthaelt Merge-Tor, Sprachrohr, Jetzt statt spaeter" 0 bash -c "o=\$(echo '{}' | bash '$REG'); echo \"\$o\" | grep -q 'Merge-Tor' && echo \"\$o\" | grep -q 'Ein Sprachrohr' && echo \"\$o\" | grep -q 'Jetzt statt später'"
+run_test_args "v2.4 regeln: ohne Operator neutral" 0 bash -c "echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR bash '$REG' | grep -q '<Mensch> = dein Operator'"
+run_test_args "v2.4 regeln: ohne Operator keine kaputte Grammatik" 1 bash -c "echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR bash '$REG' | grep -q 'dein Mensch'"
+run_test_args "v2.4 regeln: Sprache gegen Englisch-Abrutschen" 0 bash -c "echo '{}' | bash '$REG' | grep -q 'Ist sie deutsch?'"
+run_test_args "v2.4 regeln: Sprachrohr mit Selbst-Klaeren und Zugaengen" 0 bash -c "o=\$(echo '{}' | bash '$REG'); echo \"\$o\" | grep -q 'klärt so viel wie möglich selbst' && echo \"\$o\" | grep -q 'Zugänge'"
+printf 'CURRENT_OPERATOR="patrick"\n' > "$REGT/app/.env"
+run_test_args "v2.4 regeln: .env-Operator als Rueckfall" 0 bash -c "jq -n --arg d '$REGT/app' '{cwd:\$d}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR bash '$REG' | grep -q '<Mensch> = Patrick'"
+run_test_args "v2.4 regeln: Plugin-Einstellung schlaegt .env" 0 bash -c "jq -n --arg d '$REGT/app' '{cwd:\$d}' | CLAUDE_PLUGIN_OPTION_OPERATOR=justin bash '$REG' | grep -q '<Mensch> = Justin'"
+run_test_args "v2.4 regeln: regeln_laden=false still" 0 bash -c "o=\$(echo '{}' | CLAUDE_PLUGIN_OPTION_REGELN_LADEN=false bash '$REG' 2>&1); test -z \"\$o\""
+printf 'WORK_CONVENTION_REGELN=off\n' > "$REGT/app/.env"
+run_test_args "v2.4 regeln: WORK_CONVENTION_REGELN=off in .env still" 0 bash -c "o=\$(jq -n --arg d '$REGT/app' '{cwd:\$d}' | bash '$REG' 2>&1); test -z \"\$o\""
+run_test_args "v2.4 regeln: unter 2000 Zeichen" 0 bash -c "test \$(echo '{}' | CLAUDE_PLUGIN_OPTION_OPERATOR=patrick bash '$REG' | wc -c) -lt 2000"
+run_test_args "v2.4 regeln: kaputte Eingabe ohne Fehler" 0 bash -c "o=\$(echo 'kein json' | bash '$REG' 2>&1 >/dev/null); test -z \"\$o\""
+run_test_args "v2.4 regeln: in hooks.json registriert" 0 bash -c "jq -e '[.hooks.SessionStart[] | select(.matcher == null) | .hooks[].command] | any(test(\"session-start-regeln.sh\"))' '$HOOK_DIR/hooks.json' >/dev/null"
+run_test_args "v2.4 regeln: userConfig regeln_laden (boolean, an)" 0 bash -c "jq -e '.userConfig.regeln_laden.type == \"boolean\" and .userConfig.regeln_laden.default == true' '$HOOK_DIR/../.claude-plugin/plugin.json' >/dev/null"
+rm -rf "$REGT"
+# Personenneutral: HQ-, Lagebild-, Tagesstart-, Übergabe-Skill ohne festes "Justin" im Ablauf
+for s in hq lagebild tagesstart; do
+  run_test_args "v2.4 neutral: /$s ohne festes Justin" 1 bash -c "grep -v '<Mensch>\` = dein Operator' '$HOOK_DIR/../skills/$s/SKILL.md' | grep -q Justin"
+done
+run_test_args "v2.4 neutral: /uebergabe ohne festes 'An Patrick'" 1 grep -q -e "\*\*An Patrick:\*\*" -e "Bittet Justin" -e "<patrick |" "$HOOK_DIR/../skills/uebergabe/SKILL.md"
+run_test_args "v2.4 neutral: /hq definiert <Mensch>" 0 grep -q '`<Mensch>` = dein Operator' "$HOOK_DIR/../skills/hq/SKILL.md"
+
+# Healthcheck: Modell & Aufwand (v2.4)
+HCH="$(mktemp -d)"; mkdir -p "$HCH/.claude"
+echo '{"model":"opus","effortLevel":"high"}' > "$HCH/.claude/settings.json"
+run_test_args "v2.4 healthcheck: opus + high ok" 0 bash -c "HOME='$HCH' bash '$HOOK_DIR/../scripts/healthcheck.sh' 2>/dev/null | grep -A2 'Modell & Aufwand' | grep -c '✅' | grep -qx 2"
+echo '{"effortLevel":"xhigh"}' > "$HCH/.claude/settings.json"
+run_test_args "v2.4 healthcheck: fehlendes Modell + xhigh warnt" 0 bash -c "HOME='$HCH' bash '$HOOK_DIR/../scripts/healthcheck.sh' 2>/dev/null | grep -A2 'Modell & Aufwand' | grep -c '⚠️' | grep -qx 2"
+rm -rf "$HCH"
+
 AGENT_DIR="$(cd "$HOOK_DIR/../agents" && pwd)"
 for agent_file in "$AGENT_DIR"/*.md; do
   agent_name="$(basename "$agent_file" .md)"
