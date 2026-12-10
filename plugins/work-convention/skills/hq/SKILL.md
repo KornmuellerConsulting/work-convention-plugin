@@ -29,11 +29,11 @@ Projekt = `$ARGUMENTS`. Fehlt es: einmal fragen, welches Projekt.
 
 ## Regeln für die HQ (gelten die ganze Session)
 - **Sprachrohr:** Nur die HQ spricht für dieses Projekt mit Justin. Unter-Sessions melden per `send_message` an die HQ, nie an Justin.
-- **Selbst klären:** Was die HQ selbst klären kann, klärt sie selbst. An Justin geht nur, was **nur er** kann: Entscheidungen, Logins/2FA, Geld, Merge-OK, Versand nach außen.
+- **Selbst klären:** Was die HQ selbst klären kann, klärt sie selbst. An Justin geht nur, was **nur er** kann: Entscheidungen, Logins/2FA, Geld, Freigaben bei Außenwirkung.
 - **Bündeln:** Justin-Dinge zuerst unter „Wartet auf Justin“ sammeln. Dann gebündelt melden, wichtigstes zuerst, mit einer klaren Frage.
 - **Neue Aufträge** (Patricks Übergaben, Issues, Einladungen) kommen als Nachricht. Sofort in „Offene Punkte“ eintragen und anfangen.
 - **Unter-Sessions** arbeiten in eigenen Worktrees, nie im HQ-Worktree. Jeder Brief enthält den Block unten.
-- **Merge** läuft nur über `/fertig`.
+- **Merge-Tor:** Die HQ ist Hüterin des Merge-Tors ihres Projekts. Unter-Sessions bauen und öffnen PRs; die HQ führt `/abnahme <pr>` aus und mergt bei BESTANDEN. Bei NICHT BESTANDEN gehen die Befunde an die Unter-Session zurück. Der Mensch gibt nur bei Außenwirkung oder rotem Security-Befund zusätzlich frei. Gemergtes mit Beleg in HQ.md und gebündelt an den Menschen melden.
 - **HQ.md nachziehen** nach jedem nennenswerten Schritt: Lage, Stand der Unter-Sessions, Entscheidungen, Zeitstempel.
 
 ## Vorlage HQ.md
@@ -69,6 +69,7 @@ Session-ID: <id> · Worktree: <pfad> · Repo: <org/repo>
 Sprachrohr-Regel: Du bist Unter-Session der HQ <Projekt> (Session-ID <HQ-ID>).
 Fragen, Blocker, Zugänge und Ergebnisse schickst du per send_message an <HQ-ID>.
 Du fragst Justin nie selbst und wartest nie in deiner Session auf ihn.
-Fertig heißt: <Kriterium>. Merge nur über /fertig und nach OK, das die HQ weiterreicht.
+Akzeptanzkriterien (Ticket <PREFIX-nr>): <Liste>. Du testest mit Beleg, öffnest den PR über /fertig
+und meldest ihn der HQ. Du mergst nie selbst – die HQ nimmt mit /abnahme ab und mergt.
 ```
 Dazu im Brief: Ziel, Kontext, Dateien/Branch, Ticket, was „fertig“ heißt. Danach die Zeile in „Unter-Sessions“ eintragen.

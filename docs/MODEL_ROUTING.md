@@ -25,6 +25,7 @@ in den Apps.
 | `researcher` | `sonnet` | medium | Lese-lastigster Agent. Viele Quellen sichten und zu einer Tradeoff-Tabelle kondensieren ist Zusammenfassung, nicht Erfindung. |
 | `reviewer` | `haiku` | medium | Checklisten-Drift-Detection auf Abruf (bis v1.3 im 30-Min-Takt angemahnt), Blast-Radius null (schreibt nur ein Finding-File). |
 | `tester` | `sonnet` | high | Ende-zu-Ende mit Beleg (Playwright, Maestro, Bruno). Viel Ausführen, wenig Urteil – Sonnet reicht, Effort hoch für saubere Repros. (v2.2) |
+| `abnahme` | `opus` | high | Merge-Tor: unabhängige Abnahme gegen Akzeptanzkriterien. Ihr Urteil ersetzt das manuelle Merge-OK – also das stärkste Modell. (v2.2) |
 | `security-reviewer` | `opus` | high | Sicherheitsprüfung vor PR/Deploy. Ein übersehenes Risiko ist teurer als die Tokens. Nur Bericht, kein Code. (v2.2) |
 
 ## Das Prinzip dahinter

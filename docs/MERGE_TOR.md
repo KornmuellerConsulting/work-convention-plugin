@@ -1,0 +1,20 @@
+# Merge-Tor (v2.2)
+
+**Grundsatz:** Gemergt wird nur, was unabhängig abgenommen ist. Die bestandene Abnahme ist das OK für den Merge. Ein Mensch gibt nur zusätzlich frei bei **Außenwirkung** (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration) oder einem **roten Security-Befund**.
+
+## Ablauf
+1. **Ticket mit Akzeptanzkriterien** (`/ticket` – Pflicht: „Fertig heißt: …“, 2–6 prüfbare Punkte).
+2. **Bauen** in einer (Unter-)Session, Beleg mit dem `tester`, PR über `/fertig`.
+3. **Abnahme** `/abnahme <pr>` – in HQ-Projekten durch die **HQ**:
+   - Agent `abnahme` (Opus, ändert keinen Code) prüft jedes Kriterium gegen Diff und Belege, lässt die Tests selbst laufen, prüft CI, Scope-Drift und die Ehrlichkeit von „getestet / nicht getestet“.
+   - Bei riskanten Stellen vorher `security-reviewer`; fehlt ein Beleg, vorher `tester`.
+   - Urteil gilt nur für den **aktuellen Commit**: `<git-common-dir>/abnahme/<sha>.json` (nicht im Repo).
+   - GitHub-Commit-Status `abnahme` = success/failure.
+4. **Merge** durch die HQ bei BESTANDEN (bei Außenwirkung erst nach Freigabe; `<sha>.freigabe`). Bei NICHT BESTANDEN gehen die Befunde an die bauende Session zurück.
+
+## Erzwungen an zwei Stellen
+- **In Claude:** `pre-bash-guards.sh` blockt `gh pr merge`, solange für den Head-Commit kein BESTANDEN (und ggf. keine Freigabe) vorliegt. Neuer Push = neue Abnahme. Ausnahme pro Repo: `WORK_CONVENTION_MERGE_TOR=off` in der `.env` (nur bewusst, mit Decision-Block).
+- **Auf GitHub:** Ruleset „Merge-Tor“ auf dem Standard-Branch – nur per PR, Pflicht-Prüfung `abnahme`. Anlegen mit `scripts/github-merge-tor.sh <owner/repo> --anwenden` (ohne `--anwenden` nur Probelauf).
+
+## Vorsicht bei Repos mit Direkt-Pushes
+Pushen Bots oder Pipelines direkt auf `main` (Beispiel: apps – Daten- und Radar-Commits), würde das Ruleset sie abweisen. Vorher entweder die Pushes auf einen eigenen Daten-Branch umziehen oder `--bots-durchlassen` (GitHub Actions darf direkt pushen). Pushes, die unter einem persönlichen Konto laufen, lassen sich nicht gezielt ausnehmen – die müssen auf einen Bot oder Daten-Branch umgestellt werden.

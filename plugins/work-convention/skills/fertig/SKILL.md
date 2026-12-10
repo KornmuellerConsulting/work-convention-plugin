@@ -1,18 +1,16 @@
 ---
 name: fertig
-description: "PR-Ablauf bis zum Merge: Tests, Ende-zu-Ende bzw. Trockenlauf, Beleg sammeln, PR mit „Getestet“/„Nicht getestet“ und Ticket, CI prüfen, Merge erst nach grüner CI und Justins OK, dann aufräumen. Nutzen bei „fertig“, „mach den PR“, „PR aufmachen“, „ab in den PR“, „mergen“, „kann das rein?“."
+description: "PR-Ablauf bis zum Merge: Tests, Ende-zu-Ende bzw. Trockenlauf, Beleg sammeln, PR mit „Getestet“/„Nicht getestet“ und Ticket, CI prüfen, dann Merge-Tor /abnahme (bestandene Abnahme = OK; bei Außenwirkung zusätzlich Freigabe des Menschen), dann aufräumen. Nutzen bei „fertig“, „mach den PR“, „PR aufmachen“, „ab in den PR“, „mergen“, „kann das rein?“."
 argument-hint: "[pr-nummer]"
 ---
 
-# Fertig: testen → PR → CI → OK → Merge → aufräumen
+# Fertig: testen → PR → CI → Abnahme → Merge → aufräumen
 
 ## Harte Regeln
 - Nie `--no-verify`. Kein Umgehen von Hooks. Blockt ein Hook, wird die Ursache behoben.
-- Kein Merge ohne alle drei Dinge:
-  1. CI grün
-  2. Test-Beleg gezeigt
-  3. Justins ausdrückliches OK für **genau diese PR-Nummer**
-- In einer Unter-Session fragt Claude Justin nicht selbst. Es schickt das Ergebnis per `send_message` an die Mutter-/HQ-Session. Gemergt wird erst, wenn die Mutter Justins OK für diese PR weitergibt.
+- Kein Merge ohne **bestandene Abnahme** (`/abnahme`) für genau den aktuellen Commit – die Wache blockt `gh pr merge` sonst. Die Abnahme prüft Akzeptanzkriterien, Tests, Beleg und Sicherheit; ihr BESTANDEN ist das OK.
+- Außenwirkung (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration) oder roter Security-Befund: zusätzlich die ausdrückliche Freigabe des Menschen für **genau diese PR-Nummer**.
+- In einer Unter-Session: PR öffnen, Ergebnis per `send_message` an die HQ melden – **die HQ** startet die Abnahme und mergt. Unter-Sessions mergen nie selbst.
 - Ehrlich bleiben: Was nicht lief, steht unter „Nicht getestet“. Nichts schönreden.
 
 ## Ablauf
@@ -41,13 +39,8 @@ argument-hint: "[pr-nummer]"
    <wirkt nach außen? → startet klein, z. B. Tageslimit 1–2, gemeinsam prüfen>
    ```
 7. **CI:** nicht in einer Schleife abfragen. Ereignis abwarten (im Hintergrund): `gh event listen --resource <pr-url> --event com.github.pull_request.check_suite.status.changed.v1 --timeout 30m`, danach einmal `gh pr checks <nr>`; laufen noch Checks, erneut lauschen. Ist sie rot: `gh run view <run-id> --log-failed`, beheben, pushen, wieder lauschen. Aktiv dranbleiben, nicht auf später schieben.
-8. **Zeigen und fragen:** Justin (bzw. der Mutter) kurz melden:
-   - PR-Link
-   - CI-Status
-   - Getestet / Nicht getestet mit Beleg
-
-   Dann **eine** Frage: „PR #<nr> mergen?“
-9. **Merge** (erst nach OK): `gh pr merge <nr> --squash --delete-branch`. Hat das Repo eine andere Merge-Art, diese nehmen.
+8. **Abnahme:** In einer Unter-Session: PR-Link, CI-Status und „Getestet / Nicht getestet“ per `send_message` an die HQ – fertig. In der HQ bzw. ohne HQ: `/abnahme <nr>` ausführen.
+9. **Merge** (nur nach BESTANDEN, bei Außenwirkung zusätzlich nach Freigabe): `gh pr merge <nr> --squash --delete-branch`. Hat das Repo eine andere Merge-Art, diese nehmen. Bei NICHT BESTANDEN: Befunde beheben, pushen, neue Abnahme.
 10. **Aufräumen:**
     - Wenn die Session in einem eigenen Arbeits-Worktree läuft (nicht `hq-*`): `ExitWorktree` mit Entfernen. Sonst `git worktree remove <pfad>`.
     - Den lokalen Branch löschen.

@@ -12,14 +12,15 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 > **Auf Stand Claude Code 2.1.341.** Skills statt Commands, offizielle Plugin-Einstellungen (`userConfig`) statt `.env`, Handy-Push über ntfy, Guards gegen die heutigen Token-Formate, und ein Fix, ohne den die Eskalation Fehlschläge gar nicht mehr zählte.
 
 ### Added
-- **Skills** (`skills/<name>/SKILL.md`, ersetzen das alte Command-Format): `/hq`, `/lagebild`, `/fertig`, `/ticket`, `/uebergabe`, `/aufraeumen`, `/tagesstart`, `/gelernt` und `/escalate` (vorher Command).
+- **Merge-Tor** ([docs/MERGE_TOR.md](./docs/MERGE_TOR.md)): Agent **`abnahme`** (Opus, ändert keinen Code) + Skill **`/abnahme`** prüfen jeden PR gegen die Akzeptanzkriterien, lassen Tests selbst laufen, verlangen Beleg und bei Risiko ein Security-Review; Urteil je Commit (`<git-common-dir>/abnahme/<sha>.json`) + GitHub-Status `abnahme`. Die Wache blockt `gh pr merge` ohne BESTANDEN für den aktuellen Commit (bei Außenwirkung zusätzlich Freigabe). `scripts/github-merge-tor.sh` legt das passende GitHub-Ruleset an (Standard: Probelauf). Bestandene Abnahme = OK für den Merge; in HQ-Projekten nimmt die HQ ab und mergt.
+- **Skills** (`skills/<name>/SKILL.md`, ersetzen das alte Command-Format): `/hq`, `/lagebild`, `/fertig`, `/ticket` (Akzeptanzkriterien jetzt Pflicht), `/uebergabe`, `/aufraeumen`, `/tagesstart`, `/gelernt`, `/abnahme` und `/escalate` (vorher Command).
 - **Agenten `tester`** (Sonnet, Ende-zu-Ende mit Beleg: Playwright, Maestro, Bruno; ehrliches „getestet / nicht getestet“) und **`security-reviewer`** (Opus, nur Bericht mit Ampel; bei Rot kein Merge ohne Layer-3-Decision).
 - **`userConfig`** in `plugin.json`: Operator, ntfy-Topics + Token, Slack-Bot-Token/Kanal/User-IDs, Produktions-Kennungen, Push-Schalter. Geheimes landet im Schlüsselbund (`sensitive`), Hooks lesen `CLAUDE_PLUGIN_OPTION_*`; `.env` bleibt als Fallback.
 - **`scripts/notify-ntfy.sh`** + Severity `warten`: Handy-Push über ntfy. `/escalate 3` geht jetzt an ntfy (Priorität 5) + Slack; WhatsApp/Pushover nur noch, wenn konfiguriert.
 - **`hooks/notification-push.sh`** (Notification, async): wartet eine Session auf ihren Menschen (Freigabe, Rückfrage), kommt ein Push aufs Handy des Operators. Abschaltbar (`push_wenn_wartet`), 5-Min-Dedup, blockt nie.
 - **Prod-Kennungen** für den Destruktiv-Guard: neben den Wörtern prod/production/live greift er jetzt auch bei echten Kennungen (Supabase-Projekt-Ref, Prod-Host) aus `prod_kennungen` bzw. `WORK_CONVENTION_PROD_IDS`.
 - **gitleaks als zweite Secret-Stufe** im Bash-Guard (wenn installiert, ab 20 Zeichen Befehlslänge).
-- 14 neue Tests (118 gesamt).
+- 21 neue Tests (126 gesamt), davon 7 für das Merge-Tor.
 
 ### Changed
 - Secret-Muster (Bash + Edit): zusätzlich `github_pat_`, `gho_/ghs_/ghu_/ghr_`, `xoxp-/xoxa-/xoxr-`, `xapp-`, ClickUp-Tokens, private Schlüssel (PEM), GitLab-Tokens, Twilio-SID. `grep -e`, damit Muster mit führendem `-` nicht als Option gelesen werden.

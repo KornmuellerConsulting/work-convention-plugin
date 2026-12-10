@@ -8,6 +8,7 @@
 #   3. Destruktive Befehle mit Prod-Bezug
 #   4. Migrations-Slot-Lock zwischen Operatoren
 #   5. HEAD-Drift-Warnung (warnt nur, blockt nie)
+#   v2.2: 4b. Merge-Tor (gh pr merge nur mit bestandener Abnahme)
 #
 # Blocks geben exit 2 zurück (Claude-Code-Convention: nur 2 blockt).
 # v2.0 fixt damit einen Alt-Bug: der Eskalations-Block gab exit 1 zurück
@@ -167,6 +168,46 @@ MSG
   # TTL-Subshell mit geschlossenen FDs — ein geerbtes stdout würde CI-Steps
   # und Hook-Aufrufer bis zum Ablauf der 30 Minuten am Leben halten.
   ( sleep 1800 && rm -f "$LOCK_FILE" 2>/dev/null ) >/dev/null 2>&1 &
+fi
+
+# --- 4b. Merge-Tor (v2.2) ----------------------------------------------------
+# `gh pr merge` nur, wenn für den aktuellen Head-Commit des PRs eine bestandene
+# Abnahme (Skill /abnahme) vorliegt: <git-common-dir>/abnahme/<sha>.json mit
+# "ergebnis": "BESTANDEN". Verlangt die Abnahme eine Freigabe (Außenwirkung),
+# muss zusätzlich <sha>.freigabe existieren. Neuer Push = neuer SHA = neue Abnahme.
+# Abschalten pro Repo (Ausnahmefall): WORK_CONVENTION_MERGE_TOR=off in der .env.
+if echo "$CMD" | grep -qE '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)'; then
+  TOR="${WORK_CONVENTION_MERGE_TOR:-}"
+  if [ -z "$TOR" ] && [ -f "$PROJECT_DIR/.env" ]; then
+    TOR=$(sed -n 's/^WORK_CONVENTION_MERGE_TOR=//p' "$PROJECT_DIR/.env" 2>/dev/null | head -1 | tr -d '"'"'")
+  fi
+  if [ "$TOR" != "off" ]; then
+    # PR-Nummer: erstes rein numerisches Argument nach "merge" (sonst aktueller Branch).
+    PR_NR=$(echo "$CMD" | sed -E 's/.*gh[[:space:]]+pr[[:space:]]+merge//' | tr ' ' '\n' | grep -E '^#?[0-9]+$' | head -1 | tr -d '#')
+    _T=""; command -v timeout >/dev/null 2>&1 && _T="timeout 20"
+    SHA=$(cd "$PROJECT_DIR" 2>/dev/null && $_T gh pr view ${PR_NR:+"$PR_NR"} --json headRefOid -q .headRefOid 2>/dev/null)
+    COMMON=$(git -C "$PROJECT_DIR" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+    URTEIL="$COMMON/abnahme/$SHA.json"
+    GRUND=""
+    if [ -z "$SHA" ]; then
+      GRUND="Head-Commit des PRs nicht ermittelbar (gh pr view)."
+    elif [ ! -f "$URTEIL" ]; then
+      GRUND="Keine Abnahme für Commit ${SHA:0:10}."
+    elif ! jq -e '.ergebnis == "BESTANDEN"' "$URTEIL" >/dev/null 2>&1; then
+      GRUND="Abnahme für Commit ${SHA:0:10} ist NICHT bestanden."
+    elif jq -e '.freigabe_noetig == true' "$URTEIL" >/dev/null 2>&1 && [ ! -f "$COMMON/abnahme/$SHA.freigabe" ]; then
+      GRUND="Außenwirkung: Abnahme bestanden, aber die Freigabe des Menschen fehlt."
+    fi
+    if [ -n "$GRUND" ]; then
+      cat <<MSG >&2
+🚫 BLOCKED: Merge-Tor. $GRUND
+
+Erst /abnahme ${PR_NR:-<pr>} ausführen (prüft Akzeptanzkriterien, Tests, Beleg, Sicherheit).
+Das Urteil gilt nur für genau den aktuellen Commit des PRs.
+MSG
+      exit 2
+    fi
+  fi
 fi
 
 # --- 5. HEAD-Drift (warnt nur) ----------------------------------------------

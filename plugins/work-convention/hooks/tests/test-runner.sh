@@ -742,6 +742,30 @@ run_test_args "v2.2 agents: tester vorhanden" 0 test -f "$HOOK_DIR/../agents/tes
 run_test_args "v2.2 agents: security-reviewer vorhanden" 0 test -f "$HOOK_DIR/../agents/security-reviewer.md"
 rm -rf "$V22"
 
+# ---------- v2.2: Merge-Tor ----------
+echo ""
+echo "═══ v2.2 Merge-Tor ═══"
+TOR="$(mktemp -d)"
+git -C "$TOR" init -q 2>/dev/null
+mkdir -p "$TOR/bin" "$TOR/.git/abnahme"
+TOR_SHA="abc123def4567890abc123def4567890abc12345"
+# gh-Stub: liefert immer denselben Head-Commit
+printf '#!/usr/bin/env bash\necho %s\n' "$TOR_SHA" > "$TOR/bin/gh"; chmod +x "$TOR/bin/gh"
+TOR_PATH="$TOR/bin:$PATH"
+run_test_stdin "v2.2 merge-tor: ohne Abnahme blockt" 2 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42 --squash')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+echo '{"ergebnis":"NICHT_BESTANDEN","freigabe_noetig":false}' > "$TOR/.git/abnahme/$TOR_SHA.json"
+run_test_stdin "v2.2 merge-tor: nicht bestanden blockt" 2 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42 --squash')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+echo '{"ergebnis":"BESTANDEN","freigabe_noetig":false}' > "$TOR/.git/abnahme/$TOR_SHA.json"
+run_test_stdin "v2.2 merge-tor: bestanden erlaubt" 0 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42 --squash')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+echo '{"ergebnis":"BESTANDEN","freigabe_noetig":true}' > "$TOR/.git/abnahme/$TOR_SHA.json"
+run_test_stdin "v2.2 merge-tor: aussenwirkung ohne freigabe blockt" 2 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+echo "justin 2026-12-10" > "$TOR/.git/abnahme/$TOR_SHA.freigabe"
+run_test_stdin "v2.2 merge-tor: aussenwirkung mit freigabe erlaubt" 0 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+rm -f "$TOR/.git/abnahme/"*
+run_test_stdin "v2.2 merge-tor: andere gh-befehle unberuehrt" 0 "$GUARDS" "$(emit_cmd_json 'gh pr view 42')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH"
+run_test_stdin "v2.2 merge-tor: per .env abschaltbar" 0 "$GUARDS" "$(emit_cmd_json 'gh pr merge 42')" CLAUDE_PROJECT_DIR="$TOR" PATH="$TOR_PATH" WORK_CONVENTION_MERGE_TOR=off
+rm -rf "$TOR"
+
 AGENT_DIR="$(cd "$HOOK_DIR/../agents" && pwd)"
 for agent_file in "$AGENT_DIR"/*.md; do
   agent_name="$(basename "$agent_file" .md)"
