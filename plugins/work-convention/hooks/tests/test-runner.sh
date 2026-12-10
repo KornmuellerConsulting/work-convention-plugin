@@ -136,7 +136,13 @@ run_test_args "v2.5.1 migration-slot: neuer lock ist frisch (nicht abgelaufen)" 
 # Stub-sleep im PATH schreibt eine Markierung – deterministisch statt pgrep.
 SLEEPSTUB="$(mktemp -d)"
 printf '#!/bin/sh\ntouch "%s/aufgerufen"\n' "$SLEEPSTUB" > "$SLEEPSTUB/sleep"; chmod +x "$SLEEPSTUB/sleep"
+# Freier Slot, damit der Hook sicher bis zum Schreiben des Locks kommt
+# (sonst bliebe der Test bei einem Block vorher ohne Aussage).
+rm -f "$T3/.claude/state/migration.lock"
 echo "$(emit_cmd_json 'supabase db push')" | CLAUDE_PROJECT_DIR="$T3" PATH="$SLEEPSTUB:$PATH" bash "$GUARDS" >/dev/null 2>&1
+# Ein Hintergrund-sleep setzt die Markierung erst nach dem Hook-Ende (~0,2 s):
+# bis zu 2 s warten, mit vollem Pfad, weil der Stub im PATH vorne stand.
+for _ in $(seq 1 20); do [ -e "$SLEEPSTUB/aufgerufen" ] && break; /bin/sleep 0.1; done
 run_test_args "v2.5.1 migration-slot: hook startet kein sleep (stub-markierung fehlt)" 1 \
   test -e "$SLEEPSTUB/aufgerufen"
 rm -rf "$SLEEPSTUB"
