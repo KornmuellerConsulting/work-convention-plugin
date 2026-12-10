@@ -7,6 +7,18 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.7.1] — 2026-12-10
+
+> **Merge-Wache: neu einlesender und schlafender Code (PLUGIN-006).**
+
+### Behoben
+- `merge-tor.awk`, **Shells, die Text neu einlesen:** Steht ein Wort `eval`, `source`, `trap`, `bash`, `sh`, `zsh`, `dash`, `ksh` an beliebiger Stelle im Befehl (oder `.` als Befehlswort), dazu ein gh-artiges Token (auch `g[h]`, `?h`) und „merge“ als Wort, blockt die Wache. Damit sind zu: `eval 'gh pr ${X:-merge} 7'`, `${X}merge`, `X=merge; gh pr $X`, `bash -c`, `sh -c`, `env bash -c`, `xargs bash -c`, `find -exec sh -c`, `bash <<'E'`, `source /dev/stdin` und `trap`. Standardwerte (`${X:-…}`, `${X/a/…}`) werden in `mentions()` wie das eingesetzte Wort gelesen.
+- `merge-tor.awk`, **Rechenauswertung:** Der Leser markiert jetzt Rechen-Kontexte genau dort, wo die Shell sie auswertet, nämlich außerhalb von `'…'` und außerhalb von Here-Docs mit `<<'EOF'`. Das umfasst `(( ))`, `$(( ))`, `$[ ]`, `${a[…]}`, `${#…}`, `${!x}`, `${@:x}`, `${x:n}`, zsh `$a[…]` und unzitierte Here-Docs. Als Befehlswort zählen, auch zitiert oder hinter Wrappern: `let`, `integer`, `float`, `repeat`, `declare`/`typeset`/`local -i`, `unset`/`read`/`printf` mit `name[…]`, `shift` und `[[ … -eq … ]]`. Zusammen mit `$(…)`/Backticks, gh oder einer Variable und „merge“ blockt die Wache. Schlüsselwörter (`if`, `while`, `!` …), Zeilenfortsetzung zwischen `(` und `(` und `$'let'` täuschen die Erkennung nicht. `${a[@]}`, `${a[*]}` und `${#name}` gelten nicht als Rechen-Kontext. Damit ist schlafender Code wie `let 'x=a[$(xargs gh pr <<<"merge 7")]'` zu, auch über `read <<<`, Here-Doc oder `$'…'`.
+- **Verlauf:** Eine erste Fassung prüfte jedes zitierte `$(…)` und blockte so Commit- und PR-Texte per Here-Doc. Eine zweite Fassung erkannte Rechen-Kontexte per Zeilenmuster und ließ sich mit `echo "'"` bzw. `echo "<<'E'"` täuschen. Das war eine Regression gegenüber v2.5.2 bei `[[ x -eq 0 ]]`. Abnahme und Security-Review haben beides gefunden. Die jetzige Fassung nutzt den Leser selbst und hat Tests für beide Tricks.
+- `[`/`[[` am Anfang eines Teilbefehls lösen keinen Verdacht mehr aus. `[` und `test` rechnen nicht, `[[ … -eq` ist oben abgedeckt. Damit sind alte Fehlalarme weg, etwa `[ -n "$(git status)" ] || git merge …` und `if [ $(…) -eq 0 ]; then git merge …`.
+- `docs/MERGE_TOR.md`: beide Regeln, die bewussten seltenen Fehlalarme und die verbleibenden Grenzen (Laufzeit-Zusammensetzung, verschlüsseltes `$(`, andere Interpreter, verschachtelte Ersetzungen in Backticks/`${…:-…}`/unzitierten Here-Docs, Shell-Name zur Laufzeit, zsh `${(e)…}`/`print -P`, Code von außen). Alle diese Formen waren auch vor v2.6.1 offen; das Ruleset bleibt die harte Grenze.
+- `test-runner.sh`: Der Test „leeres stdin zählt nicht als Fail“ lief bisher leer, weil `STATE` erst danach gesetzt wurde (Meldung „STATE: unbound variable“). Jetzt startet der Test den Hook wirklich.
+
 ## [2.7.0] — 2026-12-10
 
 > **HQ-Wechsel als ein Paket (MIGRATE-024).** Wunsch von Justin: Die alte HQ bereitet in Ruhe vor, dann läuft alles in einem Zug, und sie wartet nicht mehr auf die neue.
