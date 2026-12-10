@@ -9,7 +9,12 @@
 #   4. Migrations-Slot-Lock zwischen Operatoren
 #   5. HEAD-Drift-Warnung (warnt nur, blockt nie)
 #   v2.2: 4b. Merge-Tor (gh pr merge nur mit bestandener Abnahme;
-#         v2.3.1: Ziel-Repo aus -R/URL/cd, zentraler Urteils-Ordner)
+#         v2.3.1: Ziel-Repo aus -R/URL/cd, zentraler Urteils-Ordner;
+#         v2.5.0: Befehl wie die Shell gelesen (merge-tor.awk), GitHub-Status
+#         "abnahme" als zweite Quelle, Umgehungen geschlossen)
+#
+# Ohne jq bleibt nichts offen: Guards prüfen dann den rohen Hook-Input, und
+# das Merge-Tor blockt jeden gh-Merge.
 #
 # Blocks geben exit 2 zurück (Claude-Code-Convention: nur 2 blockt).
 # v2.0 fixt damit einen Alt-Bug: der Eskalations-Block gab exit 1 zurück
@@ -21,7 +26,13 @@ PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 STATE_DIR="$PROJECT_DIR/.claude/state"
 
 INPUT=$(cat 2>/dev/null || echo '{}')
-CMD=$(echo "$INPUT" | jq -r '.tool_input.command // empty' 2>/dev/null)
+if command -v jq >/dev/null 2>&1; then
+  HAVE_JQ=1
+  CMD=$(jq -r '.tool_input.command // empty' <<<"$INPUT" 2>/dev/null)
+else
+  HAVE_JQ=""
+  CMD="$INPUT"
+fi
 [ -z "$CMD" ] && exit 0
 
 # --- 1. Eskalations-Hard-Block ----------------------------------------------
@@ -63,7 +74,7 @@ SECRET_PATTERNS=(
   'AC[a-f0-9]{32}'
 )
 for pattern in "${SECRET_PATTERNS[@]}"; do
-  if echo "$CMD" | grep -qE -e "$pattern"; then
+  if grep -qE -e "$pattern" <<<"$CMD"; then
     cat <<MSG >&2
 🚫 BLOCKED: Bash-Command enthält Secret-Pattern.
 
@@ -109,7 +120,7 @@ while [ -n "$_rest" ]; do
     case "$CMD" in *"$_id"*) PROD_HIT=1 ;; esac
   fi
 done
-if [ "$PROD_HIT" = 1 ] || echo "$CMD" | grep -qiE '\b(prod|production|live)\b'; then
+if [ "$PROD_HIT" = 1 ] || grep -qiE '\b(prod|production|live)\b' <<<"$CMD"; then
   DESTRUCTIVE_PATTERNS=(
     'DROP[[:space:]]+TABLE'
     'DROP[[:space:]]+DATABASE'
@@ -123,7 +134,7 @@ if [ "$PROD_HIT" = 1 ] || echo "$CMD" | grep -qiE '\b(prod|production|live)\b'; 
     'reboot'
   )
   for pattern in "${DESTRUCTIVE_PATTERNS[@]}"; do
-    if echo "$CMD" | grep -qiE "$pattern"; then
+    if grep -qiE "$pattern" <<<"$CMD"; then
       cat <<MSG >&2
 🚫 BLOCKED: Destruktiver Befehl mit Prod-Bezug.
 
@@ -141,7 +152,7 @@ MSG
 fi
 
 # --- 4. Migrations-Slot ------------------------------------------------------
-if echo "$CMD" | grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*migrate'; then
+if grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*migrate' <<<"$CMD"; then
   # CURRENT_OPERATOR gezielt extrahieren statt sourcen — ein bash -n-Gate
   # sperrte den Operator bei teilinvalider .env von seinem EIGENEN Lock aus
   # (Fallback "unknown") und vergiftete den Slot für den anderen.
@@ -171,186 +182,205 @@ MSG
   ( sleep 1800 && rm -f "$LOCK_FILE" 2>/dev/null ) >/dev/null 2>&1 &
 fi
 
-# --- 4b. Merge-Tor (v2.2; v2.3.1: Ziel-Repo unabhängig vom Arbeitsordner) ----
-# `gh pr merge` nur, wenn für den aktuellen Head-Commit des PRs eine bestandene
-# Abnahme (Skill /abnahme) vorliegt: <sha>.json mit "ergebnis": "BESTANDEN" in
-#   a) ~/.claude/work-convention/abnahme/<owner>__<repo>/   (zentral, klein)
-#   b) <git-common-dir>/abnahme/                            (Repo des Arbeitsordners)
-# Liegen mehrere Urteile vor, müssen alle BESTANDEN sein. Verlangt eines eine
-# Freigabe (Außenwirkung), muss <sha>.freigabe in einem der Ordner liegen.
-# Ziel-Repo: -R/--repo, GH_REPO=, PR-URL; sonst Arbeitsordner = cwd der Hook-
-# Eingabe bzw. Projekt, verschoben durch vorangestellte `cd <ordner> &&`.
-# Nichts ermittelbar = harter Block. Neuer Push = neuer SHA = neue Abnahme.
+# --- 4b. Merge-Tor (v2.2; v2.3.1 Ziel-Repo; v2.5.0 Shell-Leser + GitHub-Status)
+# `gh pr merge` nur, wenn für den aktuellen Head-Commit des PRs
+#   1. ein Urteil <sha>.json mit "ergebnis": "BESTANDEN" vorliegt in
+#        a) ~/.claude/work-convention/abnahme/<owner>__<repo>/   (zentral, klein)
+#        b) <git-common-dir>/abnahme/                            (Repo des Arbeitsordners)
+#      Mehrere Urteile: alle BESTANDEN. freigabe_noetig -> <sha>.freigabe nötig.
+#   2. auf GitHub der Commit-Status "abnahme" = success steht (setzt /abnahme).
+# merge-tor.awk liest den Befehl wie die Shell (Zitate, Maskierung, $(…),
+# Kommentare, Here-Docs). Geblockt wird alles Uneindeutige: mehrere Merges,
+# Merge hinter eval/bash -c/env/xargs/sudo/Variable/Alias, in Klammern oder
+# $(…), Variablen in den Merge-Argumenten, --admin, --auto ohne
+# --match-head-commit, Merge über die REST-/GraphQL-API, fehlendes jq.
+# Ziel-Repo: -R/--repo (auch vor "merge"), GH_REPO=, PR-URL; sonst
+# Arbeitsordner = cwd der Hook-Eingabe bzw. Projekt, verschoben durch
+# vorangestellte `cd <ordner> &&`. Nichts ermittelbar = harter Block.
+# Neuer Push = neuer SHA = neue Abnahme.
 # Abschalten pro Repo (Ausnahmefall): WORK_CONVENTION_MERGE_TOR=off in der .env.
-if grep -qE '(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)' <<<"$CMD"; then
+if grep -qi 'merge' <<<"$CMD"; then
   TOR="${WORK_CONVENTION_MERGE_TOR:-}"
   if [ -z "$TOR" ] && [ -f "$PROJECT_DIR/.env" ]; then
     TOR=$(sed -n 's/^WORK_CONVENTION_MERGE_TOR=//p' "$PROJECT_DIR/.env" 2>/dev/null | head -1 | tr -d '"'"'")
   fi
   if [ "$TOR" != "off" ]; then
-    # Basis: aktueller Arbeitsordner der Session (cwd der Hook-Eingabe).
-    ORT=$(echo "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
-    [ -n "$ORT" ] && [ -d "$ORT" ] || ORT="$PROJECT_DIR"
-    EIN=$(printf '%s' "$CMD" | tr '\n' ';')
-    GRUND=""
-    # Genau EIN Merge je Befehl – sonst ist unklar, welcher PR geprüft wird.
-    # Gezählt wird je Teilbefehl jedes gh … merge (auch "gh pr -R x merge").
-    # Zwei Zählungen, weil die breite je Teilbefehl gierig nur einen Treffer findet.
-    ANZAHL=$(grep -oE '(^|[^[:alnum:]_-])gh[[:space:]][^;&|]*merge([^[:alnum:]_-]|$)' <<<"$EIN" | wc -l | tr -d ' ')
-    ANZAHL2=$(grep -oE 'gh[[:space:]]+pr[[:space:]]+merge([^[:alnum:]_-]|$)' <<<"$EIN" | wc -l | tr -d ' ')
-    [ "${ANZAHL2:-0}" -gt "${ANZAHL:-0}" ] && ANZAHL="$ANZAHL2"
-    [ "${ANZAHL:-0}" -gt 1 ] && GRUND="Mehr als ein 'gh pr merge' in einem Befehl – je PR einzeln mergen."
-    VOR=$(printf '%s' "$EIN" | sed -E 's/gh[[:space:]]+pr[[:space:]]+merge.*//')
-    REST_ROH=$(printf '%s' "$EIN" | sed -E 's/.*gh[[:space:]]+pr[[:space:]]+merge//')
-    # Shell-Maskierung kann der Parser nicht nachbilden -> lieber blocken.
-    case "$REST_ROH" in *\\*|*"\$'"*)
-      [ -z "$GRUND" ] && GRUND="Maskierung (\\ oder \$'…') in den Merge-Argumenten – ohne Maskierung mergen." ;;
-    esac
-    # Gemischte Anführungszeichen (' und ") kann der Parser nicht wie die Shell
-    # paaren – ein Betreff könnte sonst ein falsches -R/eine URL einschmuggeln.
-    case "$REST_ROH" in *\'*\"*|*\"*\'*)
-      [ -z "$GRUND" ] && GRUND="Gemischte Anführungszeichen in den Merge-Argumenten – nur \" oder nur ' verwenden." ;;
-    esac
-    # Argumente von gh pr merge: Zitate ohne Leerzeichen entpacken, Texte mit
-    # Leerzeichen (Betreff, Body) neutralisieren, beim nächsten Befehl abschneiden.
-    REST=$(printf '%s' "$REST_ROH" \
-      | sed -E "s/\"([^\"[:space:]]*)\"/\1/g; s/'([^'[:space:]]*)'/\1/g; s/\"[^\"]*\"/Q/g; s/'[^']*'/Q/g" \
-      | sed -E 's/(;|&|\|).*//')
-    PR_NR=""; REPO=""
-    set -f; set -- $REST; set +f
-    while [ $# -gt 0 ]; do
-      case "$1" in
-        -R|--repo) REPO="${2:-}"; shift ;;
-        --repo=*) REPO="${1#--repo=}" ;;
-        -R?*) REPO="${1#-R}" ;;
-        -A|--author-email|-b|--body|-F|--body-file|--match-head-commit|-t|--subject) shift ;;
-        -*) ;;
-        *) [ -z "$PR_NR" ] && PR_NR="${1#\#}" ;;
-      esac
-      shift
-    done
-    case "$PR_NR" in http://*|https://*) _URL_PR=1 ;; *) _URL_PR="" ;; esac
-    # Vorspann vor dem Merge: ausgewertet wird nur die strenge Form
-    #   cd <ordner> && … && [GH_REPO=<owner/repo> ]gh pr merge …
-    # Nennt der Vorspann sonst cd/pushd/popd/GH_REPO (Subshell, echo, ;, if …),
-    # ist nicht sicher, wo gh wirklich läuft -> nur mit -R oder PR-URL.
-    CDS=""; GHR=""; STRENG=1
-    case "$VOR" in *[\;\|\(\)\{\}\<\>\#\`\\]*|*'$('*) STRENG=0 ;; esac
-    case "$(printf '%s' "$VOR" | sed 's/&&//g')" in *'&'*) STRENG=0 ;; esac
-    _r="$VOR"
-    while [ "$STRENG" = 1 ]; do
-      case "$_r" in
-        *"&&"*) _seg="${_r%%&&*}"; _r="${_r#*&&}"; _letzt="" ;;
-        *) _seg="$_r"; _r=""; _letzt=1 ;;
-      esac
-      _seg=$(printf '%s' "$_seg" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
-      if [ -n "$_letzt" ]; then
-        case "$_seg" in
-          "") ;;
-          GH_REPO=*) GHR="${_seg#GH_REPO=}"
-                     grep -qE '^[A-Za-z0-9._/-]+$' <<<"$GHR" || STRENG=0 ;;
-          *) STRENG=0 ;;
+    GRUND=""; PRUEFEN=""
+    # Grobe Sicht ohne Zitate und Maskierung – für Regeln, die keinen Parser brauchen.
+    NACKT=$(printf '%s' "$CMD" | tr -d "\"'\\\\")
+    GH_NAH=""
+    if grep -qE '(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)' <<<"$NACKT" \
+       && grep -qE '(^|[^[:alnum:]_-])merge([^[:alnum:]_-]|$)' <<<"$NACKT"; then
+      GH_NAH=1
+    fi
+    if grep -qE 'pulls/[^/[:space:]]+/merge([^[:alnum:]_-]|$)|mergePullRequest|enablePullRequestAutoMerge' <<<"$NACKT"; then
+      GRUND="Merge über die GitHub-API (…/pulls/<nr>/merge, mergePullRequest) ist gesperrt – nur gh pr merge mit Abnahme."
+    elif grep -qE '(^|[^[:alnum:]_])function[[:space:]]+gh([^[:alnum:]_.-]|$)|(^|[^[:alnum:]_.-])gh[[:space:]]*\([[:space:]]*\)' <<<"$NACKT"; then
+      GRUND="Shell-Funktion namens gh im selben Befehl – gh nicht umdefinieren."
+    elif [ -z "$HAVE_JQ" ]; then
+      [ -n "$GH_NAH" ] && GRUND="jq fehlt – das Merge-Tor kann nicht prüfen und blockt (brew install jq bzw. apt-get install jq)."
+    else
+      PRUEFEN=1
+    fi
+
+    OK=""; UNTERM=0; MERGES=0; MENTION=0; M_DEPTH=0; UNSAFE=0; FDR=0; ASSIGN_OTHER=0
+    GHREPO=""; GHREPO_F=""; PR_NR=""; PR_F=""; REPO=""; REPO_F=""; MATCH=""; MATCH_F=""
+    AUTO=0; ADMIN=0; DISABLE_AUTO=0; ERW=0; STRENG=0; CDS=""
+    if [ -n "$PRUEFEN" ]; then
+      AWK_PROG="$(dirname "${BASH_SOURCE[0]}")/merge-tor.awk"
+      while IFS= read -r _z; do
+        _w="${_z#*=}"
+        case "$_z" in
+          OK=*) OK="$_w" ;;              UNTERM=*) UNTERM="$_w" ;;
+          MERGES=*) MERGES="$_w" ;;      MENTION=*) MENTION="$_w" ;;
+          M_DEPTH=*) M_DEPTH="$_w" ;;    UNSAFE=*) UNSAFE="$_w" ;;
+          FDR=*) FDR="$_w" ;;            ASSIGN_OTHER=*) ASSIGN_OTHER="$_w" ;;
+          GHREPO=*) GHREPO="$_w" ;;      GHREPO_F=*) GHREPO_F="$_w" ;;
+          PR=*) PR_NR="$_w" ;;           PR_F=*) PR_F="$_w" ;;
+          REPO=*) REPO="$_w" ;;          REPO_F=*) REPO_F="$_w" ;;
+          MATCH=*) MATCH="$_w" ;;        MATCH_F=*) MATCH_F="$_w" ;;
+          AUTO=*) AUTO="$_w" ;;          ADMIN=*) ADMIN="$_w" ;;
+          DISABLE_AUTO=*) DISABLE_AUTO="$_w" ;;
+          ERW=*) ERW="$_w" ;;            STRENG=*) STRENG="$_w" ;;
+          CD=*) CDS="$CDS
+$_w" ;;
         esac
-        break
+      done < <(printf '%s' "$CMD" | LC_ALL=C awk -f "$AWK_PROG" 2>/dev/null)
+      PLATZHALTER=""
+      case "$PR_F$REPO_F$MATCH_F$GHREPO_F" in *g*|*'~'*) PLATZHALTER=1 ;; esac
+      if [ "$OK" != 1 ]; then
+        PRUEFEN=""
+        [ -n "$GH_NAH" ] && GRUND="Befehl nicht lesbar (merge-tor.awk fehlt oder scheitert) – Merge-Tor blockt sicherheitshalber."
+      elif [ "$UNTERM" = 1 ] && [ -n "$GH_NAH" ]; then
+        GRUND="Anführungszeichen, Klammer oder Here-Doc nicht geschlossen – Merge-Befehl nicht eindeutig."
+      elif [ "$MENTION" = 1 ]; then
+        GRUND="Merge in unklarer Form (eval, bash -c, env, xargs, sudo, Variable, Alias, Kommentar oder Text) – direkt als 'gh pr merge <nr> …' aufrufen, Texte darüber aus Teilen bauen."
+      elif [ "${MERGES:-0}" -gt 1 ]; then
+        GRUND="Mehr als ein 'gh pr merge' in einem Befehl – je PR einzeln mergen."
+      elif [ "${MERGES:-0}" -eq 0 ]; then
+        PRUEFEN=""                      # kein PR-Merge (z. B. git merge)
+      elif [ "$M_DEPTH" != 0 ]; then
+        GRUND="Merge in Klammern, Subshell oder \$(…) – direkt aufrufen."
+      elif [ "$ASSIGN_OTHER" = 1 ]; then
+        GRUND="Vor gh ist nur GH_REPO=<owner/repo> erlaubt (kein GIT_DIR=, GH_HOST= …)."
+      elif [ "$UNSAFE" = 1 ]; then
+        GRUND="Variablen, \$(…) oder Backticks im Merge-Befehl – Werte direkt schreiben (Text per --body-file)."
+      elif [ "$FDR" = 1 ]; then
+        GRUND="Mehrstellige Zahl direkt vor einer Umleitung (z. B. 42>datei) – Leerzeichen setzen."
+      elif [ -n "$PLATZHALTER" ]; then
+        GRUND="Platzhalter (* ? [ { ~) in PR, Repo oder Commit – ausschreiben."
+      elif [ "$ADMIN" = 1 ]; then
+        GRUND="--admin umgeht die Regeln des Repos – nie verwenden."
+      elif [ "$DISABLE_AUTO" = 1 ] && [ "$AUTO" != 1 ]; then
+        PRUEFEN=""                      # schaltet nur Auto-Merge ab
+      elif [ "$AUTO" = 1 ] && [ -z "$MATCH" ]; then
+        GRUND="--auto nur mit --match-head-commit <sha> des abgenommenen Commits – sonst mergt GitHub später einen ungeprüften Stand."
+      elif [ -n "$GHREPO" ] && ! grep -qE '^[A-Za-z0-9._/-]+$' <<<"$GHREPO"; then
+        GRUND="GH_REPO=… nicht eindeutig – -R <owner/repo> verwenden."
       fi
-      case "$_seg" in
-        cd[[:space:]]*) _arg=$(printf '%s' "${_seg#cd}" | sed -E 's/^[[:space:]]+//') ;;
-        *) STRENG=0; break ;;
-      esac
-      if grep -qE "^(\"[^\"]*\"|'[^']*'|[^[:space:]\"']+)\$" <<<"$_arg"; then
-        CDS="$CDS
-$_arg"
-      else
-        STRENG=0
-      fi
-    done
-    ERWAEHNT=""
-    # Zitate entfernt, damit 'cd' oder c''d nicht an der Erkennung vorbeikommen;
-    # $ und Backticks (x=cd; $x …) gelten ebenfalls als möglicher Ordnerwechsel.
-    _vor_nackt=$(printf '%s' "$VOR" | tr -d "\"'")
-    grep -qE '(^|[^[:alnum:]_])(cd|pushd|popd|chdir|source)([^[:alnum:]_-]|$)|(^|[;&|({[:space:]])\.[[:space:]]|GH_REPO|GIT_DIR|GIT_WORK_TREE|[$`]' <<<"$_vor_nackt" && ERWAEHNT=1
-    CD_FEHLT=""
-    if [ -n "$ERWAEHNT" ] && [ "$STRENG" = 0 ]; then
-      if [ -z "$REPO" ] && [ -z "$_URL_PR" ] && [ -z "$GRUND" ]; then
-        GRUND="Vorspann vor dem Merge (cd/pushd/GH_REPO) ist nicht eindeutig – mit -R <owner/repo> oder PR-URL mergen."
-      fi
-    elif [ -n "$ERWAEHNT" ]; then
-      [ -z "$REPO" ] && REPO="$GHR"
-      while IFS= read -r _ziel; do
-        [ -z "$_ziel" ] && continue
-        case "$_ziel" in
-          \'*) _ziel="${_ziel#\'}"; _ziel="${_ziel%\'}" ;;              # wörtlich
-          \"*) _ziel="${_ziel#\"}"; _ziel="${_ziel%\"}"                  # nur $HOME
-               case "$_ziel" in '${HOME}'*) _ziel="${HOME:-}${_ziel#\$\{HOME\}}" ;; '$HOME'*) _ziel="${HOME:-}${_ziel#\$HOME}" ;; esac ;;
-          *) # shellcheck disable=SC2088  # Muster sind absichtlich wörtliche Tilden
-             case "$_ziel" in
-               "~"|"~/"*) _ziel="${HOME:-}${_ziel#\~}" ;;
-               '${HOME}'*) _ziel="${HOME:-}${_ziel#\$\{HOME\}}" ;;
-               '$HOME'*) _ziel="${HOME:-}${_ziel#\$HOME}" ;;
-             esac ;;
-        esac
-        case "$_ziel" in *'$'*|*'~'*) CD_FEHLT="$_ziel"; continue ;; esac
-        case "$_ziel" in /*) ;; *) _ziel="$ORT/$_ziel" ;; esac
-        # logisch wie die Shell (cd ohne -P), nicht physisch
-        if [ -d "$_ziel" ]; then ORT=$(cd "$_ziel" 2>/dev/null && pwd); else CD_FEHLT="$_ziel"; fi
-      done <<CDLISTE
+    fi
+
+    ORT="$PROJECT_DIR"; _URL_PR=""; CD_FEHLT=""
+    if [ -n "$PRUEFEN" ] && [ -z "$GRUND" ]; then
+      [ -z "$REPO" ] && REPO="$GHREPO"
+      PR_NR="${PR_NR#\#}"
+      case "$PR_NR" in http://*|https://*) _URL_PR=1 ;; esac
+      # Basis: aktueller Arbeitsordner der Session (cwd der Hook-Eingabe).
+      _cwd=$(jq -r '.cwd // empty' <<<"$INPUT" 2>/dev/null)
+      [ -n "$_cwd" ] && [ -d "$_cwd" ] && ORT="$_cwd"
+      if [ "$ERW" = 1 ] && [ "$STRENG" != 1 ]; then
+        # Vorspann ändert evtl. Ordner/Repo, ist aber keine reine cd-Kette.
+        if [ -z "$REPO" ] && [ -z "$_URL_PR" ]; then
+          GRUND="Vorspann vor dem Merge (cd/pushd/GH_REPO …) ist nicht eindeutig – mit -R <owner/repo> oder PR-URL mergen."
+        fi
+      elif [ "$ERW" = 1 ]; then
+        _tab=$'\t'
+        while IFS= read -r _cd; do
+          [ -z "$_cd" ] && continue
+          _f="${_cd%%"$_tab"*}"; _ziel="${_cd#*"$_tab"}"
+          case "$_f" in *g*) CD_FEHLT="$_ziel"; continue ;; esac
+          # shellcheck disable=SC2016,SC2088  # Muster sind absichtlich wörtlich ($HOME, ~)
+          case "$_f" in
+            *'$'*) case "$_ziel" in
+                     '${HOME}'|'${HOME}/'*) _ziel="${HOME:-}${_ziel#\$\{HOME\}}" ;;
+                     '$HOME'|'$HOME/'*) _ziel="${HOME:-}${_ziel#\$HOME}" ;;
+                   esac ;;
+            *'~'*) case "$_ziel" in '~'|'~/'*) _ziel="${HOME:-}${_ziel#\~}" ;; esac ;;
+          esac
+          case "$_ziel" in *'$'*|'~'*) CD_FEHLT="$_ziel"; continue ;; esac
+          case "$_ziel" in /*) ;; *) _ziel="$ORT/$_ziel" ;; esac
+          # logisch wie die Shell (cd ohne -P), nicht physisch
+          if [ -d "$_ziel" ]; then ORT=$(cd "$_ziel" 2>/dev/null && pwd); else CD_FEHLT="$_ziel"; fi
+        done <<CDLISTE
 $CDS
 CDLISTE
-    fi
-    _T=""; command -v timeout >/dev/null 2>&1 && _T="timeout 20"
-    INFO=""
-    if [ -n "$GRUND" ]; then :
-    elif [ -n "$CD_FEHLT" ] && [ -z "$REPO" ] && [ -z "$_URL_PR" ]; then
-      GRUND="Ordner aus cd nicht gefunden ($CD_FEHLT) – Repo mit -R <owner/repo> angeben."
-    else
-      INFO=$(cd "$ORT" 2>/dev/null && $_T gh pr view ${PR_NR:+"$PR_NR"} ${REPO:+-R "$REPO"} --json headRefOid,url -q '.headRefOid + " " + .url' 2>/dev/null | head -1)
-    fi
-    SHA="${INFO%% *}"
-    case "$SHA" in *[!0-9a-f]*) SHA="" ;; esac
-    [ "${#SHA}" -eq 40 ] || SHA=""
-    # Repo-Kennung <owner>__<repo> (klein): aus der PR-URL, sonst aus -R.
-    SLUG=$(printf '%s' "${INFO#* }" | sed -nE 's#^https?://[^/]+/([^/]+)/([^/[:space:]]+)/pull/[0-9]+.*#\1__\2#p')
-    if [ -z "$SLUG" ] && [ -n "$REPO" ]; then
-      SLUG=$(printf '%s' "$REPO" | sed -E 's#^https?://##; s#/+$##' | awk -F/ 'NF>=2{print $(NF-1) "__" $NF}')
-    fi
-    SLUG=$(printf '%s' "$SLUG" | tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd 'a-z0-9._-')
-    case "$SLUG" in *..*|.*|*__*__*) SLUG="" ;; *__*) ;; *) SLUG="" ;; esac
-    ORDNER=""
-    [ -n "$SLUG" ] && [ -n "${HOME:-}" ] && ORDNER="$HOME/.claude/work-convention/abnahme/$SLUG"
-    COMMON=$(git -C "$ORT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
-    [ -n "$COMMON" ] && ORDNER="$ORDNER
-$COMMON/abnahme"
-    GEFUNDEN=0; NICHT=0; FREIGABE_NOETIG=0; FREIGABE=0
-    if [ -n "$SHA" ]; then
-      while IFS= read -r _d; do
-        [ -z "$_d" ] && continue
-        if [ -f "$_d/$SHA.json" ]; then
-          GEFUNDEN=1
-          jq -e '.ergebnis == "BESTANDEN"' "$_d/$SHA.json" >/dev/null 2>&1 || NICHT=1
-          jq -e '.freigabe_noetig == true' "$_d/$SHA.json" >/dev/null 2>&1 && FREIGABE_NOETIG=1
+        if [ -n "$CD_FEHLT" ] && [ -z "$REPO" ] && [ -z "$_URL_PR" ]; then
+          GRUND="Ordner aus cd nicht gefunden ($CD_FEHLT) – Repo mit -R <owner/repo> angeben."
         fi
-        [ -f "$_d/$SHA.freigabe" ] && FREIGABE=1
-      done <<DIRS
+      fi
+    fi
+
+    if [ -n "$PRUEFEN" ] && [ -z "$GRUND" ]; then
+      _T=""; command -v timeout >/dev/null 2>&1 && _T="timeout 20"
+      # Head-Commit, PR-URL und GitHub-Status "abnahme" in einem Aufruf.
+      INFO=$(cd "$ORT" 2>/dev/null && $_T gh pr view ${PR_NR:+"$PR_NR"} ${REPO:+-R "$REPO"} \
+        --json headRefOid,url,statusCheckRollup \
+        -q '.headRefOid + " " + .url + " " + ((((.statusCheckRollup // []) | map(select(.context? == "abnahme")) | .[0].state)) // "FEHLT")' \
+        2>/dev/null | head -1)
+      SHA="${INFO%% *}"
+      case "$SHA" in *[!0-9a-f]*) SHA="" ;; esac
+      [ "${#SHA}" -eq 40 ] || SHA=""
+      _rest="${INFO#* }"; URL="${_rest%% *}"; STATUS=""
+      case "$_rest" in *" "*) STATUS="${_rest#* }" ;; esac
+      # Repo-Kennung <owner>__<repo> (klein): aus der PR-URL, sonst aus -R.
+      SLUG=$(printf '%s' "$URL" | sed -nE 's#^https?://[^/]+/([^/]+)/([^/[:space:]]+)/pull/[0-9]+.*#\1__\2#p')
+      if [ -z "$SLUG" ] && [ -n "$REPO" ]; then
+        SLUG=$(printf '%s' "$REPO" | sed -E 's#^https?://##; s#/+$##' | awk -F/ 'NF>=2{print $(NF-1) "__" $NF}')
+      fi
+      SLUG=$(printf '%s' "$SLUG" | tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd 'a-z0-9._-')
+      case "$SLUG" in *..*|.*|*__*__*) SLUG="" ;; *__*) ;; *) SLUG="" ;; esac
+      ORDNER=""
+      [ -n "$SLUG" ] && [ -n "${HOME:-}" ] && ORDNER="$HOME/.claude/work-convention/abnahme/$SLUG"
+      COMMON=$(git -C "$ORT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+      [ -n "$COMMON" ] && ORDNER="$ORDNER
+$COMMON/abnahme"
+      GEFUNDEN=0; NICHT=0; FREIGABE_NOETIG=0; FREIGABE=0
+      if [ -n "$SHA" ]; then
+        while IFS= read -r _d; do
+          [ -z "$_d" ] && continue
+          if [ -f "$_d/$SHA.json" ]; then
+            GEFUNDEN=1
+            jq -e '.ergebnis == "BESTANDEN"' "$_d/$SHA.json" >/dev/null 2>&1 || NICHT=1
+            jq -e '.freigabe_noetig == true' "$_d/$SHA.json" >/dev/null 2>&1 && FREIGABE_NOETIG=1
+          fi
+          [ -f "$_d/$SHA.freigabe" ] && FREIGABE=1
+        done <<DIRS
 $ORDNER
 DIRS
+      fi
+      if [ -z "$SHA" ]; then
+        GRUND="Head-Commit des PRs nicht ermittelbar (gh pr view) – außerhalb des Repos mit -R <owner/repo> oder PR-URL mergen."
+      elif [ -n "$MATCH" ] && [ "$MATCH" != "$SHA" ]; then
+        GRUND="--match-head-commit ($MATCH) ist nicht der aktuelle Head-Commit ${SHA:0:10}."
+      elif [ "$GEFUNDEN" = 0 ]; then
+        GRUND="Keine Abnahme für Commit ${SHA:0:10}${SLUG:+ ($SLUG)}."
+      elif [ "$NICHT" = 1 ]; then
+        GRUND="Abnahme für Commit ${SHA:0:10} ist NICHT bestanden."
+      elif [ "$FREIGABE_NOETIG" = 1 ] && [ "$FREIGABE" = 0 ]; then
+        GRUND="Außenwirkung: Abnahme bestanden, aber die Freigabe des Menschen fehlt."
+      elif [ "$STATUS" != "SUCCESS" ]; then
+        GRUND="GitHub-Status 'abnahme' für Commit ${SHA:0:10} ist ${STATUS:-FEHLT} (nötig: success) – /abnahme setzt ihn nach BESTANDEN."
+      fi
     fi
-    if [ -n "$GRUND" ]; then :
-    elif [ -z "$SHA" ]; then
-      GRUND="Head-Commit des PRs nicht ermittelbar (gh pr view) – außerhalb des Repos mit -R <owner/repo> oder PR-URL mergen."
-    elif [ "$GEFUNDEN" = 0 ]; then
-      GRUND="Keine Abnahme für Commit ${SHA:0:10}${SLUG:+ ($SLUG)}."
-    elif [ "$NICHT" = 1 ]; then
-      GRUND="Abnahme für Commit ${SHA:0:10} ist NICHT bestanden."
-    elif [ "$FREIGABE_NOETIG" = 1 ] && [ "$FREIGABE" = 0 ]; then
-      GRUND="Außenwirkung: Abnahme bestanden, aber die Freigabe des Menschen fehlt."
-    fi
+
     if [ -n "$GRUND" ]; then
       cat <<MSG >&2
 🚫 BLOCKED: Merge-Tor. $GRUND
 
-Erst /abnahme ${PR_NR:-<pr>} ausführen (prüft Akzeptanzkriterien, Tests, Beleg, Sicherheit).
-Das Urteil gilt nur für genau den aktuellen Commit des PRs. Gesucht unter
-~/.claude/work-convention/abnahme/<owner>__<repo>/ und <git-common-dir>/abnahme/.
+Erst /abnahme ${PR_NR:-<pr>} ausführen (prüft Akzeptanzkriterien, Tests, Beleg, Sicherheit;
+setzt Urteil und GitHub-Status 'abnahme'). Das Urteil gilt nur für genau den aktuellen
+Commit des PRs. Gesucht unter ~/.claude/work-convention/abnahme/<owner>__<repo>/ und
+<git-common-dir>/abnahme/. Details: docs/MERGE_TOR.md des work-convention-Plugins.
 MSG
       exit 2
     fi

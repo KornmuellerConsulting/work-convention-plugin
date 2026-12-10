@@ -20,6 +20,7 @@ plugins/work-convention/
   .claude-plugin/plugin.json       Plugin-Manifest
   hooks/hooks.json                 Hook-Wiring (14 Registrierungen auf 7 Events)
   hooks/*.sh                       17 Hook-Scripts (3 Dispatcher + 4 git-Hook-Targets + 10 einzelne)
+  hooks/merge-tor.awk              Shell-Leser des Merge-Tors (von pre-bash-guards.sh genutzt)
   agents/*.md                      9 Subagents, alle mit Model-Pin (docs/MODEL_ROUTING.md)
   skills/<name>/SKILL.md           10 Skills (hq, lagebild, fertig, ticket, uebergabe, aufraeumen, tagesstart, gelernt, abnahme, escalate)
   scripts/                         install-git-hooks.sh, healthcheck.sh, statusline.sh, notify.sh-Familie
@@ -69,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.4.0** (2026-12-10) — Ein Plugin für zwei: gemeinsame Arbeitsregeln per SessionStart-Hook (`session-start-regeln.sh`, Operator-Name aus `operator`), Skills personenneutral (`<Mensch>`/`<Partner>`), Healthcheck prüft Modell Opus + Aufwand hoch.
+**v2.5.0** (2026-12-10) — Merge-Wache gehärtet: liest den Befehl wie die Shell (`hooks/merge-tor.awk`, Differenztest gegen bash/zsh), verlangt zusätzlich den GitHub-Status `abnahme` = success, blockt Umgehungen (eval/`bash -c`/env/xargs/Variable/Alias, API-Merge, `--admin`, `--auto` ohne `--match-head-commit`, fehlendes jq) und schlägt nicht mehr auf Befehlsteile nach dem Merge an.
+
+Davor **v2.4.0** (2026-12-10) — Ein Plugin für zwei: gemeinsame Arbeitsregeln per SessionStart-Hook (`session-start-regeln.sh`, Operator-Name aus `operator`), Skills personenneutral (`<Mensch>`/`<Partner>`), Healthcheck prüft Modell Opus + Aufwand hoch.
 
 Davor **v2.3.1** (2026-12-10) — Merge-Wache findet PR und Urteil auch außerhalb des Ziel-Repos (`-R`/`--repo`, PR-URL, `cd … &&`, zentraler Urteils-Ordner `~/.claude/work-convention/abnahme/`); HQ-Kontext-Hinweis sagt „gemessen“ und zählt nach `/compact` nicht mehr die alte usage.
 

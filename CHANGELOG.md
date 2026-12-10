@@ -7,6 +7,31 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.5.0] — 2026-12-10
+
+> **Merge-Wache gehärtet (MIGRATE-022).** Die Restpunkte aus der Security-Review von v2.3.1: Bekannte Umgehungen sind geschlossen, und Befehlsteile nach dem Merge lösen keine Fehlalarme mehr aus. Dazu muss jetzt zusätzlich der GitHub-Status `abnahme` gesetzt sein.
+
+### Changed
+- **Merge-Tor liest den Befehl wie die Shell** (`hooks/merge-tor.awk`, neu): Anführungszeichen, `\`, Zeilenfortsetzung, `$(…)`, Backticks, Kommentare, Here-Docs und Umleitungen werden wie von bash/zsh aufgelöst. Geprüft wird genau der PR, den `gh` bekäme. Ein Differenztest im Test-Runner vergleicht das mit echten bash- und zsh-Läufen.
+- **Zweite Quelle:** Neben der Urteilsdatei verlangt die Wache den GitHub-Commit-Status `abnahme` = success für den Head-Commit (kommt im selben `gh pr view`-Aufruf mit). Eine lokal geschriebene Urteilsdatei allein reicht nicht mehr. `/abnahme` setzt den Status ohnehin (Schritt 8).
+- `--auto` nur noch mit `--match-head-commit <sha>` des abgenommenen Commits. Ein angegebener `--match-head-commit` muss dem Head-Commit entsprechen. `--admin` wird geblockt, `--disable-auto` braucht keine Abnahme.
+- `/abnahme` mergt mit `--match-head-commit <sha>` (ausgeschrieben).
+
+### Fixed
+- **Umgehungen (Security-Review B4–B6) geschlossen:**
+  - `gh pr -R x merge` (Flag vor dem Unterbefehl), voller Pfad zu `gh`, `"gh"`/`g\h` und Zeilenfortsetzung werden erkannt und normal geprüft.
+  - `eval`, `bash -c`/`sh -c`, `env -C`, `xargs`, `sudo`/`command`, Variable statt `gh`, `gh alias set … merge`, Here-Doc an eine Shell und Merge in `$(…)`/Backticks/Subshell werden geblockt.
+  - Ebenso geblockt: eine Shell-Funktion namens `gh`, Merge über die API (`…/pulls/<nr>/merge`, `mergePullRequest`, `enablePullRequestAutoMerge`, auch per curl), Variablen in den Merge-Argumenten und mehrstellige fd-Umleitungen (`42>datei`).
+  - Ohne `jq` blockt die Wache jeden `gh`-Merge, statt offen zu bleiben. Secret- und Prod-Prüfungen laufen dann über den rohen Hook-Input. Fehlt `merge-tor.awk`, blockt sie ebenfalls.
+- **Fehlalarme:** Maskierung und gemischte Anführungszeichen werden nicht mehr pauschal geblockt, und Befehlsteile nach dem Merge zählen nicht mehr. Beispiele: `… ; grep '"version"' x | grep "\|"`, Apostroph im Betreff, `2>&1`, Commit-Here-Doc mit Apostroph vor dem Merge. `gh pr view --json mergeable` und `gh pr comment --body "ready to merge"` bleiben unberührt.
+- Längentest der Arbeitsregeln misst jetzt die längste, neutrale Ausgabe ohne Operator (in Bytes, < 2000).
+- `pre-bash-guards.sh`: die übrigen SC2337-Stellen (`echo … | grep -q` unter `pipefail`) auf Here-Strings umgestellt.
+- 78 neue bzw. umgestellte Tests (288 gesamt; ohne zsh entfallen die 13 zsh-Differenzfälle).
+
+### Bekannte Grenzen
+- Aliasse/Funktionen aus dem Shell-Snapshot der Session, Indirektion über Variablen in anderen Befehlen oder Skript-Dateien kann keine Textprüfung sicher erkennen. Die harte Grenze bleibt das GitHub-Ruleset „Merge-Tor“ (Pflicht-Status `abnahme`).
+- Den Status `abnahme` kann Claude technisch selbst setzen. Er ist aber auf GitHub sichtbar und dem Konto zugeordnet, also nachvollziehbar.
+
 ## [2.4.0] — 2026-12-10
 
 > **Ein Plugin für zwei.** Bisher stand vieles nur in Justins privater `~/.claude/CLAUDE.md`, und die Skills sprachen fest von „Justin“. Jetzt bringt das Plugin die gemeinsamen Arbeitsregeln selbst mit, und die Skills richten sich nach dem eingetragenen Operator – bei Patrick heißt es also „Wartet auf Patrick“.

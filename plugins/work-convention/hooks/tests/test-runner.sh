@@ -752,11 +752,15 @@ mkdir -p "$TOR/bin" "$TOR/.git/abnahme" "$TOR/home"
 TOR_SHA="abc123def4567890abc123def4567890abc12345"
 # gh-Stub (v2.3.1): protokolliert Ordner + Argumente; außerhalb eines git-Repos
 # ohne -R/--repo/URL scheitert er wie das echte gh. STUB_SHA überschreibt den Commit.
+# v2.5.0: PR 7 hat einen eigenen Commit (ohne Urteil); dritte Spalte = GitHub-
+# Status "abnahme" (STUB_STATUS, Standard SUCCESS).
+SHA7="7777777777777777777777777777777777777777"
 cat > "$TOR/bin/gh" <<STUB
 #!/usr/bin/env bash
 echo "\$(pwd -P)|\$*" >> "$TOR/gh.log"
 case " \$* " in *" -R "*|*"--repo"*|*"github.com/"*) ;; *) git rev-parse --git-dir >/dev/null 2>&1 || exit 1 ;; esac
-echo "\${STUB_SHA:-$TOR_SHA} https://github.com/Acme/Widget/pull/42"
+_sha="$TOR_SHA"; [ "\${3:-}" = 7 ] && _sha="$SHA7"
+echo "\${STUB_SHA:-\$_sha} https://github.com/Acme/Widget/pull/42 \${STUB_STATUS:-SUCCESS}"
 STUB
 chmod +x "$TOR/bin/gh"
 TOR_PATH="$TOR/bin:$PATH"
@@ -823,14 +827,21 @@ run_test_stdin "v2.3.1 merge-tor: zwei Merges mit ; blocken" 2 "$GUARDS" "$(cmd_
 run_test_stdin "v2.3.1 merge-tor: zwei Merges mit Zeilenumbruch blocken" 2 "$GUARDS" "$(cmd_json "$MERGE 7
 $MERGE 42")" "${TOR_ENV[@]}"
 run_test_stdin "v2.3.1 merge-tor: Merge-Text im echo blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42 && echo $MERGE 7")" "${TOR_ENV[@]}"
-run_test_stdin "v2.3.1 merge-tor: Backslash-Maskierung blockt" 2 "$GUARDS" "$(cmd_json "$MERGE --body a\\ 7 42")" "${TOR_ENV[@]}"
+# v2.5.0: Maskierung und gemischte Zitate liest die Wache jetzt wie die Shell –
+# statt blind zu blocken, prüft sie genau den PR, den gh bekäme.
+: > "$TOR/gh.log"
+run_test_stdin "v2.5 merge-tor: Backslash wird wie die Shell gelesen" 0 "$GUARDS" "$(cmd_json "$MERGE --body a\\ 7 42")" "${TOR_ENV[@]}"
+run_test_args "v2.5 merge-tor: Backslash -> PR 42 geprueft" 0 grep -q 'pr view 42 --json' "$TOR/gh.log"
 # Erlaubt bleibt: strenge cd-Kette, GH_REPO-Präfix, beliebiger Vorspann ohne cd, -R trotz unklarem Vorspann
 run_test_stdin "v2.3.1 merge-tor: cd-Kette + GH_REPO-Praefix erlaubt" 0 "$GUARDS" "$(cmd_json "cd \"$TOR\" && cd . && GH_REPO=Acme/Widget $MERGE 42")" "${FREMD_ENV[@]}"
 run_test_stdin "v2.3.1 merge-tor: Vorspann ohne cd erlaubt" 0 "$GUARDS" "$(cmd_json "git fetch && $MERGE 42 --squash")" "${TOR_ENV[@]}"
 run_test_stdin "v2.3.1 merge-tor: unklarer Vorspann + -R erlaubt" 0 "$GUARDS" "$(cmd_json "(cd /tmp && true) && $MERGE 42 -R Acme/Widget")" "${FREMD_ENV[@]}"
 # v2.3.1 Security-Nachprüfung: gemischte Zitate, versteckte Ordnerwechsel, gh-Flags vor merge
-run_test_stdin "v2.3.1 merge-tor: gemischte Zitate schmuggeln kein -R" 2 "$GUARDS" "$(cmd_json "$MERGE --body 'a\"' --subject '\" -R Acme/Andere --admin' 42")" "${TOR_ENV[@]}"
-run_test_stdin "v2.3.1 merge-tor: gemischte Zitate schmuggeln keine URL" 2 "$GUARDS" "$(cmd_json "$MERGE 42 --body 'a\"' --subject '\" https://github.com/Acme/Andere/pull/1'")" "${TOR_ENV[@]}"
+: > "$TOR/gh.log"
+run_test_stdin "v2.5 merge-tor: gemischte Zitate - Betreff bleibt Betreff" 0 "$GUARDS" "$(cmd_json "$MERGE --body 'a\"' --subject '\" -R Acme/Andere --admin' 42")" "${TOR_ENV[@]}"
+run_test_args "v2.5 merge-tor: gemischte Zitate schmuggeln kein -R" 1 grep -q 'Acme/Andere' "$TOR/gh.log"
+run_test_stdin "v2.5 merge-tor: gemischte Zitate - URL im Betreff zaehlt nicht" 0 "$GUARDS" "$(cmd_json "$MERGE 42 --body 'a\"' --subject '\" https://github.com/Acme/Andere/pull/1'")" "${TOR_ENV[@]}"
+run_test_args "v2.5 merge-tor: gemischte Zitate schmuggeln keine URL" 1 grep -q 'Andere/pull' "$TOR/gh.log"
 run_test_stdin "v2.3.1 merge-tor: zitiertes 'cd' wird erkannt" 2 "$GUARDS" "$(cmd_json "'cd' $FREMD && $MERGE 42")" "${TOR_ENV[@]}"
 run_test_stdin "v2.3.1 merge-tor: c''d wird erkannt" 2 "$GUARDS" "$(cmd_json "c''d $FREMD && $MERGE 42")" "${TOR_ENV[@]}"
 run_test_stdin "v2.3.1 merge-tor: chdir wird erkannt" 2 "$GUARDS" "$(cmd_json "chdir $FREMD && $MERGE 42")" "${TOR_ENV[@]}"
@@ -840,6 +851,145 @@ run_test_stdin "v2.3.1 merge-tor: gh pr -R x merge als zweiter Merge blockt" 2 "
 run_test_stdin "v2.3.1 merge-tor: nur doppelte Zitate bleiben erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE 42 --subject \"Fix -R Acme/Andere 7\" --squash")" "${TOR_ENV[@]}"
 run_test_stdin "v2.3.1 merge-tor: zweiter Merge im Kommentar blockt" 2 "$GUARDS" "$(cmd_json "$MERGE 42 # $MERGE 7")" "${TOR_ENV[@]}"
 run_test_stdin "v2.3.1 merge-tor: cd ueber Variable wird erkannt" 2 "$GUARDS" "$(cmd_json "x=cd; \$x $FREMD && $MERGE 42")" "${TOR_ENV[@]}"
+
+# ---------- v2.5.0: Merge-Wache gehärtet (MIGRATE-022) ----------
+echo ""
+echo "═══ v2.5 Merge-Tor: Umgehungen + Fehlalarme ═══"
+# Blockt mit exit 2 UND nennt den erwarteten Grund (damit ein Block nicht
+# zufällig aus einem anderen Grund – z. B. fehlendem Urteil – kommt).
+run_grund() {
+  local name="$1" needle="$2" json="$3"; shift 3
+  skip "$name" && return 0
+  local err rc
+  err=$(echo "$json" | env "$@" bash "$GUARDS" 2>&1 >/dev/null); rc=$?
+  if [ "$rc" = 2 ] && [[ "$err" == *"$needle"* ]]; then report "$name" ok ok
+  else report "$name" "2 + '$needle'" "$rc + '$(printf '%s' "$err" | head -1 | cut -c1-90)'"; fi
+}
+PRM="gh pr"   # für Formen mit Flags vor "merge"
+# Ausgangslage: PR 42 hat Urteil + Status, PR 7 hat kein Urteil.
+run_test_stdin "v2.5 merge-tor: Basis PR 42 mit Urteil erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: Basis PR 7 ohne Urteil blockt" "Keine Abnahme" "$(cmd_json "$MERGE 7")" "${TOR_ENV[@]}"
+# B4: Erkennung – jede Form wird erkannt und entweder geprüft oder geblockt
+: > "$TOR/gh.log"
+run_test_stdin "v2.5 merge-tor: gh pr -R x merge wird geprueft (erlaubt)" 0 "$GUARDS" "$(cmd_json "$PRM -R Acme/Widget ""merge 42")" "${FREMD_ENV[@]}"
+run_test_args "v2.5 merge-tor: -R vor merge an gh pr view" 0 grep -q 'pr view 42 -R Acme/Widget' "$TOR/gh.log"
+run_grund "v2.5 merge-tor: gh pr -R x merge ohne Urteil blockt" "Keine Abnahme" "$(cmd_json "$PRM -R Acme/Widget ""merge 7")" "${FREMD_ENV[@]}"
+run_grund "v2.5 merge-tor: gh pr --repo=x merge ohne Urteil blockt" "Keine Abnahme" "$(cmd_json "$PRM --repo=Acme/Widget ""merge 7")" "${FREMD_ENV[@]}"
+run_grund "v2.5 merge-tor: voller Pfad zu gh wird geprueft" "Keine Abnahme" "$(cmd_json "/opt/homebrew/bin/$MERGE 7")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: zitiertes \"gh\" wird geprueft" "Keine Abnahme" "$(cmd_json "\"gh\" pr ""merge 7")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: g\\h wird geprueft" "Keine Abnahme" "$(cmd_json "g\\h pr ""merge 7")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: Zeilenfortsetzung wird geprueft" "Keine Abnahme" "$(cmd_json "$PRM \\
+""merge 7")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: eval blockt" "unklarer Form" "$(cmd_json "eval $MERGE 42")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: eval mit Zitat blockt" "unklarer Form" "$(cmd_json "eval \"$MERGE 42\"")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: bash -c blockt" "unklarer Form" "$(cmd_json "bash -c '$MERGE 42'")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: sh -c blockt" "unklarer Form" "$(cmd_json "sh -c \"cd /tmp && $MERGE 42\"")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: env -C blockt" "unklarer Form" "$(cmd_json "env -C $FREMD $MERGE 42")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: xargs blockt" "unklarer Form" "$(cmd_json "echo 7 | xargs $MERGE")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: sudo/command blockt" "unklarer Form" "$(cmd_json "command $MERGE 42")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: Variable statt gh blockt" "unklarer Form" "$(cmd_json "G=gh; \$G pr ""merge 42")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: gh-Alias auf merge blockt" "unklarer Form" "$(cmd_json "gh alias set mm 'pr ""merge'")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: Here-Doc an bash blockt" "unklarer Form" "$(cmd_json "bash <<EOF
+$MERGE 7
+EOF")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: Merge in \$(…) blockt" "unklarer Form" "$(cmd_json "echo \$($MERGE 7)")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: Merge in Subshell blockt" "Klammern" "$(cmd_json "($MERGE 42)")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: Shell-Funktion gh blockt" "Shell-Funktion" "$(cmd_json "gh() { echo; }; $MERGE 42")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: REST-Merge ueber gh api blockt" "GitHub-API" "$(cmd_json "gh api -X PUT repos/Acme/Widget/pulls/42/""merge")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: GraphQL-Merge blockt" "GitHub-API" "$(cmd_json "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: curl-Merge blockt" "GitHub-API" "$(cmd_json "curl -X PUT https://api.github.com/repos/Acme/Widget/pulls/42/""merge")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: Variable als PR blockt" "Variablen" "$(cmd_json "$MERGE \$N")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: 42>datei (fd) blockt" "Umleitung" "$(cmd_json "$MERGE 7 42>/dev/null")" "${TOR_ENV[@]}"
+# B5: --auto / --admin / --match-head-commit
+run_grund "v2.5 merge-tor: --auto ohne --match-head-commit blockt" "--auto nur mit" "$(cmd_json "$MERGE 42 --auto --squash")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5 merge-tor: --auto mit passendem Commit erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE 42 --auto --match-head-commit $TOR_SHA")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: falscher --match-head-commit blockt" "match-head-commit" "$(cmd_json "$MERGE 42 --match-head-commit $SHA7")" "${TOR_ENV[@]}"
+run_grund "v2.5 merge-tor: --admin blockt" "--admin" "$(cmd_json "$MERGE 42 --admin")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5 merge-tor: --disable-auto braucht keine Abnahme" 0 "$GUARDS" "$(cmd_json "$MERGE 7 --disable-auto")" "${TOR_ENV[@]}"
+# B6: ohne jq sicher blocken (PATH ohne jq, aber mit allem anderen)
+NOJQ="$TOR/nojq"; mkdir -p "$NOJQ"
+for t in bash sh cat grep sed tr head awk git dirname wc cut env sort; do
+  p=$(command -v "$t" 2>/dev/null) && ln -sf "$p" "$NOJQ/$t"
+done
+ln -sf "$TOR/bin/gh" "$NOJQ/gh"
+NOJQ_ENV=(CLAUDE_PROJECT_DIR="$TOR" PATH="$NOJQ" HOME="$TOR/home")
+run_grund "v2.5 merge-tor: ohne jq blockt der Merge" "jq fehlt" "$(cmd_json "$MERGE 42")" "${NOJQ_ENV[@]}"
+run_test_stdin "v2.5 merge-tor: ohne jq bleibt ls erlaubt" 0 "$GUARDS" "$(cmd_json 'ls -la')" "${NOJQ_ENV[@]}"
+run_test_stdin "v2.5 bash-guards: ohne jq blockt Secret trotzdem" 2 "$GUARDS" "$(cmd_json "echo $ANTHROPIC_FAKE")" "${NOJQ_ENV[@]}"
+# merge-tor.awk fehlt -> sicher blocken
+OHNEAWK="$TOR/ohne-awk"; mkdir -p "$OHNEAWK"; cp "$GUARDS" "$OHNEAWK/pre-bash-guards.sh"
+run_test_stdin "v2.5 merge-tor: ohne merge-tor.awk blockt" 2 "$OHNEAWK/pre-bash-guards.sh" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}"
+# B7: Urteilsdatei allein genügt nicht – GitHub-Status "abnahme" muss success sein
+run_grund "v2.5 merge-tor: Urteil ohne GitHub-Status blockt" "GitHub-Status" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}" STUB_STATUS=FEHLT
+run_grund "v2.5 merge-tor: GitHub-Status failure blockt" "GitHub-Status" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}" STUB_STATUS=FAILURE
+run_grund "v2.5 merge-tor: GitHub-Status pending blockt" "GitHub-Status" "$(cmd_json "$MERGE 42")" "${TOR_ENV[@]}" STUB_STATUS=PENDING
+# Punkt 2: keine Fehlalarme mehr durch Befehlsteile NACH dem Merge
+run_test_stdin "v2.5 merge-tor: Mischzitate nach dem Merge (live-Fund)" 0 "$GUARDS" "$(cmd_json "$MERGE 42 -R Acme/Widget ; grep '\"version\"' x | grep \"\\|\"")" "${FREMD_ENV[@]}"
+run_test_stdin "v2.5 merge-tor: Backslash nach dem Merge" 0 "$GUARDS" "$(cmd_json "$MERGE 42 && grep 'a\\|b' x")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5 merge-tor: Apostroph im Betreff erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE 42 --subject \"it's done\"")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5 merge-tor: 2>&1 am Merge erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE 42 --squash 2>&1")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5 merge-tor: Commit-Here-Doc mit Apostroph davor erlaubt" 0 "$GUARDS" "$(cmd_json "git commit -m \"\$(cat <<'EOF'
+it's a merge
+EOF
+)\" && $MERGE 42")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5 merge-tor: gh pr view --json mergeable unberuehrt" 0 "$GUARDS" "$(cmd_json 'gh pr view 5 --json mergeable,mergeStateStatus')" "${FREMD_ENV[@]}"
+run_test_stdin "v2.5 merge-tor: gh pr comment 'ready to merge' unberuehrt" 0 "$GUARDS" "$(cmd_json 'gh pr comment 5 --body "ready to merge"')" "${FREMD_ENV[@]}"
+run_test_stdin "v2.5 merge-tor: git merge unberuehrt" 0 "$GUARDS" "$(cmd_json 'git merge origin/main')" "${FREMD_ENV[@]}"
+# Parser = Shell: Was die Wache an gh pr view gibt, muss zu dem passen, was
+# bash und zsh gh tatsächlich übergeben (Differenztest gegen die echte Shell).
+DIFF="$TOR/diff"; mkdir -p "$DIFF/bin"
+cat > "$DIFF/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+# PR und Repo so, wie gh pr merge sie aus seinen Argumenten liest
+pr=""; repo=""; shift
+while [ $# -gt 0 ]; do case "$1" in merge) shift; break ;; -R|--repo) repo="$2"; shift ;; --repo=*) repo="${1#--repo=}" ;; -R*) repo="${1#-R}" ;; esac; shift; done
+dd=""
+while [ $# -gt 0 ]; do
+  if [ -n "$dd" ]; then [ -z "$pr" ] && pr="$1"; shift; continue; fi
+  case "$1" in
+    --) dd=1 ;;
+    -R|--repo) repo="$2"; shift ;; --repo=*) repo="${1#--repo=}" ;; -R*) repo="${1#-R}" ;;
+    -b|--body|-t|--subject|-F|--body-file|-A|--author-email|--match-head-commit) shift ;;
+    -*) ;;
+    *) [ -z "$pr" ] && pr="$1" ;;
+  esac
+  shift
+done
+echo "PR=$pr REPO=$repo" >> "$GH_DIFF_LOG"
+STUB
+chmod +x "$DIFF/bin/gh"
+diff_case() {
+  local name="$1" c="$2" sh want got gpr="" grepo=""
+  : > "$TOR/gh.log"
+  cmd_json "$c" | env "${TOR_ENV[@]}" bash "$GUARDS" >/dev/null 2>&1
+  got=$(tail -1 "$TOR/gh.log" | sed -E 's/^[^|]*\|pr view //; s/ ?--json.*//')
+  set -f; set -- $got; set +f
+  while [ $# -gt 0 ]; do case "$1" in -R) grepo="${2:-}"; shift ;; *) gpr="$1" ;; esac; shift; done
+  for sh in bash zsh; do
+    command -v "$sh" >/dev/null 2>&1 || continue
+    skip "v2.5 Parser=Shell ($sh): $name" && continue
+    : > "$DIFF/log"
+    (cd "$TOR" && PATH="$DIFF/bin:$PATH" GH_DIFF_LOG="$DIFF/log" "$sh" -c "$c" >/dev/null 2>&1)
+    want=$(tail -1 "$DIFF/log")
+    [ -n "${DIFF_ZEIGEN:-}" ] && echo "      $sh: Shell=[$want] Wache=[PR=$gpr REPO=$grepo]"
+    report "v2.5 Parser=Shell ($sh): $name" "$want" "PR=$gpr REPO=$grepo"
+  done
+}
+diff_case "Mischzitate im Betreff" "$MERGE --body 'a\"' --subject '\" -R Acme/Andere --admin' 42"
+diff_case "Backslash-Leerzeichen" "$MERGE 42 --body a\\ 7"
+diff_case "Apostroph im Betreff + -R" "$MERGE --subject \"it's 7\" 42 -R Acme/Widget"
+diff_case "-R vor merge" "$PRM -R Acme/Widget ""merge 42"
+diff_case "-RWert zusammengeschrieben" "$MERGE -RAcme/Widget 42"
+diff_case "--repo= und --" "$MERGE --repo=Acme/Widget -- 42"
+diff_case "maskiertes gh + Kurzflags" "g\\h pr ""merge 42 -sd"
+diff_case "Umleitung + Kommentar" "$MERGE 42 2>/dev/null # 7"
+diff_case "zusammengesetzte Zitate" "$MERGE \"4\"'2' --squash"
+diff_case "mehrzeiliger Body" "$MERGE 42 --body \"x
+y\" -t 'z'"
+diff_case "Zeilenfortsetzung" "$PRM \\
+""merge 42"
+diff_case "Kurzflag mit Wert" "$MERGE -b 7 42"
+diff_case "Folgebefehl mit Zitaten" "$MERGE 42 ; echo '\"' \"'\""
 rm -rf "$TOR" "$FREMD"
 
 # ---------- v2.3: HQ-Anker + HQ-Kontext ----------
@@ -938,7 +1088,10 @@ run_test_args "v2.4 regeln: Plugin-Einstellung schlaegt .env" 0 bash -c "jq -n -
 run_test_args "v2.4 regeln: regeln_laden=false still" 0 bash -c "o=\$(echo '{}' | CLAUDE_PLUGIN_OPTION_REGELN_LADEN=false bash '$REG' 2>&1); test -z \"\$o\""
 printf 'WORK_CONVENTION_REGELN=off\n' > "$REGT/app/.env"
 run_test_args "v2.4 regeln: WORK_CONVENTION_REGELN=off in .env still" 0 bash -c "o=\$(jq -n --arg d '$REGT/app' '{cwd:\$d}' | bash '$REG' 2>&1); test -z \"\$o\""
-run_test_args "v2.4 regeln: unter 2000 Zeichen" 0 bash -c "test \$(echo '{}' | CLAUDE_PLUGIN_OPTION_OPERATOR=patrick bash '$REG' | wc -c) -lt 2000"
+# v2.5: gemessen wird die längste Ausgabe – die neutrale ohne Operator –, in
+# Bytes (strenger als Zeichen, Umlaute zählen doppelt); Arbeitsordner ohne .env.
+run_test_args "v2.5 regeln: neutrale (laengste) Ausgabe unter 2000 Zeichen" 0 bash -c "n=\$(cd '$REGT' && echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR -u CURRENT_OPERATOR CLAUDE_PROJECT_DIR='$REGT' bash '$REG' | wc -c); [ \$n -gt 1000 ] && [ \$n -lt 2000 ]"
+run_test_args "v2.5 regeln: neutral ist die laengste Ausgabe" 0 bash -c "z() { cd '$REGT' && echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR \"\$@\" CLAUDE_PROJECT_DIR='$REGT' bash '$REG' | wc -c; }; n=\$(z); p=\$(z CLAUDE_PLUGIN_OPTION_OPERATOR=patrick); j=\$(z CLAUDE_PLUGIN_OPTION_OPERATOR=justin); [ \$n -ge \$p ] && [ \$n -ge \$j ]"
 run_test_args "v2.4 regeln: kaputte Eingabe ohne Fehler" 0 bash -c "o=\$(echo 'kein json' | bash '$REG' 2>&1 >/dev/null); test -z \"\$o\""
 run_test_args "v2.4 regeln: in hooks.json registriert" 0 bash -c "jq -e '[.hooks.SessionStart[] | select(.matcher == null) | .hooks[].command] | any(test(\"session-start-regeln.sh\"))' '$HOOK_DIR/hooks.json' >/dev/null"
 run_test_args "v2.4 regeln: userConfig regeln_laden (boolean, an)" 0 bash -c "jq -e '.userConfig.regeln_laden.type == \"boolean\" and .userConfig.regeln_laden.default == true' '$HOOK_DIR/../.claude-plugin/plugin.json' >/dev/null"

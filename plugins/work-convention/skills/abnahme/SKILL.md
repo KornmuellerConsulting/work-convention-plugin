@@ -27,9 +27,9 @@ Die bestandene Abnahme ist das OK für den Merge. Ausnahme: Außenwirkung (Bewer
    ```bash
    gh api "repos/<owner>/<repo>/statuses/$SHA" -f state=<success|failure> -f context=abnahme -f description="<1 Zeile Ergebnis>"
    ```
-   `success` nur bei BESTANDEN **und** (kein `freigabe_noetig` oder Freigabe liegt vor).
+   `success` nur bei BESTANDEN **und** (kein `freigabe_noetig` oder Freigabe liegt vor). Die Wache verlangt diesen Status zusätzlich zur Urteilsdatei.
 9. **Freigabe bei Außenwirkung:** Ist `freigabe_noetig: true`, dem Menschen die Befunde zeigen und ausdrücklich fragen. Nur nach seinem Ja für **genau diesen PR**: `echo "<operator> $(date -u +%FT%TZ)" > "$Z/$SHA.freigabe"` (und ggf. nach `$D/`), dann Status `success`.
-10. **Bericht** (kurz): Ergebnis, Kriterien-Tabelle (erfüllt/nicht), Befunde, was nicht geprüft wurde. Bei BESTANDEN: mergen (`gh pr merge <pr> --squash --delete-branch`, außerhalb des Repos mit `-R <owner/repo>`, sofern das Repo nichts anderes vorgibt), Worktree/Branch aufräumen. Bei NICHT BESTANDEN: Befundliste an die Session zurück, die gebaut hat (Sprachrohr-Regel), Status `failure`.
+10. **Bericht** (kurz): Ergebnis, Kriterien-Tabelle (erfüllt/nicht), Befunde, was nicht geprüft wurde. Bei BESTANDEN: mergen (`gh pr merge <pr> --squash --delete-branch --match-head-commit <sha>`, außerhalb des Repos mit `-R <owner/repo>`, sofern das Repo nichts anderes vorgibt; direkt aufrufen und alle Werte ausschreiben – keine Variablen, kein `eval`/`bash -c`, sonst blockt die Wache), Worktree/Branch aufräumen. Bei NICHT BESTANDEN: Befundliste an die Session zurück, die gebaut hat (Sprachrohr-Regel), Status `failure`.
 
 ## Harte Regeln
 - Nie die Abnahme selbst „großzügig“ auslegen; nie BESTANDEN ohne selbst ausgeführte Tests.

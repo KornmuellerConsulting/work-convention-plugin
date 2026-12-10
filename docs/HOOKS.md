@@ -51,6 +51,10 @@ das heißt einen eigenen Prozess-Spawn pro Tool-Use. v2.0 bündelt das:
   3. Destruktive Befehle mit Prod-Bezug
   4. Migrations-Slot-Lock zwischen Operatoren
   5. HEAD-Drift-Warnung (warnt nur, blockt nie)
+
+  Dazu Abschnitt 4b, das **Merge-Tor** (seit v2.2): `gh pr merge` nur mit
+  bestandener Abnahme und GitHub-Status `abnahme` = success. Seit v2.5.0 liest
+  `merge-tor.awk` den Befehl wie die Shell. Details: [MERGE_TOR.md](./MERGE_TOR.md)
 - **`pre-edit-guards.sh`** (PreToolUse:Edit|Write) — ersetzt 3 Einzel-Hooks:
   1. Plugin-File-Schutz (App-lokale `.claude/`-Plugin-Folders, key-scoped
      Schutz für `settings.json`)
