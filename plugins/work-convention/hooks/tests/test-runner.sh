@@ -1430,9 +1430,10 @@ ZURUECK="$(_skill_zeile 'git apply --index --whitespace=nowarn --binary "$B/inde
 export SICHERN ZURUECK
 # v2.10.2: dieselbe Kette mit frei waehlbarer Projektkennung (fuer die Pruefung der Kennung)
 _skill_roh() { grep -F "$1" "$HOOK_DIR/../skills/hq/SKILL.md" | head -1 | sed -e 's/^ *`//' -e 's/`$//'; }
+_hatF() { grep -qF -- "$1" "$HOOK_DIR/../skills/hq/SKILL.md"; }
 # v2.10 (Review #27, Punkt 6): leere Extraktion darf nie still "bestehen"
 run_test_args "v2.10 Skill-Ketten aus SKILL.md gefunden (SICHERN, ZURUECK nicht leer)" 0 bash -c "test -n \"\$1\" && test -n \"\$2\"" _ "$SICHERN" "$ZURUECK"
-run_test_args "v2.10 Skill-Kette Sichern endet mit Sauberkeitspruefung" 0 bash -c "case \"\$1\" in *'git clean -fdq -e HQ.alt.md && test -z \"\$(git status --porcelain -uall --ignore-submodules=none)\"') exit 0 ;; *) exit 1 ;; esac" _ "$SICHERN"
+run_test_args "v2.10 Skill-Kette Sichern endet mit Sauberkeitspruefung (nach clean und reset)" 0 bash -c "case \"\$1\" in *'git clean -fdq -e HQ.alt.md && git -c submodule.recurse=false reset -q --hard HEAD && test -z \"\$(git status --porcelain -uall --ignore-submodules=none)\"') exit 0 ;; *) exit 1 ;; esac" _ "$SICHERN"
 HQK="$(mktemp -d)"; git -C "$HQK" init -q -b main 2>/dev/null || git -C "$HQK" init -q; git -C "$HQK" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
 git -C "$HQK" config diff.noprefix true; git -C "$HQK" config color.diff always
 mkdir -p "$HQK/d"; echo neu > "$HQK/nur-neu.txt"; echo ue > "$HQK/d/ümlaut.txt"; echo stand > "$HQK/HQ.alt.md"; echo HQ.alt.md >> "$HQK/.git/info/exclude"
@@ -1447,13 +1448,17 @@ run_test_args "v2.9 hq: 3a Stimmigkeit, Branch aus worktree list, Positivliste i
 echo ad > "$HQK/ad.txt"; git -C "$HQK" add ad.txt; rm "$HQK/ad.txt"
 run_test_args "v2.10.1 Skill-Kette: gestagt+geloescht (AD) gesichert und zurueckgespielt" 0 bash -c "cd '$HQK' && test \"\$(git status --porcelain ad.txt)\" = 'AD ad.txt' && sleep 1 && HOME='$HQK-home3' bash -c \"\$SICHERN\" && test -z \"\$(git status --porcelain)\" && B=\$(find '$HQK-home3/.claude/backups' -mindepth 1 -maxdepth 1 -type d | head -1) && test -s \"\$B/index.patch\" && eval \"\$ZURUECK\" && test \"\$(git status --porcelain ad.txt)\" = 'AD ad.txt'"
 run_test_args "v2.10.1 Skill-Kette: vorhandener Sicherungsordner derselben Sekunde -> Kette bricht ab" 0 bash -c "cd '$HQK' && echo x > neu3.txt && H='$HQK-home4' && mkdir -p \"\$H/.claude/backups\" && for d in 0 1 2 3; do mkdir -p \"\$H/.claude/backups/test-hq-alt-\$(date -v+\${d}S +%Y%m%d-%H%M%S 2>/dev/null || date -d \"+\$d sec\" +%Y%m%d-%H%M%S)\"; done; if HOME=\"\$H\" bash -c \"\$SICHERN\"; then exit 1; fi; test -f neu3.txt; rm -f neu3.txt"
-run_test_args "v2.10.1 hq: alte Sicherungen nur dieses Projekts nach 30 Tagen" 0 grep -q -- "-name '<projekt>-hq-alt-\*' -mtime +30" "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.10.1 hq: alte Sicherungen nur dieses Projekts nach 30 Tagen" 0 _hatF '-name "$p-hq-alt-*" -mtime +30'
 # v2.9.1: Positivliste ignorierter Dateien als Befehl WOERTLICH aus SKILL.md; Zeile 2; Aufraeumen in 3a
-POSITIV="$(grep -F 'ls-files -z -o -i --exclude-standard > "$L"' "$HOOK_DIR/../skills/hq/SKILL.md" | head -1 | sed -e 's/^ *`//' -e 's/`$//')"
-run_test_args "v2.10.2 Positivliste aus SKILL.md gefunden (nicht leer, ls-files -z, grep -z)" 0 bash -c "test -n \"\$1\" && case \"\$1\" in 'L=\$(mktemp) && git -C'*'ls-files -z -o -i'*'grep -zvE'*'grep -ziE'*) exit 0 ;; *) exit 1 ;; esac" _ "$POSITIV"
+# v2.10.2: Loeschbefehl aus 3a woertlich; die Positivliste ist sein { L=$(mktemp) … ; }-Block
+_hatF() { grep -qF -- "$1" "$HOOK_DIR/../skills/hq/SKILL.md"; }
+LOESCH="$(_skill_roh "W='<Vorgänger-Worktree>' && test -f")"
+_t="${LOESCH#*'&& { L=$(mktemp)'}"; POSITIV='{ L=$(mktemp)'"${_t%%'; [ "$r" -eq 0 ]; }'*}"'; [ "$r" -eq 0 ]; }'
+run_test_args "v2.10.2 Loeschbefehl 3a aus SKILL.md gefunden" 0 bash -c "case \"\$1\" in \"W='<Vorgänger-Worktree>' && test -f\"*'git worktree remove \"\$W\"'*) exit 0 ;; *) exit 1 ;; esac" _ "$LOESCH"
+run_test_args "v2.10.2 Positivliste aus SKILL.md gefunden (ls-files -z, command grep, Rueckgabewerte)" 0 bash -c "case \"\$1\" in '{ L=\$(mktemp) && M=\$(mktemp) && git -C \"\$W\" ls-files -z -o -i'*'command grep -zvE'*'[ \$? -le 1 ]'*'command grep -zqiE'*'[ \$? -eq 1 ]'*'command grep -zqviE'*) exit 0 ;; *) exit 1 ;; esac" _ "$POSITIV"
 HQP="$(mktemp -d)"; git -C "$HQP" init -q 2>/dev/null; printf 'HQ.alt.md\n.claude/\n__pycache__/\n.env\n' > "$HQP/.gitignore"; git -C "$HQP" add .gitignore; git -C "$HQP" -c user.name=t -c user.email=t@t commit -qm i
 mkdir -p "$HQP/.claude/state" "$HQP/pkg/__pycache__"; echo x > "$HQP/HQ.alt.md"; echo x > "$HQP/.claude/state/m"; echo x > "$HQP/.claude/settings.local.json"; echo x > "$HQP/pkg/__pycache__/a.pyc"
-_posi() { eval "$(printf '%s' "$1" | sed "s#<Vorgänger-Worktree>#$2#")"; }
+_posi() { ( W="$2"; eval "$1" ); }   # Subshell: eine unvollstaendige Kette (Gegenprobe) beendet nicht den ganzen Lauf
 _posi_nein() { if _posi "$@"; then return 1; else return 0; fi; }
 run_test_args "v2.10 Positivliste: nur erlaubte ignorierte Dateien -> Befehl erfolgreich" 0 _posi "$POSITIV" "$HQP"
 mkdir -p "$HQP/.claude/state/ü"; echo x > "$HQP/.claude/state/ü/ä.txt"
@@ -1466,7 +1471,7 @@ run_test_args "v2.10.1 Positivliste: node_modules/.venv ohne Geheimnisse -> erfo
 echo GEHEIM=1 > "$HQP/node_modules/pkg/.env"
 run_test_args "v2.10.1 Positivliste: node_modules/pkg/.env -> scheitert" 0 _posi_nein "$POSITIV" "$HQP"
 rm -f "$HQP/node_modules/pkg/.env"; echo k > "$HQP/.venv/lib/server.pem"
-run_test_args "v2.10.2 Positivliste: .venv/…/server.pem -> erfolgreich (Schluessel-Endungen nur ausserhalb venv/node_modules, Punkt a)" 0 _posi "$POSITIV" "$HQP"
+run_test_args "v2.10.2 Positivliste: .venv/lib/server.pem (nicht site-packages) -> scheitert" 0 _posi_nein "$POSITIV" "$HQP"
 rm -f "$HQP/.venv/lib/server.pem"; echo x > "$HQP/.claude/state/.env.local"
 run_test_args "v2.10.1 Positivliste: .claude/state/.env.local -> scheitert" 0 _posi_nein "$POSITIV" "$HQP"
 rm -f "$HQP/.claude/state/.env.local"
@@ -1494,14 +1499,30 @@ run_test_args "v2.10.2 Positivliste: Zeilenumbruch im Dateinamen (erlaubter Ordn
 rm -f "$HQP/.claude/state/zeile
 umbruch"
 run_test_args "v2.10.2 Positivliste: Zustand nach den Faellen wieder erfolgreich" 0 _posi "$POSITIV" "$HQP"
+# MUSS 2 (Security-Review #30): grep-Fehler (rc 2) darf nie als "leer" durchgehen
+GW="$(mktemp -d)"; printf '#!/bin/sh\nexit 2\n' > "$GW/grep"; chmod +x "$GW/grep"
+run_test_args "v2.10.2 Positivliste: grep mit rc 2 (Wrapper im PATH) -> scheitert" 0 env PATH="$GW:$PATH" bash -c "$(declare -f _posi _posi_nein); _posi_nein \"\$1\" '$HQP'" _ "$POSITIV"
+echo GEHEIM=1 > "$HQP/.claude/state/.env"
+run_test_args "v2.10.2 Positivliste: Shell-Funktion grep (leere Ausgabe) wird mit command umgangen -> .env erkannt" 0 bash -c "grep() { :; }; $(declare -f _posi _posi_nein); _posi_nein \"\$1\" '$HQP'" _ "$POSITIV"
+rm -f "$HQP/.claude/state/.env"
+# Punkt 5: Schluessel in einer .venv ausserhalb von site-packages (in jeder Tiefe) blockiert
+mkdir -p "$HQP/deploy/.venv" "$HQP/.venv/Lib/site-packages/pkg"; echo k > "$HQP/deploy/.venv/prod.pem"; echo c > "$HQP/.venv/Lib/site-packages/pkg/ca.pem"
+run_test_args "v2.10.2 Positivliste: deploy/.venv/prod.pem -> scheitert" 0 _posi_nein "$POSITIV" "$HQP"
+rm -f "$HQP/deploy/.venv/prod.pem"
+run_test_args "v2.10.2 Positivliste: .venv/Lib/site-packages/…/ca.pem (Windows-venv) -> erfolgreich" 0 _posi "$POSITIV" "$HQP"
 # v2.10.2 (d): Branch per sed aus Zeile 2 von HQ.alt.md, woertlich aus SKILL.md
-BSED="$(grep -oE '`b=\$\(sed [^`]*`' "$HOOK_DIR/../skills/hq/SKILL.md" | head -1 | tr -d '`')"
+BSED="$(awk '{i=index($0,"b=$(sed -n "); if(i){t=substr($0,i); j=index(t,"HQ.alt.md\")"); print substr(t,1,j+10); exit}}' "$HOOK_DIR/../skills/hq/SKILL.md")"
 run_test_args "v2.10.2 Branch-sed aus SKILL.md gefunden" 0 test -n "$BSED"
-_bsed() { local d; d="$(mktemp -d)"; printf '# HQ X\n%s\n' "$1" > "$d/HQ.alt.md"; eval "$(printf '%s' "$BSED" | sed "s#<Vorgänger-Worktree>#$d#")"; printf '%s' "$b"; }
+_bsed() { ( W="$(mktemp -d)"; b=; printf '# HQ X\n%s\n' "$1" > "$W/HQ.alt.md"; eval "$BSED"; printf '%s' "$b" ); }
 run_test_args "v2.10.2 Branch-sed: Branch mitten in Zeile 2" 0 test "$(_bsed 'Session-ID: x · Worktree: /p · Branch: claude/hq-vetting-0cdf82 · Repo: o/r')" = "claude/hq-vetting-0cdf82"
 run_test_args "v2.10.2 Branch-sed: Branch am Zeilenende" 0 test "$(_bsed 'Session-ID: x · Worktree: /p · Branch: main')" = "main"
-run_test_args "v2.10.2 hq: Branch nur noch als \"\$b\", git log mit refs/heads und --" 0 bash -c "f='$HOOK_DIR/../skills/hq/SKILL.md'; grep -q 'git check-ref-format --branch \"\$b\"\` gelingt und \`git rev-parse --verify -q \"refs/heads/\$b\"\`' \"\$f\" && grep -q 'git log \"refs/heads/\$b\" --not --remotes --oneline --\`' \"\$f\" && grep -q 'git branch -d \"\$b\"' \"\$f\" && ! grep -q '<Branch>' \"\$f\""
-run_test_args "v2.10.2 hq: Projektkennung vor 3a und Schritt 9 geprueft" 0 bash -c "f='$HOOK_DIR/../skills/hq/SKILL.md'; grep -q 'Projektkennung:\*\* Vor 3a und vor Schritt 9' \"\$f\" && test \"\$(grep -c 'case \"<projekt>\" in' \"\$f\")\" -ge 2"
+run_test_args "v2.10.2 hq: Branch-Pruefung mit \"\$b\" und HEAD-Commit" 0 _hatF 'git check-ref-format --branch "$b" >/dev/null 2>&1 && test "$(git rev-parse --verify -q "refs/heads/$b")" = "$h"'
+run_test_args "v2.10.2 hq: git log ueber \$ref (refs/heads/\$b oder HEAD-Commit), Fehler zaehlt" 0 _hatF 'ref=${b:+refs/heads/$b} && ref=${ref:-$h} && out=$(git log "$ref" --not --remotes --oneline --) && test -z "$out"'
+run_test_args "v2.10.2 hq: git branch -d nur bei nicht leerem b" 0 _hatF '{ [ -z "$b" ] || git branch -d "$b"; }'
+run_test_args "v2.10.2 hq: kein <Branch>-Platzhalter mehr" 1 _hatF '<Branch>'
+_zaehlF() { grep -cF -- "$1" "$HOOK_DIR/../skills/hq/SKILL.md"; }
+run_test_args "v2.10.2 hq: Projektkennung in einfachen Anfuehrungszeichen (Text, 3a-Aufraeumen, Schritt 9)" 0 test "$(_zaehlF "p='<projekt>' && case \"\$p\" in")" -ge 3
+run_test_args "v2.10.2 hq: kein case \"<projekt>\" mehr (wuerde \$(…) beim Pruefen ausfuehren)" 1 _hatF 'case "<projekt>"'
 run_test_args "v2.9.1 hq: neue HQ setzt Zeile 2 nach dem Kopieren" 0 grep -q 'Danach Zeile 2 von HQ.md auf dich setzen' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.9.1 hq: Stimmigkeit an Zeile 2, Pfad endet vor ' ·'" 0 grep -q 'Zeile 2 der Übergabedatei' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.10 hq: Stimmigkeitspruefung statt Echtheit" 0 bash -c "f='$HOOK_DIR/../skills/hq/SKILL.md'; grep -q '\*\*Stimmigkeit:\*\*' \"\$f\" && grep -q 'Stimmigkeitsprüfung' \"\$f\" && ! grep -q 'Echtheit' \"\$f\""
@@ -1509,8 +1530,8 @@ run_test_args "v2.10 hq: detached HEAD -> Branch aus Zeile 2 nur bei gleichem Co
 run_test_args "v2.10 hq: angepinnte Unter-Sessions nur abkoppeln, nicht einsortieren" 0 grep -q '\*\*Angepinnte Unter-Sessions\*\* (`pinned: true` in `list_sessions`) nur abkoppeln, \*\*nicht einsortieren\*\*' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.10 hq: Unter-Sessions immer mit use_worktree true" 0 grep -q '`start_session` immer mit `use_worktree: true`, nie `false`' "$HOOK_DIR/../skills/hq/SKILL.md"
 # Punkt 3: Aufraeumen alter Sicherungen ohne Fehlermeldung, wenn es keinen Sicherungsordner gibt (woertlich aus SKILL.md)
-ALTSICH="$(grep -F -- "-name '<projekt>-hq-alt-*' -mtime +30" "$HOOK_DIR/../skills/hq/SKILL.md" | head -1 | sed -e 's/.*: `//' -e 's/`.*$//' -e 's/<projekt>/test/g')"
-run_test_args "v2.10.1 Alte Sicherungen: Befehl aus SKILL.md gefunden, mit [ ! -d ] ||" 0 bash -c "case \"\$1\" in '[ ! -d \"\$HOME/.claude/backups\" ] || find'*) exit 0 ;; *) exit 1 ;; esac" _ "$ALTSICH"
+ALTSICH="$(grep -F -- '-name "$p-hq-alt-*" -mtime +30' "$HOOK_DIR/../skills/hq/SKILL.md" | head -1 | sed -e 's/.*: `//' -e 's/`.*$//' -e 's/<projekt>/test/g')"
+run_test_args "v2.10.1 Alte Sicherungen: Befehl aus SKILL.md gefunden, mit Kennung und [ ! -d ] ||" 0 bash -c "case \"\$1\" in \"p='test' && \"*'[ ! -d \"\$HOME/.claude/backups\" ] || find'*) exit 0 ;; *) exit 1 ;; esac" _ "$ALTSICH"
 run_test_args "v2.10.1 Alte Sicherungen: ohne Ordner rc 0" 0 bash -c "HOME='$(mktemp -d)' bash -c \"\$1\"" _ "$ALTSICH"
 _AS="$(mktemp -d)"; mkdir -p "$_AS/.claude/backups/test-hq-alt-20250101-000000" "$_AS/.claude/backups/anders-hq-alt-20250101-000000" "$_AS/.claude/backups/test-hq-alt-neu"; touch -t 202501010000 "$_AS/.claude/backups/test-hq-alt-20250101-000000" "$_AS/.claude/backups/anders-hq-alt-20250101-000000"
 run_test_args "v2.10.1 Alte Sicherungen: nur alte dieses Projekts geloescht" 0 bash -c "HOME='$_AS' bash -c \"\$1\" && test ! -d '$_AS/.claude/backups/test-hq-alt-20250101-000000' && test -d '$_AS/.claude/backups/anders-hq-alt-20250101-000000' && test -d '$_AS/.claude/backups/test-hq-alt-neu'" _ "$ALTSICH"
@@ -1546,7 +1567,44 @@ run_test_args "v2.10.2 Kette: ohne Marker laeuft sie durch (Gegenprobe der Abbru
 # (f) git rm --cached: Status D_ + ?? -> sichern und zurueckspielen ergibt denselben Stand
 echo a > "$H9/wt/rmc.txt"; git -C "$H9/wt" add rmc.txt; git -C "$H9/wt" -c user.name=t -c user.email=t@t commit -qm rmc; git -C "$H9/wt" rm -q --cached rmc.txt
 run_test_args "v2.10.2 Kette: git rm --cached gesichert und zurueckgespielt (Status D_ + ??)" 0 bash -c "cd '$H9/wt' && v=\$(git status --porcelain -uall | sort) && test \"\$v\" = \"\$(printf 'D  rmc.txt\n?? rmc.txt\n' | sort)\" && sleep 1 && HOME='$H9/home2' bash -c \"\$1\" && test -z \"\$(git status --porcelain)\" && B=\$(find '$H9/home2/.claude/backups' -mindepth 1 -maxdepth 1 -type d | head -1) && eval \"\$2\" && test \"\$(git status --porcelain -uall | sort)\" = \"\$v\"" _ "$SICHERN" "$ZURUECK"
-run_test_args "v2.9 hq: neue HQ raeumt Vorgaengerin auf (Archiv + Ordner)" 0 bash -c "grep -q 'Vorgängerin aufräumen' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'git worktree remove \"<Vorgänger-Worktree>\"\` \*\*ohne\*\* \`--force\`' '$HOOK_DIR/../skills/hq/SKILL.md' && ! grep -q 'git branch -D' '$HOOK_DIR/../skills/hq/SKILL.md'"
+# ---------- v2.10.2 Nachbesserung Security-Review #30 ----------
+_g9() { local d; d="$(mktemp -d)"; git -C "$d" init -q 2>/dev/null; printf 'tmp/\n' > "$d/.gitignore"; git -C "$d" add .gitignore; git -C "$d" -c user.name=t -c user.email=t@t commit -qm i; echo HQ.alt.md >> "$d/.git/info/exclude"; echo stand > "$d/HQ.alt.md"; printf '%s' "$d"; }
+# MUSS 1: nicht committete .gitignore -> erst clean, dann reset; die Daten bleiben, die Kette bricht ab
+G1="$(_g9)"; echo .env >> "$G1/.gitignore"; echo GEHEIM=1 > "$G1/.env"
+run_test_args "v2.10.2 Kette: ungestagte .gitignore-Zeile + .env -> bricht ab, .env bleibt" 0 bash -c "cd '$G1' && if HOME='$G1/home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q GEHEIM .env"
+G2="$(_g9)"; mkdir -p "$G2/daten"; printf '*\n' > "$G2/daten/.gitignore"; git -C "$G2" add -f daten/.gitignore; echo kunde > "$G2/daten/kunde.db"
+run_test_args "v2.10.2 Kette: gestagte daten/.gitignore (*) + daten/kunde.db -> bricht ab, kunde.db bleibt" 0 bash -c "cd '$G2' && if HOME='$G2/home' bash -c \"\$SICHERN\"; then exit 1; fi; test -f daten/kunde.db"
+# Punkt 6: assume-unchanged, skip-worktree und git add -N -> Abbruch, nichts geht verloren
+G3="$(_g9)"; echo a > "$G3/au.txt"; git -C "$G3" add au.txt; git -C "$G3" -c user.name=t -c user.email=t@t commit -qm au; git -C "$G3" update-index --assume-unchanged au.txt; echo wichtig >> "$G3/au.txt"; echo x > "$G3/sonst.txt"
+run_test_args "v2.10.2 Kette: assume-unchanged -> bricht ab, Aenderung bleibt" 0 bash -c "cd '$G3' && if HOME='$G3/home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q wichtig au.txt && test -f sonst.txt"
+G4="$(_g9)"; echo a > "$G4/sw.txt"; git -C "$G4" add sw.txt; git -C "$G4" -c user.name=t -c user.email=t@t commit -qm sw; git -C "$G4" update-index --skip-worktree sw.txt; echo wichtig >> "$G4/sw.txt"; echo x > "$G4/sonst.txt"
+run_test_args "v2.10.2 Kette: skip-worktree -> bricht ab, Aenderung bleibt" 0 bash -c "cd '$G4' && if HOME='$G4/home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q wichtig sw.txt && test -f sonst.txt"
+G5="$(_g9)"; echo neu > "$G5/ita.txt"; git -C "$G5" add -N ita.txt
+run_test_args "v2.10.2 Kette: git add -N -> bricht ab, Datei bleibt" 0 bash -c "cd '$G5' && if HOME='$G5/home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q neu ita.txt"
+# Punkt 4: <projekt> steht in einfachen Anfuehrungszeichen -> $(…) wird nicht ausgefuehrt
+G6="$(_g9)"; echo x > "$G6/offen.txt"
+SKI="$(_skill_roh 'test -f HQ.alt.md && test -z "$(git ls-files -u)"' | sed 's#<projekt>#$(touch EINGESCHLEUST)#g')"
+run_test_args "v2.10.2 Kette: <projekt> mit \$(touch …) -> nichts ausgefuehrt, bricht ab" 0 bash -c "cd '$G6' && if HOME='$G6/home' bash -c \"\$1\"; then exit 1; fi; test ! -e EINGESCHLEUST && test -f offen.txt" _ "$SKI"
+# Punkte 3 + 4: Loeschbefehl aus 3a woertlich, mit Remote, Branch, detached HEAD und ungepushtem Commit
+H3="$(cd -P "$(mktemp -d)" && pwd)"; R3="$H3/haupt"; mkdir -p "$R3"; git -C "$R3" init -q 2>/dev/null; git -C "$R3" symbolic-ref HEAD refs/heads/main; git -C "$R3" -c user.name=t -c user.email=t@t commit -q --allow-empty -m i
+git init -q --bare "$H3/remote.git" 2>/dev/null; git -C "$R3" remote add origin "$H3/remote.git"; git -C "$R3" push -q origin main 2>/dev/null; git -C "$R3" fetch -q origin 2>/dev/null; echo HQ.alt.md >> "$R3/.git/info/exclude"
+_wt3() { git -C "$R3" worktree add -q -b "hq-$1" "$H3/$1" >/dev/null 2>&1; git -C "$R3" push -q origin "hq-$1" 2>/dev/null; printf '# HQ T (alt)\nSession-ID: x · Worktree: %s · Branch: %s · Repo: o/r\n' "$H3/$1" "${2:-hq-$1}" > "$H3/$1/HQ.alt.md"; }
+_l3() { (cd "$R3" && bash -c "${LOESCH//<Vorgänger-Worktree>/$1}"); }
+_wt3 a
+run_test_args "v2.10.2 Loeschen: normaler Fall -> Ordner und Branch weg" 0 bash -c "$(declare -f _l3); R3='$R3'; LOESCH=\"\$1\"; _l3 '$H3/a' && test ! -d '$H3/a' && ! git -C '$R3' rev-parse -q --verify refs/heads/hq-a" _ "$LOESCH"
+_wt3 b; git -C "$H3/b" checkout -q --detach
+run_test_args "v2.10.2 Loeschen: detached HEAD, Branch aus Zeile 2 passt -> Ordner und Branch weg" 0 bash -c "$(declare -f _l3); R3='$R3'; LOESCH=\"\$1\"; _l3 '$H3/b' && test ! -d '$H3/b' && ! git -C '$R3' rev-parse -q --verify refs/heads/hq-b" _ "$LOESCH"
+_wt3 c gibt-es-nicht; git -C "$H3/c" checkout -q --detach
+run_test_args "v2.10.2 Loeschen: detached HEAD, Branch aus Zeile 2 passt nicht -> Ordner weg, Branch bleibt" 0 bash -c "$(declare -f _l3); R3='$R3'; LOESCH=\"\$1\"; _l3 '$H3/c' && test ! -d '$H3/c' && git -C '$R3' rev-parse -q --verify refs/heads/hq-c" _ "$LOESCH"
+_wt3 d gibt-es-nicht; git -C "$H3/d" checkout -q --detach; git -C "$H3/d" -c user.name=t -c user.email=t@t commit -q --allow-empty -m ungepusht
+run_test_args "v2.10.2 Loeschen: detached HEAD mit ungepushtem Commit, b leer -> Ordner bleibt (Punkt 3)" 0 bash -c "$(declare -f _l3); R3='$R3'; LOESCH=\"\$1\"; if _l3 '$H3/d'; then exit 1; fi; test -d '$H3/d'" _ "$LOESCH"
+_wt3 e; echo '.env' >> "$R3/.git/info/exclude"; echo GEHEIM=1 > "$H3/e/.env"
+run_test_args "v2.10.2 Loeschen: .env im Ordner -> Ordner bleibt" 0 bash -c "$(declare -f _l3); R3='$R3'; LOESCH=\"\$1\"; if _l3 '$H3/e'; then exit 1; fi; test -f '$H3/e/.env'" _ "$LOESCH"
+echo stand > "$R3/HQ.alt.md"
+run_test_args "v2.10.2 Loeschen: Haupt-Checkout als Ordner -> scheitert" 0 bash -c "$(declare -f _l3); R3='$R3'; LOESCH=\"\$1\"; if _l3 '$R3'; then exit 1; fi; test -d '$R3/.git'" _ "$LOESCH"
+# Punkt 7: Testordner dieses Abschnitts aufraeumen
+rm -rf "$H9" "$HQK-home3" "$HQK-home4" "$G1" "$G2" "$G3" "$G4" "$G5" "$G6" "$GW" "$H3" 2>/dev/null
+run_test_args "v2.9 hq: neue HQ raeumt Vorgaengerin auf (Archiv + Ordner)" 0 bash -c "grep -q 'Vorgängerin aufräumen' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'git worktree remove\` \*\*ohne\*\* \`--force\`' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -qF 'git worktree remove \"\$W\"' '$HOOK_DIR/../skills/hq/SKILL.md' && ! grep -q 'git branch -D' '$HOOK_DIR/../skills/hq/SKILL.md'"
 run_test_args "v2.9 hq: Unter-Sessions nach dem Wechsel in den Projekt-Abschnitt" 0 bash -c "grep -q 'in den Abschnitt <Abschnitt> der Seitenleiste legen' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'Abschnitt je Projekt' '$HOOK_DIR/../skills/hq/SKILL.md'"
 # cwd im Unterordner -> Anker kommt trotzdem
 printf '{"source":"compact","cwd":"%s"}' "$HQU/hq-u/src" > "$HQU/in-sub.json"

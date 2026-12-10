@@ -70,7 +70,7 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.10.2** (2026-12-11) — HQ-Wechsel: Positivliste lässt pip-venvs zu (`cacert.pem`), mehr Geheimnis-Namen per `grep -iz`; Schritt 9 bricht bei offenem Merge/Rebase/Konflikt ab und klappt bei `git rm --cached` (Index- und Arbeitsbaum-Patch getrennt); Branch als `"$b"`, Projektkennung geprüft.
+**v2.10.2** (2026-12-11) — HQ-Wechsel: Positivliste lässt pip-venvs zu (`cacert.pem`), mehr Geheimnis-Namen per `grep -iz`; Schritt 9 bricht bei offenem Merge/Rebase/Konflikt ab und klappt bei `git rm --cached` (Index- und Arbeitsbaum-Patch getrennt); Branch als `"$b"`, Projektkennung geprüft. Nach dem Security-Review: `git clean` vor `reset --hard` (kein Datenverlust bei nicht committeter `.gitignore`), Positivliste wertet die Rückgabewerte von `command grep` aus, Ordner löschen als ein fester Befehl (`W`, `h`, `b`, `ref`), Abbruch bei assume-unchanged/skip-worktree/`git add -N`.
 
 Davor **v2.10.1** (2026-12-10) — HQ-Wechsel: nur noch Klartext des Menschen stößt an (`<side-sessions-event>`-Turns live abgelehnt), weitere App-Texte gelten als fremd. Schritt 9 sichert den Index (`index.patch`, Status AD), Sicherungsordner ohne `-p`, Aufräumen nur `<projekt>-hq-alt-*`, Branch aus Zeile 2 geprüft, Positivliste verwirft Geheimnis-Dateinamen auch in `node_modules/`.
 
