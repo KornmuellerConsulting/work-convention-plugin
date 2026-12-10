@@ -36,7 +36,8 @@
   - **Grenzen:** Eine Textprüfung sieht Folgendes nicht sicher:
     - Aliasse oder Funktionen aus dem Shell-Snapshot der Session;
     - Indirektion in Skript-Dateien oder über Variablen aus früheren Befehlen;
-    - ein Wort „merge“, das erst **zur Laufzeit zusammengesetzt** wird (`G=gh; M=mer; $G pr ${M}ge 7`, Funktion `f $(printf mer)ge 7`, base64, `\x65`) oder aus einem längeren Wort herausgeschnitten wird (`M=merge-x; $G pr ${M%-x} 7`). Dann erkennt die Wache keinen Merge, und auch die Pflicht zu `--match-head-commit` greift nicht.
+    - ein Wort „merge“, das erst **zur Laufzeit zusammengesetzt** wird (`G=gh; M=mer; $G pr ${M}ge 7`, Funktion `f $(printf mer)ge 7`, base64, `\x65`) oder aus einem längeren Wort herausgeschnitten wird (`M=merge-x; $G pr ${M%-x} 7`)
+    - eine Befehlsersetzung, die erst bei der Rechenauswertung läuft: `test`/`let` mit `'a[$(…)]' -eq 0`. Bash und zsh führen sie auch in Zitaten aus. Bei `[`/`[[` mit `$(…)` oder Backticks blockt die Wache, sobald „merge“ als Wort im Text steht; `test` und `let` erkennt sie nicht (war schon vor v2.5.2 so). Dann erkennt die Wache keinen Merge, und auch die Pflicht zu `--match-head-commit` greift nicht.
 
     Die harte Grenze ist das Ruleset auf GitHub (unten). Es verlangt den Status `abnahme` für den Head, egal wie gemergt wird. Die Wache fängt eilige und versehentliche Formen ab, gegen bewusstes Verschleiern schützt nur das Ruleset.
   - Ausnahme pro Repo: `WORK_CONVENTION_MERGE_TOR=off` in der `.env` (nur bewusst, mit Decision-Block).

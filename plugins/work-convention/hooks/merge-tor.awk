@@ -213,6 +213,11 @@ function ghtail(c, k,   j, n) {
   }
   return 1
 }
+# Enthält ein Wort von c (auch zitiert) eine Befehlsersetzung $(…) oder `…`?
+function befehlstext(c,   k) {
+  for (k = 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /\$\(|`/) return 1
+  return 0
+}
 function isfalse(v) { return v ~ /^(0|f|F|false|FALSE|False)$/ }
 # gh-artiges Token in freiem Text: "/usr/bin/gh", "=gh", "(gh", "gh;" …
 function ghtok(t) {
@@ -283,8 +288,10 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
     }
     if (mentions(c)) { MENTION = 1; continue }
     t0 = CW[c, w0]
-    # [ und [[ sind Test-Befehle und führen nichts aus – kein Merge-Verdacht.
-    if (CF[c, w0] ~ /[$g]/ && t0 != "[" && t0 != "[[") {                                             # $G pr merge …, $X 7
+    # [ und [[ sind Test-Befehle – kein Merge-Verdacht, solange kein Wort $(…) oder
+    # `…` enthält: bei -eq/-lt … werten bash/zsh Array-Subskripte arithmetisch aus
+    # und führen darin auch zitierte Befehlsersetzungen aus ('a[$(…)]' -eq 0).
+    if (CF[c, w0] ~ /[$g]/ && !((t0 == "[" || t0 == "[[") && !befehlstext(c))) {                                             # $G pr merge …, $X 7
       if (HASMERGE) MENTION = 1
       for (k = w0 + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /(^|[^A-Za-z0-9_-])merge([^A-Za-z0-9_-]|$)/) MENTION = 1
       continue

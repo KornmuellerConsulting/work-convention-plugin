@@ -1098,6 +1098,10 @@ run_grund "v2.5.2 merge-tor: merge-Pfad + \$G pr merge blockt weiter" "unklarer 
 run_grund "v2.5.2 merge-tor: M=mer''ge maskiert blockt weiter" "unklarer Form" "$(cmd_json "M=mer''ge; \$G pr \$M 7")" "${TOR_ENV[@]}"
 run_grund "v2.5.2 merge-tor: { gh pr merge } blockt weiter" "unklarer Form" "$(cmd_json "{ $MERGE 7; }")" "${TOR_ENV[@]}"
 run_grund "v2.5.2 merge-tor: echo merge | xargs gh pr blockt weiter" "unklarer Form" "$(cmd_json "echo ""merge 7 | xargs gh pr")" "${TOR_ENV[@]}"
+run_grund "v2.5.2 abnahme: [[ mit \$(…) im Subskript blockt weiter" "unklarer Form" "$(cmd_json "M=""merge; [[ 'a[\$(\$G \$P \$M 7)]' -eq 0 ]]")" "${TOR_ENV[@]}"
+run_grund "v2.5.2 abnahme: [ mit \$(…) im Subskript blockt weiter" "unklarer Form" "$(cmd_json "M=""merge; [ 'a[\$(\$G \$P \$M 7)]' -eq 0 ]")" "${TOR_ENV[@]}"
+run_grund "v2.5.2 abnahme: [ mit Backticks blockt weiter" "unklarer Form" "$(cmd_json "M=""merge; [ \"a[\\\`\$G \$P \$M 7\\\`]\" -eq 0 ]")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5.2 abnahme: [ mit \$(…) ohne merge-Wort erlaubt" 0 "$GUARDS" "$(cmd_json "[ -n \"\$(ls $MP)\" ] && ls")" "${TOR_ENV[@]}"
 run_grund "v2.5.2 merge-tor: [ … ] && gh pr merge blockt (Vorspann)" "Vorspann" "$(cmd_json "[ -d $MP ] && $MERGE 7")" "${TOR_ENV[@]}"
 rm -rf "$TOR" "$FREMD"
 
