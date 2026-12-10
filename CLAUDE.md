@@ -174,7 +174,7 @@ Vor jedem Release:
    # → /exit
    grep -iE "registered.*hooks|hook.*load|sessionstart" /tmp/claude-debug.log
    ```
-   Erwartung: `Registered 15 hooks from 1 plugins` (Stand v2.8). Wenn 0: invalid Event in hooks.json.
+   Erwartung: `Registered 15 hooks from 1 plugins` (Stand v2.9). Wenn 0: invalid Event in hooks.json.
 
 ## Debugging
 
