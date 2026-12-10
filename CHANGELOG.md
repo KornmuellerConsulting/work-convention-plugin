@@ -28,6 +28,13 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - Der cwd-Rückfall für den Hinweis greift nur noch ohne `CLAUDE_PROJECT_DIR`.
   - Scheitert die Vorbedingung oder fehlen die Session-Werkzeuge, wird die Vormerkzeile auf „(wartet auf <Mensch>)“ gesetzt.
   - Doku: „nur offene Checkbox“ und „höchstens 3-mal“; Bezeichnungen auf v2.9.
+- Security-Review #26 (rot → behoben):
+  - **Sicherung ohne Datenverlust:** Schritt 9 sichert in einer `&&`-Kette gestagte, binäre und neue Dateien (`git diff HEAD --binary`, `tar` der nicht verfolgten Dateien) nach `~/.claude/backups/…` (Rechte 700). Erst danach wird aufgeräumt, und alles lässt sich zurückspielen (getestet).
+  - **Löschen nur nach Prüfung:** Die neue HQ räumt die Vorgängerin nur auf, wenn der Wechsel-Brief ihre erste Nachricht war. Der Pfad muss in `git worktree list` stehen, darf weder der Haupt-Checkout noch der eigene Ordner sein, dort liegt `HQ.alt.md` und keine `HQ.md`, und der Titel endet auf „(alt)“. Außerdem müssen `status --porcelain` und `log --not --remotes` leer sein. Gelöscht wird mit `git worktree remove` **ohne** `--force` und `git branch -d`. Scheitert etwas, bleibt der Ordner stehen, und eine Zeile kommt in HQ.md.
+  - **Auslöser streng:** Als „sinnvoll“ gilt nur `origin.kind = "human"` oder ein am Nachrichtenanfang verankertes Unter-Session-Ende mit `<side-sessions-event>`. Alles andere ist still, auch Unbekanntes, ein leeres Transcript, zitierte Texte und „The app was quit“. Gelesen werden die letzten 50 Nutzer-Zeilen ohne Werkzeug-Ergebnisse, also unabhängig von der Turn-Länge. Behoben ist auch ein Fehler, bei dem leere Ergebnisse als „fremdfremd“ durchrutschten und blockten.
+  - Eine von git verfolgte HQ.md ist keine HQ. Merker und Zähler werden nicht in Symlinks geschrieben.
+  - Die Skill-Beschreibung nennt die Bitte des Menschen in eigenen Worten („wir switchen“) als Auslöser.
+  - Gegenprobe: 4 der neuen Sicherheitstests sind rot gegen b26b48f. An zwei echten Transcripts: Mensch 31/31, Unter-Session-Ende 27/29 (2 bleiben vorsichtig still), andere Session 54/54, Hintergrund-Meldung 26/26, Start-Brief 2/2.
 - **Still im Hintergrund:** Beim Wechsel gibt es keine Meldung, und Sessions, die eine neue HQ-ID erfahren, tragen sie still ein.
 - Tests: Auslöser (andere Session, Hintergrund-Meldung, Unter-Session, Mensch, Start-Brief), Kopfzeile, Verteiler `stop-completeness`, Grenze, Zähler, Vormerk-Varianten und Skill-Regeln. Gegenprobe mit dem `hq-kontext.sh` von main: Die neuen Hook-Tests sind rot.
 

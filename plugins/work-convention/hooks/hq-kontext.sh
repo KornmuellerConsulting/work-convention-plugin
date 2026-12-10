@@ -38,6 +38,8 @@ _hq_dir() {
   t="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null || true)"
   [ -n "$t" ] && [ -f "$t/HQ.md" ] && d="$t"
   [ -f "$d/HQ.md" ] && [ ! -L "$d/HQ.md" ] || return 1
+  # Eine von git verfolgte HQ.md ist keine HQ (HQ.md wird nie committet).
+  git -C "$d" ls-files --error-unmatch HQ.md >/dev/null 2>&1 && return 1
   k="$(head -n 1 "$d/HQ.md" 2>/dev/null | tr -d '\r')"
   case "$k" in "# HQ "*|"# HQ") printf '%s' "$d"; return 0 ;; esac
   b="$(git -C "$d" rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
@@ -80,26 +82,22 @@ TRANSCRIPT="$(printf '%s' "$INPUT" | jq -r '.transcript_path // empty' 2>/dev/nu
 # Fehlertext abgelehnt). Der Auslöser steht als letzte echte Nutzer-Nachricht im
 # Transcript. Ergebnis: sinnvoll | fremd | unbekannt.
 _anlass() {
-  [ -n "${TRANSCRIPT:-}" ] && [ -f "$TRANSCRIPT" ] || { printf 'unbekannt'; return; }
-  # Nachrichten anderer Sessions stehen als isMeta mit origin.kind "peer" im Transcript.
-  tail -n 3000 "$TRANSCRIPT" 2>/dev/null | jq -nrR '
+  local r
+  [ -n "${TRANSCRIPT:-}" ] && [ -f "$TRANSCRIPT" ] && [ ! -L "$TRANSCRIPT" ] || { printf 'fremd'; return; }
+  # Nur Nutzer-Zeilen ohne Werkzeug-Ergebnisse, die letzten 50 – unabhängig von der Turn-Länge.
+  # "sinnvoll" nur bei origin.kind "human" oder einem am Anfang verankerten Ende einer
+  # eigenen Unter-Session (ohne origin). Alles andere, auch Unbekanntes, ist "fremd".
+  r="$(grep -E '"type": ?"user"' "$TRANSCRIPT" 2>/dev/null | grep -vE '"type": ?"tool_result"' | tail -n 50 | jq -nrR '
     [inputs | fromjson?
      | select(.type=="user" and (.isCompactSummary|not) and ((.isMeta|not) or ((.origin.kind? // "") == "peer")))
-     | {peer: ((.origin.kind? // "") == "peer"),
-        t: (.message.content
-            | if type=="string" then .
-              elif type=="array" then (if any(.[]?; .type=="tool_result") then null else ([.[]? | select(.type=="text") | .text] | join(" ")) end)
-              else null end)}
-     | select(.t != null)
-     | select(.t | startswith("Stop hook feedback") | not)] | last // {peer:false, t:""}
-    | .t as $t | .peer as $peer
-    | ($t | gsub("<system-reminder>[\\s\\S]*?</system-reminder>"; "") | sub("^\\s+"; "")) as $s
-    | if $peer then "fremd"
-      elif $t == "" then "unbekannt"
-      elif ($t | test("<side-sessions-event>")) or ($t | test("you started \\(local_[^)]*\\) finished a turn")) then "sinnvoll"
-      elif ($s | test("^(Another Claude session sent a message|<cross-session-message|<task-notification|<ci-monitor-event|\\[SYSTEM NOTIFICATION)")) or ($t | test("Background \\(from the session that started this one\\)")) then "fremd"
-      elif ($s | length) > 0 and (($s | startswith("<")) | not) then "sinnvoll"
-      else "fremd" end' 2>/dev/null || printf 'unbekannt'
+     | {k: (.origin.kind? // ""),
+        t: (.message.content | if type=="string" then . elif type=="array" then ([.[]? | select(.type=="text") | .text] | join(" ")) else "" end)}
+     | select(.t | startswith("Stop hook feedback") | not)] | last // {k: "x", t: ""}
+    | if .k == "human" then "sinnvoll"
+      elif .k == "" and (.t | test("^<system-reminder>\\s*The session \"[^\\n]*\" you started \\(local_[^)]*\\) (finished a turn|was archived)")) and (.t | test("<side-sessions-event>")) then "sinnvoll"
+      else "fremd" end' 2>/dev/null)" || true
+  # Genau zwei Werte: alles außer "sinnvoll" (auch leer oder Fehler) ist "fremd".
+  if [ "$r" = "sinnvoll" ]; then printf 'sinnvoll'; else printf 'fremd'; fi
 }
 
 # v2.9: Vorgemerkter Wechsel. Zählt nur als offene Aufgabenzeile, nicht als
@@ -126,7 +124,8 @@ if grep -qE "$VORMERK" "$PROJECT_DIR/HQ.md" 2>/dev/null; then
   # still bleiben, nicht mitzählen; am nächsten Turn-Ende neu prüfen.
   [ "$(_anlass)" = "fremd" ] && exit 0
   N=$((N + 1))
-  { mkdir -p "$STATE_DIR" && printf '%s\n' "$N" > "$VERSUCHE"; } 2>/dev/null || printf '%s\n' "$N" > "$VERSUCHE_TMP" 2>/dev/null || true
+  if [ ! -L "$STATE_DIR" ] && [ ! -L "$VERSUCHE" ] && mkdir -p "$STATE_DIR" 2>/dev/null && printf '%s\n' "$N" > "$VERSUCHE" 2>/dev/null; then :
+  elif [ ! -L "$VERSUCHE_TMP" ]; then printf '%s\n' "$N" > "$VERSUCHE_TMP" 2>/dev/null || true; fi
   if [ "$N" -ge 3 ]; then
     melden "🔄 Vorgemerkter HQ-Wechsel, letzter automatischer Versuch (3/3): Rufe den Skill work-convention:hq mit \"<projekt> wechsel\" auf und führe den Abschnitt „Wechsel“ aus, ohne Rückfrage. ${ANL} Lehnt die App den Start wieder ab: die Zeile zu \"- [ ] HQ-Wechsel steht an (wartet auf <Mensch>)\" ändern und dem Menschen genau eine Zeile schreiben: „HQ-Wechsel steht an, die App startet die neue HQ nur auf deine Nachricht.“"
   else
@@ -201,7 +200,8 @@ fi
 # Sonst still und OHNE Merker – das nächste Turn-Ende prüft erneut.
 if [ "$EVENT" = "Stop" ] && [ "$(_anlass)" = "fremd" ]; then exit 0; fi
 
-{ mkdir -p "$STATE_DIR" && : > "$MARKER"; } 2>/dev/null || { : > "$MARKER_TMP"; } 2>/dev/null || true
+if [ ! -L "$STATE_DIR" ] && [ ! -L "$MARKER" ] && mkdir -p "$STATE_DIR" 2>/dev/null && : > "$MARKER" 2>/dev/null; then :
+elif [ ! -L "$MARKER_TMP" ]; then : > "$MARKER_TMP" 2>/dev/null || true; fi
 PROZENT=$((TOKENS * 100 / FENSTER))
 melden "🔄 HQ-Kontext ca. ${PROZENT} % (${ART}). Zeit für eine frische HQ:
    1. HQ.md vollständig aktualisieren (Lage, offene Punkte, Unter-Sessions mit IDs, nächste Schritte).
