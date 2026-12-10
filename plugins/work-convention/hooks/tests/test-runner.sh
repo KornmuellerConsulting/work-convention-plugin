@@ -1351,6 +1351,10 @@ for s in hq lagebild tagesstart; do
 done
 run_test_args "v2.4 neutral: /uebergabe ohne festes 'An Patrick'" 1 grep -q -e "\*\*An Patrick:\*\*" -e "Bittet Justin" -e "<patrick |" "$HOOK_DIR/../skills/uebergabe/SKILL.md"
 run_test_args "v2.4 neutral: /hq definiert <Mensch>" 0 grep -q '`<Mensch>` = dein Operator' "$HOOK_DIR/../skills/hq/SKILL.md"
+# v2.7.3: Die neue HQ ruft den Skill beim Wechsel per Skill-Werkzeug auf -> keine Aufruf-Sperre, aber Schutzsatz in der Beschreibung
+run_test_args "v2.7.3 hq: Skill fuer die neue HQ aufrufbar (keine disable-model-invocation)" 1 grep -q '^disable-model-invocation: *true' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.7.3 hq: Beschreibung verbietet Aufruf von selbst" 0 grep -q '^description:.*NICHT von selbst aufrufen' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.7.3 hq: Wechsel-Brief nutzt das Skill-Werkzeug" 0 grep -q 'Rufe sofort den Skill `work-convention:hq`' "$HOOK_DIR/../skills/hq/SKILL.md"
 
 # Healthcheck: Modell & Aufwand (v2.4)
 HCH="$(mktemp -d)"; mkdir -p "$HCH/.claude"

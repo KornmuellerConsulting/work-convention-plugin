@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.7.2** (2026-12-10) — Merge-Wache erkennt Shells, die Text neu einlesen (`eval`, `bash -c` …), und schlafenden Code für die Rechenauswertung (`let`, `(( ))`, `${a[…]}`); Commit- und PR-Texte per `<<'EOF'` bleiben frei.
+**v2.7.3** (2026-12-10) — HQ-Wechsel: neue HQ ruft den HQ-Skill per Skill-Werkzeug auf (Aufruf-Sperre entfernt, Schutzsatz in der Beschreibung).
+
+Davor **v2.7.2** (2026-12-10) — Merge-Wache erkennt Shells, die Text neu einlesen (`eval`, `bash -c` …), und schlafenden Code für die Rechenauswertung (`let`, `(( ))`, `${a[…]}`); Commit- und PR-Texte per `<<'EOF'` bleiben frei.
 
 Davor **v2.7.1** (2026-12-10) — HQ-Wechsel nur in einem Turn des Menschen (sonst lehnt die App `start_session` ab), Rückbau bei gescheiterter Kopie vollständig und ohne Wettlauf.
 
