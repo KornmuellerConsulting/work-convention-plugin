@@ -70,7 +70,7 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.8.1** (2026-12-10) — Starter protokolliert Rückfälle, Healthcheck prüft das Installationsformat, Hinweis vor dem Löschen alter Versionsordner, Plugin-PRs an Hooks/Skills/Agents/Skripten brauchen das Ja.
+**v2.8.1** (2026-12-10) — Starter protokolliert Rückfälle, Healthcheck prüft das Installationsformat, Plugin-PRs an Hooks/Skills/Agents/Skripten brauchen das Ja.
 
 Davor **v2.8.0** (2026-12-10) — Plugin-Updates wirken sofort in laufenden Sessions (`hooks/starter.sh` + Regeln einmal nachgereicht), Regeltext auf ~700 Zeichen, `/gelernt` bringt Korrekturen als PR ins Plugin, `github-merge-tor.sh` zählt über alle Seiten, Healthcheck ohne feste Zahlen.
 

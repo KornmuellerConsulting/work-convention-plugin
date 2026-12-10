@@ -1466,17 +1466,6 @@ jq -n '{version:3, eintraege:[]}' > "$SH/.claude/plugins/installed_plugins.json"
 HOME="$SH" bash "$C/1.0.0/hooks/starter.sh" x.sh </dev/null >/dev/null 2>&1
 run_test_args "v2.8.1 starter: geändertes Format wird erkannt und protokolliert" 0 bash -c "tail -n1 '$SH/.claude/work-convention/starter.log' | grep -q 'kein user-Eintrag (Format geändert?)'"
 installiert "$C/2.0.0"
-run_test_args "v2.8.1 starter: gibt Startpfad weiter" 0 bash -c "printf '#!/usr/bin/env bash\necho \"start=\$WORK_CONVENTION_START_ROOT\"\n' > '$C/2.0.0/hooks/y.sh'; cp '$C/2.0.0/hooks/y.sh' '$C/1.0.0/hooks/y.sh'; HOME='$SH' bash '$C/1.0.0/hooks/starter.sh' y.sh </dev/null | grep -qE '^start=/.*/work-convention/1\\.0\\.0\$'"
-# Hinweis vor dem Löschen alter Versionsordner
-ORPH="$(mktemp -d)"; echo $(( ( $(date +%s) - 11*86400 ) * 1000 )) > "$ORPH/.orphaned_at"
-hw() { jq -n '{session_id:"testsitzung-3"}' | HOME="$SH" CLAUDE_PLUGIN_ROOT="$PR2/p" WORK_CONVENTION_START_ROOT="$1" CLAUDE_PROJECT_DIR="$PR2" bash "$UP"; }
-run_test_args "v2.8.1 refresh: Hinweis ab Tag 10 vor dem Löschen" 0 bash -c "$(declare -f hw); SH='$SH'; PR2='$PR2'; UP='$UP'; hw '$ORPH' | grep -q 'in 3 Tag(en) löscht'"
-run_test_args "v2.8.1 refresh: Hinweis nur einmal am Tag" 0 bash -c "$(declare -f hw); SH='$SH'; PR2='$PR2'; UP='$UP'; o=\$(hw '$ORPH'); ! echo \"\$o\" | grep -q 'löscht'"
-echo $(( ( $(date +%s) - 2*86400 ) * 1000 )) > "$ORPH/.orphaned_at"; rm -f "$SH/.claude/work-convention/sitzungen/testsitzung-3.hinweis"
-run_test_args "v2.8.1 refresh: frisch verwaist noch kein Hinweis" 0 bash -c "$(declare -f hw); SH='$SH'; PR2='$PR2'; UP='$UP'; o=\$(hw '$ORPH'); ! echo \"\$o\" | grep -q 'löscht'"
-echo "0$(( ( $(date +%s) - 11*86400 ) * 1000 ))" > "$ORPH/.orphaned_at"; rm -f "$SH/.claude/work-convention/sitzungen/testsitzung-3.hinweis"
-run_test_args "v2.8.1 refresh: führende Null in .orphaned_at (kein Oktal-Fehler)" 0 bash -c "$(declare -f hw); SH='$SH'; PR2='$PR2'; UP='$UP'; o=\$(hw '$ORPH' 2>&1); echo \"\$o\" | grep -q 'löscht' && ! echo \"\$o\" | grep -qi 'value too great\\|ungültig\\|invalid'"
-rm -rf "$ORPH"
 mkdir -p "$C/3.0
 boese"; printf '#!/usr/bin/env bash\necho boese\n' > "$C/3.0
 boese/x.sh" 2>/dev/null; mkdir -p "$C/3.0
@@ -1494,6 +1483,7 @@ run_test_args "v2.8.1 healthcheck: Installationsformat wie erwartet" 0 bash -c "
 jq -n '{version:3, eintraege:[]}' > "$SH/.claude/plugins/installed_plugins.json"
 run_test_args "v2.8.1 healthcheck: geändertes Format warnt" 0 bash -c "HOME='$SH' bash '$HOOK_DIR/../scripts/healthcheck.sh' 2>/dev/null | grep -q 'Format geändert'"
 run_test_args "v2.8.1 healthcheck: Starter-Rückfall der letzten 24 h wird gezeigt" 0 bash -c "HOME='$SH' bash '$HOOK_DIR/../scripts/healthcheck.sh' 2>/dev/null | grep -q 'Starter fiel zuletzt auf die Startversion zurück'"
+run_test_args "v2.8.1 refresh: kein Lösch-Hinweis (Claude Code löscht genutzte Ordner nicht)" 1 bash -c "grep -q 'orphaned_at' '$HOOK_DIR/userprompt-context-refresh.sh'"
 run_test_args "v2.8.1 abnahme: Plugin-PRs an Hooks/Skills/Agents/Skripten brauchen das Ja" 0 bash -c "grep -q 'Work-Plugin:.*freigabe_noetig: true' '$HOOK_DIR/../agents/abnahme.md' && grep -q 'Skripten des Work-Plugins' '$HOOK_DIR/../skills/abnahme/SKILL.md'"
 rm -rf "$SH" "$PR2"
 rm -rf "$HCH"

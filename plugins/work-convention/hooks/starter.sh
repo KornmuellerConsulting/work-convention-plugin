@@ -86,5 +86,4 @@ if [ ! -f "$ZIEL/hooks/$NAME" ]; then
   exit 0
 fi
 export CLAUDE_PLUGIN_ROOT="$ZIEL"
-export WORK_CONVENTION_START_ROOT="$EIGEN"   # Pfad, den Claude Code für diese Session kennt
 exec bash "$ZIEL/hooks/$NAME" "$@"
