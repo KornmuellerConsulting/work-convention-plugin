@@ -22,11 +22,16 @@ HOOK_COUNT=$(ls "$PLUGIN_ROOT/hooks/"*.sh 2>/dev/null | wc -l | tr -d ' ')
 # v2.7.4: statt fester Zahlen (veralteten bei jedem neuen Hook) prüfen, ob jedes in
 # hooks.json verdrahtete Skript wirklich da ist.
 if [ -f "$PLUGIN_ROOT/hooks/hooks.json" ] && command -v jq >/dev/null 2>&1; then
-  REFS=$(jq -r '.. | .command? // empty' "$PLUGIN_ROOT/hooks/hooks.json" | grep -o 'hooks/[A-Za-z0-9_.-]*\.sh' | sort -u)
-  N_REFS=$(printf '%s\n' "$REFS" | grep -c . | tr -d ' ')
-  FEHLT=0
-  for s in $REFS; do [ -f "$PLUGIN_ROOT/$s" ] || { err "in hooks.json verdrahtet, aber fehlt: $s"; FEHLT=$((FEHLT+1)); }; done
-  [ "$FEHLT" -eq 0 ] && ok "alle $N_REFS verdrahteten Hook-Skripte vorhanden ($HOOK_COUNT insgesamt)"
+  if ! jq -e . "$PLUGIN_ROOT/hooks/hooks.json" >/dev/null 2>&1; then
+    err "hooks.json ist kein gültiges JSON – das legt alle Plugin-Hooks lahm"
+  else
+    REFS=$(jq -r '.. | .command? // empty' "$PLUGIN_ROOT/hooks/hooks.json" | grep -o 'hooks/[A-Za-z0-9_.-]*\.sh' | sort -u)
+    N_REFS=$(printf '%s' "$REFS" | grep -c . | tr -d ' ')
+    FEHLT=0
+    for s in $REFS; do [ -f "$PLUGIN_ROOT/$s" ] || { err "in hooks.json verdrahtet, aber fehlt: $s"; FEHLT=$((FEHLT+1)); }; done
+    if [ "$N_REFS" -eq 0 ]; then err "hooks.json verdrahtet kein einziges Hook-Skript"
+    elif [ "$FEHLT" -eq 0 ]; then ok "alle $N_REFS verdrahteten Hook-Skripte vorhanden ($HOOK_COUNT insgesamt)"; fi
+  fi
 fi
 AGENT_COUNT=$(ls "$PLUGIN_ROOT/agents/"*.md 2>/dev/null | wc -l | tr -d ' ')
 [ "$AGENT_COUNT" -gt 0 ] && ok "$AGENT_COUNT Agents" || err "keine Agents gefunden"

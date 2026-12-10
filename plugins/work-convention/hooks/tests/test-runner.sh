@@ -1371,6 +1371,10 @@ run_test_args "v2.7.4 healthcheck: Plugin-Files ohne Warnung" 1 bash -c "HOME='$
 run_test_args "v2.7.4 healthcheck: verdrahtete Hook-Skripte geprüft" 0 bash -c "HOME='$HCH' bash '$HOOK_DIR/../scripts/healthcheck.sh' 2>/dev/null | grep -q 'verdrahteten Hook-Skripte vorhanden'"
 HCP="$(mktemp -d)"; cp -R "$HOOK_DIR/.." "$HCP/plugin"; rm -f "$HCP/plugin/hooks/pre-bash-guards.sh"
 run_test_args "v2.7.4 healthcheck: fehlendes verdrahtetes Skript ist Fehler" 0 bash -c "HOME='$HCH' bash '$HCP/plugin/scripts/healthcheck.sh' 2>/dev/null | grep -q '❌ in hooks.json verdrahtet, aber fehlt: hooks/pre-bash-guards.sh'"
+cp -R "$HOOK_DIR/.." "$HCP/plugin2"; echo '{ kaputt' > "$HCP/plugin2/hooks/hooks.json"
+run_test_args "v2.7.4 healthcheck: kaputte hooks.json ist Fehler, kein falsches Grün" 0 bash -c "out=\$(HOME='$HCH' bash '$HCP/plugin2/scripts/healthcheck.sh' 2>/dev/null); echo \"\$out\" | grep -q '❌ hooks.json ist kein gültiges JSON' && ! echo \"\$out\" | grep -q 'verdrahteten Hook-Skripte vorhanden'"
+echo '{"hooks":{}}' > "$HCP/plugin2/hooks/hooks.json"
+run_test_args "v2.7.4 healthcheck: hooks.json ohne Skripte ist Fehler" 0 bash -c "HOME='$HCH' bash '$HCP/plugin2/scripts/healthcheck.sh' 2>/dev/null | grep -q '❌ hooks.json verdrahtet kein einziges Hook-Skript'"
 rm -rf "$HCP"
 # v2.7.4 (PLUGIN-009): github-merge-tor.sh zählt Direkt-Commits über alle Seiten.
 # Stub-gh: ohne --paginate nur "100" (eine Seite), mit --paginate 150 Einzelzeilen.
@@ -1385,6 +1389,16 @@ esac
 STUB
 chmod +x "$MTS/bin/gh"
 run_test_args "v2.7.4 github-merge-tor: zählt über alle Seiten (150)" 0 bash -c "PATH='$MTS/bin:$PATH' bash '$HOOK_DIR/../scripts/github-merge-tor.sh' Acme/Widget 2>/dev/null | grep -q 'Direkt-Commits 30d: 150 '"
+# Sauberes Repo ohne Direkt-Commits: Probelauf muss laufen (Exit 0, Zahl 0)
+cat > "$MTS/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+  *"/commits?"*) : ;;
+  *"/rulesets"*) echo 0 ;;
+  *) echo main ;;
+esac
+STUB
+run_test_args "v2.7.4 github-merge-tor: 0 Direkt-Commits bricht nicht ab" 0 bash -c "out=\$(PATH='$MTS/bin:$PATH' bash '$HOOK_DIR/../scripts/github-merge-tor.sh' Acme/Widget 2>/dev/null) && echo \"\$out\" | grep -q 'Direkt-Commits 30d: 0 ' && echo \"\$out\" | grep -q 'Probelauf'"
 rm -rf "$MTS"
 rm -rf "$HCH"
 
