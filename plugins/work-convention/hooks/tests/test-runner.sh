@@ -1419,9 +1419,23 @@ B6="$(_tu sym '{"type":"user","origin":{"kind":"human"},"message":{"role":"user"
 run_test_args "v2.9 Symlink als State-Ordner -> kein Merker dorthin geschrieben" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-sym' bash '$KONTEXT' < '$B6' >/dev/null; test -z \"\$(ls -A '$HQU/ziel-sym')\""
 run_test_args "v2.9 hq: Aufraeumen nur, wenn der Wechsel-Brief die erste Nachricht war" 0 grep -q 'Wechsel-Brief die \*\*erste\*\* Nachricht dieser Session war' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.9 hq: Bitte in eigenen Worten loest den Wechsel aus" 0 grep -q '^description:.*in eigenen Worten um einen HQ-Wechsel bittet' "$HOOK_DIR/../skills/hq/SKILL.md"
+# v2.9 Abnahme #26: Ketten WOERTLICH aus SKILL.md ausfuehren (Sichern + Zurueckspielen), auch bei leerem Patch
+_skill_zeile() { grep -F "$1" "$HOOK_DIR/../skills/hq/SKILL.md" | head -1 | sed -e 's/^ *`//' -e 's/`$//' -e 's/<projekt>/test/g'; }
+SICHERN="$(_skill_zeile 'cd "$(git rev-parse --show-toplevel)" && B=')"
+ZURUECK="$(_skill_zeile '{ [ ! -s "$B/aenderungen.patch" ] || git apply --binary')"
+HQK="$(mktemp -d)"; git -C "$HQK" init -q -b main 2>/dev/null || git -C "$HQK" init -q; git -C "$HQK" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+git -C "$HQK" config diff.noprefix true; git -C "$HQK" config color.diff always
+mkdir -p "$HQK/d"; echo neu > "$HQK/nur-neu.txt"; echo ue > "$HQK/d/ümlaut.txt"
+run_test_args "v2.9 Skill-Kette Sichern: nur neue Dateien (leeres Patch) -> Worktree sauber" 0 bash -c "cd '$HQK/d' && HOME='$HQK-home' bash -c '$SICHERN' && test -z \"\$(git -C '$HQK' status --porcelain)\""
+run_test_args "v2.9 Skill-Kette Zurueckspielen: leeres Patch + tar -> Dateien wieder da" 0 bash -c "cd '$HQK' && B=\$(find '$HQK-home/.claude/backups' -mindepth 1 -maxdepth 1 -type d | head -1) && eval '$ZURUECK' && test -f nur-neu.txt && test -f d/ümlaut.txt"
+run_test_args "v2.9 Skill-Kette: Backup-Ordner hat Rechte 700" 0 bash -c "B=\$(find '$HQK-home/.claude/backups' -mindepth 1 -maxdepth 1 -type d | head -1); test \"\$(stat -f %Lp \"\$B\" 2>/dev/null || stat -c %a \"\$B\")\" = 700"
+git -C "$HQK" add -A >/dev/null 2>&1; git -C "$HQK" -c user.name=t -c user.email=t@t commit -qm c 2>/dev/null; echo mehr >> "$HQK/nur-neu.txt"; git -C "$HQK" add nur-neu.txt; printf '\000\011' > "$HQK/b.bin"; git -C "$HQK" add b.bin; echo neu2 > "$HQK/neu2.txt"
+run_test_args "v2.9 Skill-Kette: gestagt + binaer + neu gesichert und zurueckgespielt" 0 bash -c "cd '$HQK' && sleep 1 && HOME='$HQK-home2' bash -c '$SICHERN' && test -z \"\$(git status --porcelain)\" && B=\$(find '$HQK-home2/.claude/backups' -mindepth 1 -maxdepth 1 -type d | head -1) && eval '$ZURUECK' && grep -q mehr nur-neu.txt && test -f b.bin && test -f neu2.txt"
+run_test_args "v2.9 hq: 3a Echtheit, Branch aus worktree list, Positivliste ignorierter Dateien" 0 bash -c "grep -q '^3a\. \*\*Vorgängerin aufräumen\*\*' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'Den Branch nimmst du von dort, nicht aus dem Brief' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'ls-files -o -i --exclude-standard' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'Session-ID: … · Worktree: …' '$HOOK_DIR/../skills/hq/SKILL.md'"
+run_test_args "v2.9 hq: alte Sicherungen nach 30 Tagen aufraeumen" 0 grep -q -- "-name '\*-hq-alt-\*' -mtime +30" "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.9 hq: nie own_initiative beim Wechsel" 0 grep -q '\*\*Nie\*\* `own_initiative` (keine Karte)' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.9 hq: Pin immer umsetzen" 0 grep -q 'Immer, egal ob diese Session angepinnt war' "$HOOK_DIR/../skills/hq/SKILL.md"
-run_test_args "v2.9 hq: offene Dateien sichern vor dem Archiv" 0 grep -q 'git diff HEAD --binary > "$B/aenderungen.patch" && git ls-files -z --others --exclude-standard' "$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.9 hq: offene Dateien sichern vor dem Archiv" 0 grep -q 'git diff-index -p --binary HEAD > "$B/aenderungen.patch"' "$HOOK_DIR/../skills/hq/SKILL.md"
 run_test_args "v2.9 hq: neue HQ raeumt Vorgaengerin auf (Archiv + Ordner)" 0 bash -c "grep -q 'Vorgängerin aufräumen' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'git worktree remove \"<Vorgänger-Worktree>\"\` \*\*ohne\*\* \`--force\`' '$HOOK_DIR/../skills/hq/SKILL.md' && ! grep -q 'git branch -D' '$HOOK_DIR/../skills/hq/SKILL.md'"
 run_test_args "v2.9 hq: Unter-Sessions nach dem Wechsel in den Projekt-Abschnitt" 0 bash -c "grep -q 'in den Abschnitt <Abschnitt> der Seitenleiste legen' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'Abschnitt je Projekt' '$HOOK_DIR/../skills/hq/SKILL.md'"
 # cwd im Unterordner -> Anker kommt trotzdem
