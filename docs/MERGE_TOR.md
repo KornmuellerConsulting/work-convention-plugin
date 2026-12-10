@@ -36,9 +36,11 @@
   - **Grenzen:** Eine Textprüfung sieht Folgendes nicht sicher:
     - Aliasse oder Funktionen aus dem Shell-Snapshot der Session;
     - Indirektion in Skript-Dateien oder über Variablen aus früheren Befehlen;
-    - ein Wort „merge“, das erst **zur Laufzeit zusammengesetzt** wird (`G=gh; M=mer; $G pr ${M}ge 7`, Funktion `f $(printf mer)ge 7`, base64, `\x65`) oder aus einem längeren Wort herausgeschnitten wird (`M=merge-x; $G pr ${M%-x} 7`)
-    - eine Befehlsersetzung, die erst bei der Rechenauswertung läuft: `test`/`let` mit `'a[$(…)]' -eq 0`. Bash und zsh führen sie auch in Zitaten aus. Bei `[`/`[[` mit `$(…)` oder Backticks blockt die Wache, sobald „merge“ als Wort im Text steht; `test` und `let` erkennt sie nicht (war schon vor v2.5.2 so)
-    - schon vor v2.5.2 offen, Kandidaten für ein Folge-Ticket: `eval 'gh pr ${X:-merge} 7'` und `bash -c '…'` mit Standardwert im Text sowie `(( 'a[$(…)]' ))`. Dann erkennt die Wache keinen Merge, und auch die Pflicht zu `--match-head-commit` greift nicht.
+    - ein Wort „merge“, das erst **zur Laufzeit zusammengesetzt** wird (`G=gh; M=mer; $G pr ${M}ge 7`, Funktion `f $(printf mer)ge 7`, base64, `\x65`) oder aus einem längeren Wort herausgeschnitten wird (`M=merge-x; $G pr ${M%-x} 7`);
+    - eine Befehlsersetzung, die erst bei der **Rechenauswertung** läuft. Bash führt bei `[[ … -eq … ]]`, `let` und `(( … ))` Ersetzungen in Array-Subskripten aus, auch wenn sie in Zitaten stehen (`'a[$(…)]'`). zsh tut das nur, wenn das Array existiert. `[`/`test` führen in bash 3.2 und zsh 5.9 nichts aus. Bei `[`/`[[` blockt die Wache, sobald der Befehl `$(…)` oder Backticks und „merge“ als Wort enthält; `let` und `(( … ))` erkennt sie nicht (war schon vor v2.5.2 so);
+    - ebenfalls schon vor v2.5.2 offen (Kandidaten für ein Folge-Ticket): `eval 'gh pr ${X:-merge} 7'` und `bash -c '…'` mit Standardwert im Text.
+
+    In diesen Fällen erkennt die Wache keinen Merge, und auch die Pflicht zu `--match-head-commit` greift nicht.
 
     Die harte Grenze ist das Ruleset auf GitHub (unten). Es verlangt den Status `abnahme` für den Head, egal wie gemergt wird. Die Wache fängt eilige und versehentliche Formen ab, gegen bewusstes Verschleiern schützt nur das Ruleset.
   - Ausnahme pro Repo: `WORK_CONVENTION_MERGE_TOR=off` in der `.env` (nur bewusst, mit Decision-Block).
