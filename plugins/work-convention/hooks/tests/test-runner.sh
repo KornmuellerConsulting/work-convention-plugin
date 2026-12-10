@@ -133,11 +133,23 @@ run_test_args "v2.5.1 migration-slot: abgelaufener lock geht an neuen operator" 
   grep -qx justin "$T3/.claude/state/migration.lock"
 run_test_args "v2.5.1 migration-slot: neuer lock ist frisch (nicht abgelaufen)" 0 \
   bash -c "[ -z \"\$(find '$T3/.claude/state/migration.lock' -mmin +30)\" ]"
-SLEEP_VOR=$(pgrep -f 'sleep 1800' 2>/dev/null | wc -l | tr -d ' ')
-echo "$(emit_cmd_json 'supabase db push')" | CLAUDE_PROJECT_DIR="$T3" bash "$GUARDS" >/dev/null 2>&1
-SLEEP_NACH=$(pgrep -f 'sleep 1800' 2>/dev/null | wc -l | tr -d ' ')
-run_test_args "v2.5.1 migration-slot: kein sleep-1800-prozess bleibt zurück" 0 \
-  test "$SLEEP_NACH" -le "$SLEEP_VOR"
+# Stub-sleep im PATH schreibt eine Markierung – deterministisch statt pgrep.
+SLEEPSTUB="$(mktemp -d)"
+printf '#!/bin/sh\ntouch "%s/aufgerufen"\n' "$SLEEPSTUB" > "$SLEEPSTUB/sleep"; chmod +x "$SLEEPSTUB/sleep"
+echo "$(emit_cmd_json 'supabase db push')" | CLAUDE_PROJECT_DIR="$T3" PATH="$SLEEPSTUB:$PATH" bash "$GUARDS" >/dev/null 2>&1
+run_test_args "v2.5.1 migration-slot: hook startet kein sleep (stub-markierung fehlt)" 1 \
+  test -e "$SLEEPSTUB/aufgerufen"
+rm -rf "$SLEEPSTUB"
+# Kriterium 3 + Grenze: Alter per perl setzen (BSD/GNU gleich).
+setze_alter() { perl -e '$t=time-$ARGV[0]; utime($t,$t,$ARGV[1]) or exit 1' "$1" "$2"; }
+echo "justin" > "$T3/.claude/state/migration.lock"; setze_alter 1200 "$T3/.claude/state/migration.lock"
+run_test_stdin "v2.5.1 migration-slot: eigener lock (20 min) erlaubt" 0 \
+  "$GUARDS" "$(emit_cmd_json 'supabase db push')" CLAUDE_PROJECT_DIR="$T3"
+run_test_args "v2.5.1 migration-slot: eigener lock wird erneuert (jünger als 1 min)" 0 \
+  bash -c "[ -n \"\$(find '$T3/.claude/state/migration.lock' -mmin -1)\" ]"
+echo "patrick" > "$T3/.claude/state/migration.lock"; setze_alter 1740 "$T3/.claude/state/migration.lock"
+run_test_stdin "v2.5.1 migration-slot: fremder lock mit 29 min blockt noch" 2 \
+  "$GUARDS" "$(emit_cmd_json 'supabase db push')" CLAUDE_PROJECT_DIR="$T3"
 FINDSTUB="$(mktemp -d)"
 printf '#!/bin/sh\necho "File not found - %s"\nexit 2\n' '$1' > "$FINDSTUB/find"; chmod +x "$FINDSTUB/find"
 echo "patrick" > "$T3/.claude/state/migration.lock"
