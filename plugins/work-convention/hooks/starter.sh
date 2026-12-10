@@ -55,8 +55,7 @@ if [ -n "$CACHE" ]; then
           V="$(basename "$P")"; INST_V="$V"
           if [ "$P" = "$EIGEN" ]; then :
           elif [ "$(dirname "$P")" != "$CACHE" ]; then GRUND="installPath außerhalb des Caches"
-          elif ! printf '%s' "$V" | grep -qE '^[0-9]+(\.[0-9]+){1,3}$' \
-               || ! printf '%s' "$EIGEN_V" | grep -qE '^[0-9]+(\.[0-9]+){1,3}$'; then GRUND="kein Versionsordner"
+          elif ! [[ "$V" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]] || ! [[ "$EIGEN_V" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]; then GRUND="kein Versionsordner"
           elif ! ver_ge "$V" "$EIGEN_V"; then GRUND="installiert ist älter (keine Rückstufung)"
           elif [ ! -f "$P/hooks/$NAME" ]; then GRUND="$NAME fehlt in $V"
           else ZIEL="$P"
@@ -70,7 +69,8 @@ fi
 # der Healthcheck zeigt den letzten Eintrag an.
 if [ -n "$GRUND" ]; then
   LOG="${HOME}/.claude/work-convention/starter.log"
-  ZEILE="eigen=$(basename "$EIGEN") installiert=$INST_V grund=$GRUND"
+  # Felder säubern: Ordnernamen könnten Zeilenumbrüche oder Fremdtext enthalten.
+  ZEILE="eigen=$(basename "$EIGEN" | tr -cd 'A-Za-z0-9._-' | head -c 40) installiert=$(printf '%s' "$INST_V" | tr -cd 'A-Za-z0-9._?-' | head -c 40) grund=$GRUND"
   if [ "$(tail -n 1 "$LOG" 2>/dev/null | cut -d' ' -f2-)" != "$ZEILE" ]; then
     mkdir -p "$(dirname "$LOG")" 2>/dev/null \
       && printf '%s %s\n' "$(date -u +%FT%TZ)" "$ZEILE" >> "$LOG" 2>/dev/null \

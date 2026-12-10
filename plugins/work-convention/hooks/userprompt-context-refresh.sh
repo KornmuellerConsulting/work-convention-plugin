@@ -42,7 +42,7 @@ START="${WORK_CONVENTION_START_ROOT:-}"
 if [ -n "$SID" ] && [ -n "$START" ] && [ -f "$START/.orphaned_at" ]; then
   MS="$(head -c 20 "$START/.orphaned_at" 2>/dev/null | tr -cd '0-9')"
   if [ -n "$MS" ]; then
-    TAGE=$(( ( $(date +%s) - MS / 1000 ) / 86400 ))
+    TAGE=$(( ( $(date +%s) - 10#$MS / 1000 ) / 86400 ))
     H="${HOME}/.claude/work-convention/sitzungen/$SID.hinweis"
     if [ "$TAGE" -ge 10 ] && [ "$(cat "$H" 2>/dev/null)" != "$(date +%F)" ]; then
       echo "⚠️ Diese Session läuft auf dem Plugin-Pfad von $(basename "$START"), den Claude Code in $(( 14 - TAGE > 0 ? 14 - TAGE : 0 )) Tag(en) löscht – danach fallen ihre Hooks und Wachen still aus. Bitte die Session neu starten bzw. die Claude-App neu öffnen."

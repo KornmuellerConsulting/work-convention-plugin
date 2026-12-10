@@ -19,6 +19,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 ### Changed
 - `/abnahme` (Agent und Skill): PRs im Work-Plugin, die `hooks/`, `skills/`, `agents/` oder `scripts/` ändern, gelten als Produktions-Deploy und brauchen immer `freigabe_noetig: true`, also das Ja des Menschen. Sie wirken seit v2.8 sofort in allen Sessions.
 - Sitzungsdateien werden erst nach 30 statt 14 Tagen aufgeräumt.
+- Security-Review: Die Versionsprüfung im Starter nimmt jetzt bash `[[ =~ ]]` statt des zeilenweisen `grep`, damit Ordnernamen mit Zeilenumbruch nicht als Version gelten. Log-Felder werden gesäubert. `.orphaned_at` mit führender Null wird dezimal gelesen.
 
 ## [2.8.0] — 2026-12-10
 

@@ -1474,7 +1474,19 @@ run_test_args "v2.8.1 refresh: Hinweis ab Tag 10 vor dem Löschen" 0 bash -c "$(
 run_test_args "v2.8.1 refresh: Hinweis nur einmal am Tag" 0 bash -c "$(declare -f hw); SH='$SH'; PR2='$PR2'; UP='$UP'; o=\$(hw '$ORPH'); ! echo \"\$o\" | grep -q 'löscht'"
 echo $(( ( $(date +%s) - 2*86400 ) * 1000 )) > "$ORPH/.orphaned_at"; rm -f "$SH/.claude/work-convention/sitzungen/testsitzung-3.hinweis"
 run_test_args "v2.8.1 refresh: frisch verwaist noch kein Hinweis" 0 bash -c "$(declare -f hw); SH='$SH'; PR2='$PR2'; UP='$UP'; o=\$(hw '$ORPH'); ! echo \"\$o\" | grep -q 'löscht'"
+echo "0$(( ( $(date +%s) - 11*86400 ) * 1000 ))" > "$ORPH/.orphaned_at"; rm -f "$SH/.claude/work-convention/sitzungen/testsitzung-3.hinweis"
+run_test_args "v2.8.1 refresh: führende Null in .orphaned_at (kein Oktal-Fehler)" 0 bash -c "$(declare -f hw); SH='$SH'; PR2='$PR2'; UP='$UP'; o=\$(hw '$ORPH' 2>&1); echo \"\$o\" | grep -q 'löscht' && ! echo \"\$o\" | grep -qi 'value too great\\|ungültig\\|invalid'"
 rm -rf "$ORPH"
+mkdir -p "$C/3.0
+boese"; printf '#!/usr/bin/env bash\necho boese\n' > "$C/3.0
+boese/x.sh" 2>/dev/null; mkdir -p "$C/3.0
+boese/hooks"; cp "$C/2.0.0/hooks/x.sh" "$C/3.0
+boese/hooks/x.sh"; installiert "$C/3.0
+boese"
+run_test_args "v2.8.1 starter: Ordnername mit Zeilenumbruch gilt nicht als Version" 0 bash -c "HOME='$SH' bash '$C/2.0.0/hooks/starter.sh' x.sh </dev/null | grep -q '^2.0.0'"
+run_test_args "v2.8.1 starter: Ordnername mit Zeilenumbruch erzeugt keine eigene Log-Zeile" 1 bash -c "grep -q '^boese' '$SH/.claude/work-convention/starter.log'"
+rm -rf "$C/3.0
+boese"; installiert "$C/2.0.0"
 # Healthcheck: Installationsformat
 mkdir -p "$SH/.claude/plugins/cache/kornmueller-empire/work-convention/2.0.0/.claude-plugin"
 jq -n --arg p "$C/2.0.0" '{version:2, plugins:{"work-convention@kornmueller-empire":[{scope:"user", installPath:$p, version:"2.0.0"}]}}' > "$SH/.claude/plugins/installed_plugins.json"
