@@ -14,8 +14,8 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 ### Changed
 - **Merge-Tor liest den Befehl wie die Shell** (`hooks/merge-tor.awk`, neu): Anführungszeichen, `\`, Zeilenfortsetzung, `$(…)`, Backticks, Kommentare, Here-Docs und Umleitungen werden wie von bash/zsh aufgelöst. Geprüft wird genau der PR, den `gh` bekäme. Ein Differenztest im Test-Runner vergleicht das mit echten bash- und zsh-Läufen.
 - **Zweite Quelle:** Neben der Urteilsdatei verlangt die Wache den GitHub-Commit-Status `abnahme` = success für den Head-Commit (kommt im selben `gh pr view`-Aufruf mit). Eine lokal geschriebene Urteilsdatei allein reicht nicht mehr. `/abnahme` setzt den Status ohnehin (Schritt 8).
-- `--auto` nur noch mit `--match-head-commit <sha>` des abgenommenen Commits. Ein angegebener `--match-head-commit` muss dem Head-Commit entsprechen. `--admin` wird geblockt, `--disable-auto` braucht keine Abnahme.
-- `/abnahme` mergt mit `--match-head-commit <sha>` (ausgeschrieben).
+- **Pflicht bei jedem Merge:** eine ausgeschriebene PR-Nummer/-URL und `--match-head-commit <sha>` des abgenommenen Commits. Fehlt der Commit, nennt die Meldung den SHA. GitHub lehnt dann jeden anderen Stand ab: Push kurz vor dem Merge, Branch-Wechsel (`gh pr checkout 7 && …`), anderes Repo/anderen Host, spätere Stände bei `--auto`. Ein angegebener `--match-head-commit` muss dem Head-Commit entsprechen. `--admin` wird geblockt, `--disable-auto` braucht keine Abnahme.
+- `/abnahme` und `/fertig` mergen mit `--match-head-commit <sha>` (ausgeschrieben).
 
 ### Fixed
 - **Umgehungen (Security-Review B4–B6) geschlossen:**
@@ -23,10 +23,17 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - `eval`, `bash -c`/`sh -c`, `env -C`, `xargs`, `sudo`/`command`, Variable statt `gh`, `gh alias set … merge`, Here-Doc an eine Shell und Merge in `$(…)`/Backticks/Subshell werden geblockt.
   - Ebenso geblockt: eine Shell-Funktion namens `gh`, Merge über die API (`…/pulls/<nr>/merge`, `mergePullRequest`, `enablePullRequestAutoMerge`, auch per curl), Variablen in den Merge-Argumenten und mehrstellige fd-Umleitungen (`42>datei`).
   - Ohne `jq` blockt die Wache jeden `gh`-Merge, statt offen zu bleiben. Secret- und Prod-Prüfungen laufen dann über den rohen Hook-Input. Fehlt `merge-tor.awk`, blockt sie ebenfalls.
+- **Nachgezogen nach der Security-Review dieses PRs (Ampel gelb, B1–B7):**
+  - Vorfilter liest ohne Zitate (`mer''ge`, `"mer"ge`, `mer\ge`), und jeder `gh`-Aufruf läuft durch den Leser.
+  - `-R`/`--repo` zählt auch vor `pr`.
+  - Klammer-Expansion/Platzhalter im ganzen Merge-Befehl sowie ein Unterbefehl als Variable werden geblockt.
+  - Ausgeführter Text (eval, `bash -c`, Here-Doc, Backticks, `${…}`) wird ohne Zitate gelesen, und `$X pr … merge` zählt wie gh.
+  - Ohne jq wird ohne Wortgrenzen geprüft (mehrzeilig, Tab).
+  - `enqueuePullRequest` und Befehle über 64 KB werden geblockt.
 - **Fehlalarme:** Maskierung und gemischte Anführungszeichen werden nicht mehr pauschal geblockt, und Befehlsteile nach dem Merge zählen nicht mehr. Beispiele: `… ; grep '"version"' x | grep "\|"`, Apostroph im Betreff, `2>&1`, Commit-Here-Doc mit Apostroph vor dem Merge. `gh pr view --json mergeable` und `gh pr comment --body "ready to merge"` bleiben unberührt.
 - Längentest der Arbeitsregeln misst jetzt die längste, neutrale Ausgabe ohne Operator (in Bytes, < 2000).
 - `pre-bash-guards.sh`: die übrigen SC2337-Stellen (`echo … | grep -q` unter `pipefail`) auf Here-Strings umgestellt.
-- 79 neue bzw. umgestellte Tests (289 gesamt; ohne zsh entfallen die 13 zsh-Differenzfälle).
+- 104 neue bzw. umgestellte Tests (314 gesamt; ohne zsh entfallen die 13 zsh-Differenzfälle).
 
 ### Changed (Arbeitsregeln)
 - **Sprache auch im sichtbaren Denken** (Wunsch von Justin, 10.12.2026): `session-start-regeln.sh` sagt jetzt „Deutsch in jeder Nachricht, Frage, Zusammenfassung und im sichtbaren Denken“. Damit die neutrale Ausgabe unter 2000 Zeichen bleibt, heißt es im Sprachrohr-Punkt kürzer „an die Session, die sie startete“; inhaltlich ist das dasselbe. Neutral sind es jetzt 1991 Bytes, mit Operator 1950–1955.

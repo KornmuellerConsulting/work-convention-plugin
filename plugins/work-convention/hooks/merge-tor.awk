@@ -14,7 +14,7 @@
 #   MENTION  1 = Merge in anderer Form (eval, bash -c, env, xargs, sudo,
 #              Variable statt gh, Alias, Text, Kommentar, Here-Doc …)
 #   für den (ersten) Merge-Teilbefehl:
-#   M_DEPTH M_SEP UNSAFE FDR ASSIGN_OTHER GHREPO GHREPO_F PR PR_F REPO REPO_F
+#   M_DEPTH M_SEP UNSAFE GLOB FDR ASSIGN_OTHER GHREPO GHREPO_F PR PR_F REPO REPO_F
 #   MATCH MATCH_F AUTO ADMIN DISABLE_AUTO ERW STRENG CD=<flags>\t<ziel>
 #   Wort-Flags: q = zitiert/maskiert, $ = Expansion ($, `…`, $(…)),
 #               g = Platzhalter (* ? [ {), ~ = Tilde am Wortanfang
@@ -204,33 +204,34 @@ function ghtok(t) {
   return t == "gh"
 }
 function clean(t) { sub(/[^A-Za-z0-9_.=\/-]+$/, "", t); return t }
-# c ab Wort k0 = "gh [Flags] pr [Flags] merge"? Liefert Index von "merge" oder 0.
+# c ab Wort k0 = "gh [Flags] pr [Flags] merge"? Liefert Index von "merge", 0 (kein
+# Merge) oder -1 (Unterbefehl unklar: $X, {a,b} … – könnte ein Merge sein).
+# -R/--repo zählt vor und nach "pr" (gh nimmt beides an).
 function ghmerge(c, k0,   k, t, seenpr) {
   PRE_REPO = ""; PRE_REPO_F = ""; seenpr = 0
   for (k = k0 + 1; k <= C_nw[c]; k++) {
     t = CW[c, k]
-    if (!seenpr) {
-      if (t == "pr") { seenpr = 1; continue }
-      if (t == "-R" || t == "--repo") { k++; continue }
-      if (t ~ /^-/) continue
-      return 0
-    }
-    if (t == "merge") return k
     if (t == "-R" || t == "--repo") { PRE_REPO = CW[c, k + 1]; PRE_REPO_F = CF[c, k + 1]; k++; continue }
     if (t ~ /^--repo=/) { PRE_REPO = substr(t, 8); PRE_REPO_F = CF[c, k]; continue }
     if (t ~ /^-R/) { PRE_REPO = substr(t, 3); sub(/^=/, "", PRE_REPO); PRE_REPO_F = CF[c, k]; continue }
     if (t ~ /^-/) continue
+    if (CF[c, k] ~ /[$g]/) return -1
+    if (!seenpr) { if (t == "pr") { seenpr = 1; continue }; return 0 }
+    if (t == "merge") return k
     return 0
   }
   return 0
 }
 # Nennt der Teilbefehl (als freier Text gelesen) "gh … pr … merge" oder "gh alias … merge"?
+# Text, den eine Shell später selbst ausführt (eval, bash -c, Here-Doc, `…`, ${…}),
+# wird ohne Zitate und \ gelesen; "$X pr … merge" zählt wie gh.
 function mentions(c,   k, all, m, toks, i, j, t, seenpr) {
   all = ""
   for (k = 1; k <= C_nw[c]; k++) all = all " " CW[c, k]
+  gsub(/["'\\]/, "", all)
   m = split(all, toks, /[ \t\n]+/)
   for (i = 1; i <= m; i++) {
-    if (!ghtok(toks[i])) continue
+    if (!ghtok(toks[i]) && toks[i] !~ /^[^ ]*[$`]/) continue
     if (clean(toks[i + 1]) == "alias") {
       for (j = i + 2; j <= m; j++) if (toks[j] ~ /merge/) return 1
       continue
@@ -259,6 +260,7 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
     na = nassign(c); w0 = na + 1
     if (w0 > C_nw[c]) continue
     if (isgh(c, w0) && (km = ghmerge(c, w0))) {
+      if (km < 0) { MENTION = 1; continue }
       MERGES++
       if (!m) { m = c; kmm = km; M_PRE_REPO = PRE_REPO; M_PRE_REPO_F = PRE_REPO_F; M_NA = na }
       continue
@@ -279,8 +281,8 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
   print "UNTERM=" UNTERM; print "MERGES=" MERGES; print "MENTION=" MENTION
   if (m) {
     print "M_DEPTH=" C_depth[m]; print "M_SEP=" C_sep[m]; print "FDR=" C_fdr[m]
-    UNSAFE = 0; ASSIGN_OTHER = 0; GHREPO = ""; GHREPO_F = ""
-    for (k = 1; k <= C_nw[m]; k++) if (CF[m, k] ~ /\$/) UNSAFE = 1
+    UNSAFE = 0; GLOB = 0; ASSIGN_OTHER = 0; GHREPO = ""; GHREPO_F = ""
+    for (k = 1; k <= C_nw[m]; k++) { if (CF[m, k] ~ /\$/) UNSAFE = 1; if (CF[m, k] ~ /g/) GLOB = 1 }
     for (k = 1; k <= M_NA; k++) {
       if (CW[m, k] ~ /^GH_REPO=/) { GHREPO = substr(CW[m, k], 9); GHREPO_F = CF[m, k] }
       else ASSIGN_OTHER = 1
@@ -317,7 +319,7 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
       }
       if (!havepr) { PR = t; PR_F = f; havepr = 1 }
     }
-    print "UNSAFE=" UNSAFE; print "ASSIGN_OTHER=" ASSIGN_OTHER
+    print "UNSAFE=" UNSAFE; print "GLOB=" GLOB; print "ASSIGN_OTHER=" ASSIGN_OTHER
     print "GHREPO=" GHREPO; print "GHREPO_F=" GHREPO_F
     print "PR=" PR; print "PR_F=" PR_F; print "REPO=" REPO; print "REPO_F=" REPO_F
     print "MATCH=" MATCH; print "MATCH_F=" MATCH_F

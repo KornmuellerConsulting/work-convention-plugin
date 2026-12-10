@@ -70,7 +70,7 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.5.0** (2026-12-10) — Merge-Wache gehärtet: liest den Befehl wie die Shell (`hooks/merge-tor.awk`, Differenztest gegen bash/zsh), verlangt zusätzlich den GitHub-Status `abnahme` = success, blockt Umgehungen (eval/`bash -c`/env/xargs/Variable/Alias, API-Merge, `--admin`, `--auto` ohne `--match-head-commit`, fehlendes jq) und schlägt nicht mehr auf Befehlsteile nach dem Merge an. Arbeitsregeln: Deutsch auch im sichtbaren Denken.
+**v2.5.0** (2026-12-10) — Merge-Wache gehärtet: liest den Befehl wie die Shell (`hooks/merge-tor.awk`, Differenztest gegen bash/zsh), verlangt zusätzlich den GitHub-Status `abnahme` = success, verlangt bei jedem Merge PR-Nummer und `--match-head-commit <sha>`, blockt Umgehungen (eval/`bash -c`/env/xargs/Variable/Alias, API-Merge, `--admin`, fehlendes jq) und schlägt nicht mehr auf Befehlsteile nach dem Merge an. Arbeitsregeln: Deutsch auch im sichtbaren Denken.
 
 Davor **v2.4.0** (2026-12-10) — Ein Plugin für zwei: gemeinsame Arbeitsregeln per SessionStart-Hook (`session-start-regeln.sh`, Operator-Name aus `operator`), Skills personenneutral (`<Mensch>`/`<Partner>`), Healthcheck prüft Modell Opus + Aufwand hoch.
 

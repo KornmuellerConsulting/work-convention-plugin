@@ -199,31 +199,38 @@ fi
 # vorangestellte `cd <ordner> &&`. Nichts ermittelbar = harter Block.
 # Neuer Push = neuer SHA = neue Abnahme.
 # Abschalten pro Repo (Ausnahmefall): WORK_CONVENTION_MERGE_TOR=off in der .env.
-if grep -qi 'merge' <<<"$CMD"; then
+# Vorfilter auf dem Text ohne Zitate/Maskierung (mer''ge, "mer"ge, mer\ge zählen);
+# jedes gh läuft durch den Leser (gh pr $X …, gh pr mer${x}ge).
+NACKT=$(printf '%s' "$CMD" | tr -d "\"'\\\\")
+if grep -qiE 'merge|(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)' <<<"$NACKT"; then
   TOR="${WORK_CONVENTION_MERGE_TOR:-}"
   if [ -z "$TOR" ] && [ -f "$PROJECT_DIR/.env" ]; then
     TOR=$(sed -n 's/^WORK_CONVENTION_MERGE_TOR=//p' "$PROJECT_DIR/.env" 2>/dev/null | head -1 | tr -d '"'"'")
   fi
   if [ "$TOR" != "off" ]; then
     GRUND=""; PRUEFEN=""
-    # Grobe Sicht ohne Zitate und Maskierung – für Regeln, die keinen Parser brauchen.
-    NACKT=$(printf '%s' "$CMD" | tr -d "\"'\\\\")
-    GH_NAH=""
+    # NACKT = grobe Sicht ohne Zitate und Maskierung – für Regeln ohne Parser.
+    GH_NAH=""; GH_ROH=""
+    grep -qi 'merge' <<<"$NACKT" && grep -q 'gh' <<<"$NACKT" && GH_ROH=1
     if grep -qE '(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)' <<<"$NACKT" \
        && grep -qE '(^|[^[:alnum:]_-])merge([^[:alnum:]_-]|$)' <<<"$NACKT"; then
       GH_NAH=1
     fi
-    if grep -qE 'pulls/[^/[:space:]]+/merge([^[:alnum:]_-]|$)|mergePullRequest|enablePullRequestAutoMerge' <<<"$NACKT"; then
-      GRUND="Merge über die GitHub-API (…/pulls/<nr>/merge, mergePullRequest) ist gesperrt – nur gh pr merge mit Abnahme."
+    if grep -qE 'pulls/[^/[:space:]]+/merge([^[:alnum:]_-]|$)|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest' <<<"$NACKT"; then
+      GRUND="Merge über die GitHub-API (…/pulls/<nr>/merge, mergePullRequest, enqueuePullRequest) ist gesperrt – nur gh pr merge mit Abnahme."
     elif grep -qE '(^|[^[:alnum:]_])function[[:space:]]+gh([^[:alnum:]_.-]|$)|(^|[^[:alnum:]_.-])gh[[:space:]]*\([[:space:]]*\)' <<<"$NACKT"; then
       GRUND="Shell-Funktion namens gh im selben Befehl – gh nicht umdefinieren."
     elif [ -z "$HAVE_JQ" ]; then
-      [ -n "$GH_NAH" ] && GRUND="jq fehlt – das Merge-Tor kann nicht prüfen und blockt (brew install jq bzw. apt-get install jq)."
+      # Roher JSON-Input: \n/\t zerstören Wortgrenzen -> ohne Grenzen prüfen.
+      [ -n "$GH_ROH" ] && GRUND="jq fehlt – das Merge-Tor kann nicht prüfen und blockt (brew install jq bzw. apt-get install jq)."
+    elif [ "${#CMD}" -gt 65536 ]; then
+      # Sehr lange Befehle liest der Leser zu langsam (Hook-Timeout = offen).
+      [ -n "$GH_ROH" ] && GRUND="Befehl über 64 KB mit gh und merge – Merge als eigenen, kurzen Befehl ausführen."
     else
       PRUEFEN=1
     fi
 
-    OK=""; UNTERM=0; MERGES=0; MENTION=0; M_DEPTH=0; UNSAFE=0; FDR=0; ASSIGN_OTHER=0
+    OK=""; UNTERM=0; MERGES=0; MENTION=0; M_DEPTH=0; UNSAFE=0; GLOB=0; FDR=0; ASSIGN_OTHER=0
     GHREPO=""; GHREPO_F=""; PR_NR=""; PR_F=""; REPO=""; REPO_F=""; MATCH=""; MATCH_F=""
     AUTO=0; ADMIN=0; DISABLE_AUTO=0; ERW=0; STRENG=0; CDS=""
     if [ -n "$PRUEFEN" ]; then
@@ -234,6 +241,7 @@ if grep -qi 'merge' <<<"$CMD"; then
           OK=*) OK="$_w" ;;              UNTERM=*) UNTERM="$_w" ;;
           MERGES=*) MERGES="$_w" ;;      MENTION=*) MENTION="$_w" ;;
           M_DEPTH=*) M_DEPTH="$_w" ;;    UNSAFE=*) UNSAFE="$_w" ;;
+          GLOB=*) GLOB="$_w" ;;
           FDR=*) FDR="$_w" ;;            ASSIGN_OTHER=*) ASSIGN_OTHER="$_w" ;;
           GHREPO=*) GHREPO="$_w" ;;      GHREPO_F=*) GHREPO_F="$_w" ;;
           PR=*) PR_NR="$_w" ;;           PR_F=*) PR_F="$_w" ;;
@@ -247,7 +255,8 @@ $_w" ;;
         esac
       done < <(printf '%s' "$CMD" | LC_ALL=C awk -f "$AWK_PROG" 2>/dev/null)
       PLATZHALTER=""
-      case "$PR_F$REPO_F$MATCH_F$GHREPO_F" in *g*|*'~'*) PLATZHALTER=1 ;; esac
+      [ "$GLOB" = 1 ] && PLATZHALTER=1
+      case "$PR_F$REPO_F$MATCH_F$GHREPO_F" in *'~'*) PLATZHALTER=1 ;; esac
       if [ "$OK" != 1 ]; then
         PRUEFEN=""
         [ -n "$GH_NAH" ] && GRUND="Befehl nicht lesbar (merge-tor.awk fehlt oder scheitert) – Merge-Tor blockt sicherheitshalber."
@@ -268,13 +277,13 @@ $_w" ;;
       elif [ "$FDR" = 1 ]; then
         GRUND="Mehrstellige Zahl direkt vor einer Umleitung (z. B. 42>datei) – Leerzeichen setzen."
       elif [ -n "$PLATZHALTER" ]; then
-        GRUND="Platzhalter (* ? [ { ~) in PR, Repo oder Commit – ausschreiben."
+        GRUND="Platzhalter oder Klammer-Expansion (* ? [ { ~) im Merge-Befehl – ausschreiben."
       elif [ "$ADMIN" = 1 ]; then
         GRUND="--admin umgeht die Regeln des Repos – nie verwenden."
       elif [ "$DISABLE_AUTO" = 1 ] && [ "$AUTO" != 1 ]; then
         PRUEFEN=""                      # schaltet nur Auto-Merge ab
-      elif [ "$AUTO" = 1 ] && [ -z "$MATCH" ]; then
-        GRUND="--auto nur mit --match-head-commit <sha> des abgenommenen Commits – sonst mergt GitHub später einen ungeprüften Stand."
+      elif [ -z "$PR_NR" ]; then
+        GRUND="PR-Nummer oder -URL angeben – ohne sie mergt gh den PR des gerade ausgecheckten Branches."
       elif [ -n "$GHREPO" ] && ! grep -qE '^[A-Za-z0-9._/-]+$' <<<"$GHREPO"; then
         GRUND="GH_REPO=… nicht eindeutig – -R <owner/repo> verwenden."
       fi
@@ -370,6 +379,10 @@ DIRS
         GRUND="Außenwirkung: Abnahme bestanden, aber die Freigabe des Menschen fehlt."
       elif [ "$STATUS" != "SUCCESS" ]; then
         GRUND="GitHub-Status 'abnahme' für Commit ${SHA:0:10} ist ${STATUS:-FEHLT} (nötig: success) – /abnahme setzt ihn nach BESTANDEN."
+      elif [ -z "$MATCH" ]; then
+        # Pflicht bei jedem Merge: GitHub lehnt dann jeden anderen Stand ab
+        # (Push kurz vorher, Branch-Wechsel, anderes Repo/Host, --auto).
+        GRUND="--match-head-commit fehlt – an den Merge anhängen: --match-head-commit $SHA"
       fi
     fi
 
