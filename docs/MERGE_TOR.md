@@ -25,7 +25,7 @@
     - der Merge-Text in `echo`, Kommentar oder Here-Doc (Text, der ihn nur erwähnt, per `-F`/`--body-file` aus einer Datei);
     - Variablen/`$(…)` in den Merge-Argumenten (Text per `--body-file`);
     - andere Zuweisungen als `GH_REPO=` vor `gh`, Platzhalter oder Klammer-Expansion (`{-R,x}`) im Merge-Befehl, mehrstellige fd-Umleitung (`42>datei`), offene Anführungszeichen;
-    - ein Unterbefehl als Variable (`gh $X 7`, `gh pr mer${x}ge`) und Indirektion im selben Befehl (`$G $P $M 7`, Funktion mit `gh pr "$@"`, `xargs gh`, Schleife mit `gh $a $b`), **sofern das Wort „merge“ im Befehlstext steht** (siehe Grenzen);
+    - ein Unterbefehl als Variable (`gh $X 7`, `gh pr mer${x}ge`) und Indirektion im selben Befehl (`$G $P $M 7`, Funktion mit `gh pr "$@"`, `xargs gh`, Schleife mit `gh $a $b`), **sofern „merge“ als eigenes Wort im Befehlstext steht** (seit v2.5.2 nicht mehr als Teil eines Pfads wie `…/migrate-020-merge-wache/` oder `/tmp/merge-x`; siehe Grenzen);
     - Merge über die API (`…/pulls/<nr>/merge`, auch mit Variable im Pfad, `mergePullRequest`, `enablePullRequestAutoMerge`, `enqueuePullRequest`, auch per curl);
     - Befehle über 64 KB, die gh und merge enthalten (der Leser wäre zu langsam).
   - **Pflicht bei jedem Merge (seit v2.5.0):** eine ausgeschriebene PR-Nummer oder -URL und `--match-head-commit <sha>` des abgenommenen Commits. Fehlt der Commit, nennt die Meldung den passenden SHA. Damit lehnt GitHub selbst jeden anderen Stand ab, etwa einen Push kurz vor dem Merge, einen Branch-Wechsel, ein anderes Repo/einen anderen Host oder einen späteren Stand bei `--auto`.
@@ -36,7 +36,7 @@
   - **Grenzen:** Eine Textprüfung sieht Folgendes nicht sicher:
     - Aliasse oder Funktionen aus dem Shell-Snapshot der Session;
     - Indirektion in Skript-Dateien oder über Variablen aus früheren Befehlen;
-    - ein Wort „merge“, das erst **zur Laufzeit zusammengesetzt** wird (`G=gh; M=mer; $G pr ${M}ge 7`, Funktion `f $(printf mer)ge 7`, base64, `\x65`). Dann erkennt die Wache keinen Merge, und auch die Pflicht zu `--match-head-commit` greift nicht.
+    - ein Wort „merge“, das erst **zur Laufzeit zusammengesetzt** wird (`G=gh; M=mer; $G pr ${M}ge 7`, Funktion `f $(printf mer)ge 7`, base64, `\x65`) oder aus einem längeren Wort herausgeschnitten wird (`M=merge-x; $G pr ${M%-x} 7`). Dann erkennt die Wache keinen Merge, und auch die Pflicht zu `--match-head-commit` greift nicht.
 
     Die harte Grenze ist das Ruleset auf GitHub (unten). Es verlangt den Status `abnahme` für den Head, egal wie gemergt wird. Die Wache fängt eilige und versehentliche Formen ab, gegen bewusstes Verschleiern schützt nur das Ruleset.
   - Ausnahme pro Repo: `WORK_CONVENTION_MERGE_TOR=off` in der `.env` (nur bewusst, mit Decision-Block).

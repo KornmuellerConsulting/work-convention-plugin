@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.5.1** (2026-12-10) — Migrations-Slot läuft über das Datei-Alter ab statt per Hintergrund-`sleep 1800` (kein Prozess-Leck mehr).
+**v2.5.2** (2026-12-10) — Merge-Wache ohne Fehlalarm bei „merge“ nur im Pfad (`$var`- und `[`-Befehle).
+
+Davor **v2.5.1** (2026-12-10) — Migrations-Slot läuft über das Datei-Alter ab statt per Hintergrund-`sleep 1800` (kein Prozess-Leck mehr).
 
 Davor **v2.5.0** (2026-12-10) — Merge-Wache gehärtet: liest den Befehl wie die Shell (`hooks/merge-tor.awk`, Differenztest gegen bash/zsh), verlangt zusätzlich den GitHub-Status `abnahme` = success, verlangt bei jedem Merge PR-Nummer und `--match-head-commit <sha>`, blockt Umgehungen (eval/`bash -c`/env/xargs/Variable/Alias, API-Merge, `--admin`, fehlendes jq) und schlägt nicht mehr auf Befehlsteile nach dem Merge an. Arbeitsregeln: Deutsch auch im sichtbaren Denken.
 

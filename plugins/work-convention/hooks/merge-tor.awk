@@ -24,7 +24,11 @@
 
 END {
   N = length(S); ncmd = 0; UNTERM = 0
-  T = S; gsub(/["'\\]/, "", T); HASMERGE = (tolower(T) ~ /merge/)    # merge irgendwo (ohne Zitate)
+  # merge als eigenes Wort irgendwo (ohne Zitate/Maskierung). Seit v2.5.2 nur als
+  # Wort: Pfade wie …/migrate-020-merge-wache/ oder /tmp/merge-x lösten sonst bei
+  # jedem $var- oder [-Befehl einen Fehlalarm aus. Teile davon zur Laufzeit
+  # herauszuschneiden (${M%-x}) zählt wie Zusammensetzen – siehe MERGE_TOR.md.
+  T = S; gsub(/["'\\]/, "", T); HASMERGE = (tolower(T) ~ /(^|[^a-z0-9_-])merge([^a-z0-9_-]|$)/)
   tok(1, 0, 0, 0)
   analyse()
 }
@@ -279,7 +283,8 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
     }
     if (mentions(c)) { MENTION = 1; continue }
     t0 = CW[c, w0]
-    if (CF[c, w0] ~ /[$g]/) {                                             # $G pr merge …, $X 7
+    # [ und [[ sind Test-Befehle und führen nichts aus – kein Merge-Verdacht.
+    if (CF[c, w0] ~ /[$g]/ && t0 != "[" && t0 != "[[") {                                             # $G pr merge …, $X 7
       if (HASMERGE) MENTION = 1
       for (k = w0 + 1; k <= C_nw[c]; k++) if (CW[c, k] ~ /(^|[^A-Za-z0-9_-])merge([^A-Za-z0-9_-]|$)/) MENTION = 1
       continue

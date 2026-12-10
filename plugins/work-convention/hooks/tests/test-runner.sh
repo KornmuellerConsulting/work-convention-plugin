@@ -1082,6 +1082,23 @@ diff_case "Zeilenfortsetzung" "$PRM \\
 ""merge 42"
 diff_case "Kurzflag mit Wert" "$MERGE -b 7 42"
 diff_case "Folgebefehl mit Zitaten" "$MERGE 42 ; echo '\"' \"'\""
+
+# ---------- v2.5.2: kein Fehlalarm bei "merge" nur im Pfad (PLUGIN-005) ----------
+# Gefunden im Security-Review von PR #12: Ein Worktree-Pfad …-merge-wache-… plus ein
+# Teilbefehl, der mit $var oder [ beginnt, blockte als "Merge in unklarer Form".
+MP="/a/migrate-020-""merge-wache-repo"
+run_test_stdin "v2.5.2 merge-tor: \$var-Befehl mit merge nur im Pfad erlaubt" 0 "$GUARDS" "$(cmd_json "W=$MP; \$alt")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5.2 merge-tor: [ -Test mit merge nur im Pfad erlaubt" 0 "$GUARDS" "$(cmd_json "[ -d $MP ] && ls $MP")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5.2 merge-tor: [[ -Test mit Variable und merge-Pfad erlaubt" 0 "$GUARDS" "$(cmd_json "[[ \$a = x ]] && cd $MP && gh pr view 3")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5.2 merge-tor: Schleifenvariable im merge-Pfad erlaubt" 0 "$GUARDS" "$(cmd_json "for d in a b; do \$CMD $MP/\$d; done")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5.2 merge-tor: /tmp/merge-x mit \$var erlaubt" 0 "$GUARDS" "$(cmd_json "D=/tmp/""merge-x; \$EDITOR \$D/a")" "${TOR_ENV[@]}"
+# Weiter geblockt: merge als eigenes Wort neben $var/{ … }/xargs
+run_grund "v2.5.2 merge-tor: M=merge + \$G pr \$M blockt weiter" "unklarer Form" "$(cmd_json "M=""merge; \$G pr \$M 7")" "${TOR_ENV[@]}"
+run_grund "v2.5.2 merge-tor: merge-Pfad + \$G pr merge blockt weiter" "unklarer Form" "$(cmd_json "cd $MP && \$G pr ""merge 7")" "${TOR_ENV[@]}"
+run_grund "v2.5.2 merge-tor: M=mer''ge maskiert blockt weiter" "unklarer Form" "$(cmd_json "M=mer''ge; \$G pr \$M 7")" "${TOR_ENV[@]}"
+run_grund "v2.5.2 merge-tor: { gh pr merge } blockt weiter" "unklarer Form" "$(cmd_json "{ $MERGE 7; }")" "${TOR_ENV[@]}"
+run_grund "v2.5.2 merge-tor: echo merge | xargs gh pr blockt weiter" "unklarer Form" "$(cmd_json "echo ""merge 7 | xargs gh pr")" "${TOR_ENV[@]}"
+run_grund "v2.5.2 merge-tor: [ … ] && gh pr merge blockt (Vorspann)" "Vorspann" "$(cmd_json "[ -d $MP ] && $MERGE 7")" "${TOR_ENV[@]}"
 rm -rf "$TOR" "$FREMD"
 
 # ---------- v2.3: HQ-Anker + HQ-Kontext ----------
