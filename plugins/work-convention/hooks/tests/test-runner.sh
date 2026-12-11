@@ -26,6 +26,9 @@ while [ $# -gt 0 ]; do
 done
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Abnahme b232e67: Der Runner darf im Repo, aus dem er läuft, nichts ändern (Dateien, Index, Branches).
+_aufrufer() { git -C "$HOOK_DIR" status --porcelain --untracked-files=all 2>/dev/null; git -C "$HOOK_DIR" for-each-ref --format='%(refname) %(objectname)' refs/heads 2>/dev/null; }
+_AUFRUFER_VOR="$(_aufrufer)"
 PLUGIN_DIR="$(cd "$HOOK_DIR/.." && pwd)"
 PASS=0; FAIL=0
 # v2.9.1: alle mktemp-Ordner dieses Laufs unter einem Lauf-Ordner, der am Ende weg ist
@@ -1533,7 +1536,7 @@ opfer"
 run_test_args "v2.10.2 aufraeumen: Name mit Zeilenumbruch -> uebersprungen, relativer Ordner bleibt" 0 bash -c "cd '$V/neu' && HOME='$V/home' bash \"\$HQALT\" aufraeumen >/dev/null 2>&1; test -f '$V/neu/opfer/datei'"
 # MUSS (Security-Review 569751b): gestagte Inhalte ueberleben gc auch bei Merge-Konflikt und index.lock (stash create scheitert dort)
 _gcx() { git -C "$1/haupt" -c gc.reflogExpire=now -c gc.reflogExpireUnreachable=now gc -q --prune=now; }
-V="$(_vr alt neu)"; ( cd "$V/alt" && echo basis > k.txt && git add k.txt && git -c user.name=t -c user.email=t@t commit -qm k && git checkout -q -b tmp && echo nur-tmp > k.txt && git -c user.name=t -c user.email=t@t commit -qam t && git checkout -q hq-alt && echo ours > k.txt && git -c user.name=t -c user.email=t@t commit -qam o && git -c user.name=t -c user.email=t@t merge -q tmp; git branch -q -D tmp; echo nur-gestagt > s.txt && git add s.txt ) >/dev/null 2>&1
+V="$(_vr alt neu)"; ( [ -n "$V" ] && cd "$V/alt" || exit 1; echo basis > k.txt && git add k.txt && git -c user.name=t -c user.email=t@t commit -qm k && git checkout -q -b tmp && echo nur-tmp > k.txt && git -c user.name=t -c user.email=t@t commit -qam t && git checkout -q hq-alt && echo ours > k.txt && git -c user.name=t -c user.email=t@t commit -qam o && git -c user.name=t -c user.email=t@t merge -q tmp; git branch -q -D tmp && echo nur-gestagt > s.txt && git add s.txt ) >/dev/null 2>&1
 KB="$(git -C "$V/alt" ls-files -s k.txt | awk '$3 == 3 { print $2 }')"; SB="$(git -C "$V/alt" rev-parse :s.txt)"
 run_test_args "v2.10.2 verschieben: Merge-Konflikt + gestagte Datei -> nach gc --prune=now beide Blobs erhalten (MUSS)" 0 bash -c "$(declare -f _vx _snap _vok _gcx); test -n '$KB' && ! git -C '$V/alt' stash create >/dev/null 2>&1 && _vok '$V' alt neu && _gcx '$V' && git -C '$V/haupt' cat-file -e '$KB' && git -C '$V/haupt' cat-file -e '$SB' && test \"\$(git -C '$V/haupt' cat-file -p '$KB')\" = nur-tmp"
 V="$(_vr alt neu)"; ( cd "$V/alt" && echo nur-gestagt-lock > l.txt && git add l.txt && touch "$(git rev-parse --path-format=absolute --git-dir)/index.lock" ) >/dev/null 2>&1; LB="$(git -C "$V/alt" ls-files -s l.txt | awk '{ print $2 }')"
@@ -1813,6 +1816,20 @@ for agent_file in "$AGENT_DIR"/*.md; do
     FAIL=$((FAIL+1))
   fi
 done
+
+# Abnahme b232e67: Aufrufer-Repo unverändert (in CI = git status --porcelain leer)
+if [ "$(_aufrufer)" = "$_AUFRUFER_VOR" ]; then
+  echo "  ✅ Runner hat im Aufrufer-Repo nichts verändert (Status, Index, Branches)"; PASS=$((PASS+1))
+else
+  echo "  ❌ Runner hat im Aufrufer-Repo etwas verändert:"; diff <(printf '%s\n' "$_AUFRUFER_VOR") <(_aufrufer) | sed 's/^/     /'; FAIL=$((FAIL+1))
+fi
+if [ -n "${CI:-}" ]; then
+  if [ -z "$(git -C "$HOOK_DIR" status --porcelain --untracked-files=all 2>/dev/null)" ]; then
+    echo "  ✅ CI: git status --porcelain im Aufrufer-Repo leer"; PASS=$((PASS+1))
+  else
+    echo "  ❌ CI: git status --porcelain im Aufrufer-Repo nicht leer"; git -C "$HOOK_DIR" status --porcelain --untracked-files=all | sed 's/^/     /'; FAIL=$((FAIL+1))
+  fi
+fi
 
 echo ""
 echo "Total: $((PASS+FAIL))"
