@@ -1580,6 +1580,16 @@ printf '# HQ \033[31mrot\001x\nSession-ID: x · Worktree: %s · Branch: claude/f
 run_test_args "v2.10.2 (PLUGIN-027) hq-anker: Steuerzeichen aus Kopfzeile der fremden HQ.md entfernt" 0 bash -c "$(declare -f _ank); o=\$(_ank startup); echo \"\$o\" | grep -q 'gehört zu HQ' && ! printf '%s' \"\$o\" | LC_ALL=C grep -q \$'\\033'"
 _ha "$(printf 'a%.0s' $(seq 116))äb" "Session-ID: x · Worktree: $HA · Branch: claude/fremd · Projekt: x"
 run_test_args "v2.10.2 (PLUGIN-027) hq-anker: Kappen bei 120 Bytes zerschneidet kein UTF-8-Zeichen (auch unter LC_ALL=C)" 0 bash -c "$(declare -f _ank); o=\$(LC_ALL=C _ank startup); echo \"\$o\" | grep -q 'gehört zu HQ aaaa' && printf '%s' \"\$o\" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 && ! echo \"\$o\" | grep -q 'äb'"
+# Abnahme 569751b: detached HEAD und unlesbare Zeile 2
+_ha "Detached Fremd" "Session-ID: x · Worktree: /ganz/anderer/ordner · Branch: claude/hq-work-plugin-5753df · Projekt: x"; git -C "$HA" checkout -q --detach
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: detached HEAD + fremder Worktree -> warnt trotzdem (Pfad-Zeile), kein Inhalt" 0 bash -c "$(declare -f _ank); o=\$(_ank startup); echo \"\$o\" | grep -qF \"HQ.md hier nennt in Zeile 2 den Ordner /ganz/anderer/ordner, diese Session liegt in \$HA (detached HEAD, Branch nicht prüfbar).\" && ! echo \"\$o\" | grep -q 'Stand-Detached' && ! echo \"\$o\" | grep -q 'Du bist diese HQ'"
+_ha "Detached Eigen" "Session-ID: x · Worktree: $HA · Branch: claude/irgendwas · Projekt: x"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: detached HEAD + eigener Worktree, anderer Branch in Zeile 2 -> laedt (Branch nicht pruefbar)" 0 bash -c "$(declare -f _ank); o=\$(_ank startup); echo \"\$o\" | grep -q 'Stand-Detached Eigen' && ! echo \"\$o\" | grep -q '⚠️'"
+git -C "$HA" checkout -q claude/hq-work-plugin-5753df
+printf '# HQ Kaputt\n\377\376\001Branch\nWorktree\n## Lage\nStand-Kaputt\n' > "$HA/HQ.md"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: unlesbare Zeile 2 (Binaerbytes, keine Felder) -> laedt wie bisher, kein Fehlalarm" 0 bash -c "$(declare -f _ank); o=\$(_ank startup); echo \"\$o\" | grep -q 'Stand-Kaputt' && ! echo \"\$o\" | grep -q '⚠️'"
+_ha "Leerfeld" "Session-ID: x · Worktree:  · Branch:  · Projekt: x"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: Zeile 2 mit leeren Feldern -> laedt wie bisher" 0 bash -c "$(declare -f _ank); _ank startup | grep -q 'Stand-Leerfeld'"
 rm -rf "$(dirname "$HA")" 2>/dev/null
 rm -rf "$HQU"
 

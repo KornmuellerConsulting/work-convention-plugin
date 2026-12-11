@@ -59,9 +59,12 @@ if [ -n "$_FREMD_B" ]; then
   exit 0
 fi
 if [ -n "$_FREMD_W" ]; then
-  # Gleicher Branch, anderer Ordner: meist verschoben oder umbenannt – oder eine Kopie.
-  printf '⚠️ HQ.md hier nennt in Zeile 2 den Ordner %s, diese Session liegt in %s (Branch %s passt). Nicht übernehmen, bis Zeile 2 geprüft und berichtigt ist, außer ein Wechsel-Brief verlangt es.\n' \
-    "$(printf '%s' "$_Z2_WT" | _saeubern)" "$(printf '%s' "$_IST" | _saeubern)" "$(printf '%s' "$BRANCH" | _saeubern)"
+  # Gleicher Branch (oder detached HEAD, dann ist der Branch nicht prüfbar), anderer Ordner:
+  # meist verschoben oder umbenannt – oder eine Kopie. Auch bei detached HEAD wird gewarnt.
+  if [ "$BRANCH" = "HEAD" ] || [ -z "$BRANCH" ]; then _BTXT="detached HEAD, Branch nicht prüfbar"
+  else _BTXT="Branch $(printf '%s' "$BRANCH" | _saeubern) passt"; fi
+  printf '⚠️ HQ.md hier nennt in Zeile 2 den Ordner %s, diese Session liegt in %s (%s). Nicht übernehmen, bis Zeile 2 geprüft und berichtigt ist, außer ein Wechsel-Brief verlangt es.\n' \
+    "$(printf '%s' "$_Z2_WT" | _saeubern)" "$(printf '%s' "$_IST" | _saeubern)" "$_BTXT"
   exit 0
 fi
 
