@@ -38,12 +38,30 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - **MUSS 1, Subagenten:** PreToolUse im Subagenten meldet den Haupt-`transcript_path`, das `tool_result` steht aber in `<transkript>/subagents/agent-<agent_id>.jsonl`. Ohne Fix kam ein Fehl-Push für längst fertige Aufrufe. Jetzt merkt sich der Marker `agent_id` und sucht dort mit.
   - **MUSS 2, gleichzeitige Ereignisse:** Vorher ergaben 6 parallele Ereignisse 2 Prüfer und 2 Pushes. Jetzt startet ein Prüfer nur mit der Sperre `warten-<session>.lock` (`mkdir`, atomar). Gepusht wird nur nach einem erfolgreichen `mv` des Markers. Der Prüfer gibt nur die eigene Sperre frei.
   - **Verwaiste Sperre:** Sie zählt nur, wenn die PID lebt **und** ihre Kommandozeile der Prüfer für genau diesen Marker ist. Eine wiederverwendete PID blockt nicht mehr.
-  - **Parallele MCP-Aufrufe:** Der Marker führt bis zu 20 offene `tool_use_id`s. Hängt ein früherer Aufruf, kommt der Push trotzdem.
+  - **Parallele MCP-Aufrufe:** Hängt ein früherer Aufruf, kommt der Push trotzdem. Seit Runde 2 liegt dafür je ID eine eigene Datei vor (siehe unten).
   - **`hooks.json`:** Der Befehl endet auf `|| true`. Ein Syntaxfehler oder eine abgeschnittene Datei (bash exit 2) blockt so nie die MCP-Aufrufe. `async: true` ist für PreToolUse nicht belegt und wird deshalb nicht genutzt.
   - **Ohne jq oder bei fremdem Ereignis:** exit 0, kein Marker, kein Push. Die Eingabe liest ein einziger jq-Lauf statt sechs.
   - **AskUserQuestion-Text:** „AskUserQuestion wartet auf deine Antwort“.
   - **`scripts/notify-ntfy.sh`:** Der Text geht per `printf '%s' | curl --data-binary @-`, damit ein führendes `@` keine Datei liest. Das Problem bestand schon vorher.
   - **Test-Runner:** „ohne Topics“ entfernt `NTFY_TOPIC_*` und `CLAUDE_PLUGIN_OPTION_NTFY_TOPIC_*`. Neue Tests: Subagent (mit und ohne Ergebnis), 6 parallele Ereignisse, zwei Aufrufe mit hängendem ersten, verwaiste Sperre, ohne jq, fremdes Ereignis, kaputte Eingabe, abgeschnittene Datei, `@`-Text.
+- **Nachbesserung nach Abnahme #36, Runde 2 – einfacherer Aufbau statt feinerer Sperren:**
+  - **Zustand je Session in `.claude/state/warten-<session>/`:**
+    - `ids/<tool_use_id>`: je offener Aufruf eine eigene Datei, atomar angelegt und gelöscht. Ein Neuschreiben des Markers entfällt, gleichzeitige Ereignisse verlieren keine ID mehr. Vorher kamen bei 30 Sessions mit je 6 Aufrufen, von denen 1 hing, nur 8 von 30 Pushes.
+    - `notif`: die Rückfrage, getrennt von den IDs. Bleibt eine `permission_prompt` offen und ruft ein Subagent ein MCP-Werkzeug mit sofortigem Ergebnis auf, kommt wieder 1 Push wie auf main (vorher 0). Eine Rückfrage löscht keine IDs mehr.
+    - `lock/`: PID-Datei und Herzschlag. Der Prüfer erneuert die mtime alle ≤ 30 s. Die Sperre ist verwaist, wenn die PID nicht lebt oder der Herzschlag älter als 90 s ist. Kein ps-Abgleich mehr, also auch kein Problem mit Umlauten im Pfad (vorher 40 Ereignisse → 40 Prüfer). Das Ereignis schreibt die PID sofort.
+  - **Ein Push je Wartephase:** Ist eine Rückfrage oder eine ID ≥ 5 min offen, geht ein Push. Danach gilt alles bis dahin Offene als gemeldet (`ids/<id>.gemeldet`, nach 24 h ohne Ergebnis aufgeräumt). Eine neue Wartephase beginnt erst mit einem neuen Ereignis.
+  - **Startfehler:** Lebt der Prüfer nach 0,2 s nicht (z. B. wenn perl kaputt ist), folgt ein zweiter Start per `nohup`.
+  - **Fehler bei Dateioperationen:** Der Prüfer wartet 1 s und endet nach 3 Fehlern. Lässt sich nach dem Push nichts abräumen, endet er sofort statt erneut zu pushen. Vorher lief eine Endlosschleife, 32 Durchläufe in 3 s.
+  - **Test-Runner:** `|| true` ist nur noch für `notification-push.sh` erlaubt. Ein Gegentest prüft, dass `pre-bash-guards.sh` und `pre-edit-guards.sh` es nie bekommen. Der curl-Stub läuft ohne `NTFY_TOKEN`.
+  - **`plugin.json`:** `push_wenn_wartet` sagt jetzt „nach 5 min“ statt „sobald“.
+  - **Neue Tests (Phase 2, eigene Wartezeit):**
+    - 30 Sessions × 6 parallele Aufrufe → 30 von 30 Pushes
+    - Rückfrage plus Subagent-MCP → 1 Push
+    - MCP hängt, danach Rückfrage → 1
+    - Umlaut-Pfad mit 10 Ereignissen → 1
+    - schreibgeschützter Ordner → exit 0, kein Push
+    - nicht abräumbar → höchstens 1 Push, Prüfer beendet
+    - Startfehler → 1
 - **Keine Cron-Wache in der HQ:** Der Hook deckt den Fall deterministisch und ohne Tokens ab. Eine Wache alle 2 min hätte je Lauf einen Turn der HQ verbraucht.
 - **Tests:** Trockenlauf mit einem Stub für `notify.sh`, 16 Fälle:
   - Notification: genau ein Push, wenn die Session noch wartet; keiner, wenn vorher freigegeben wurde; ein Push bei doppeltem Ereignis.

@@ -74,7 +74,7 @@
     "push_wenn_wartet": {
       "type": "boolean",
       "title": "Push, wenn eine Session wartet",
-      "description": "Push aufs Handy, sobald eine Session auf dich wartet (Rückfrage, Freigabe).",
+      "description": "Push aufs Handy, wenn eine Session nach 5 min noch auf dich wartet (Rückfrage, Freigabe, auch Freigaben der App für MCP-Werkzeuge). Höchstens 1 Push je Wartephase.",
       "default": true
     },
     "regeln_laden": {

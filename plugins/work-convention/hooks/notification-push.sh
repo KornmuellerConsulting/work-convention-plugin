@@ -3,28 +3,28 @@
 # notification-push.sh — Notification + PreToolUse (MCP) (v2.2, v2.10.5 verzögert)
 #
 # Wartet eine Session auf ihren Menschen, geht ein Push aufs Handy des
-# Operators (ntfy über notify.sh). Seit v2.10.5 (PLUGIN-039) nicht mehr sofort,
-# sondern erst, wenn sie nach WC_WARTEN_SEK (Standard 300 s) noch wartet.
+# Operators (ntfy über notify.sh) – seit v2.10.5 (PLUGIN-039) erst, wenn sie
+# nach WC_WARTEN_SEK (Standard 300 s) noch wartet. Höchstens 1 Push je
+# Wartephase und Session.
 #
-# Zwei Auslöser:
-#   Notification (permission_prompt, idle_prompt, elicitation_dialog …):
-#     wartet noch, wenn das Transkript seit dem Ereignis (plus WC_WARTEN_GNADE,
-#     Standard 10 s) nicht mehr geschrieben wurde.
-#   PreToolUse auf MCP-Werkzeuge und AskUserQuestion: Die App fragt bei manchen
-#     MCP-Werkzeugen (z. B. Claude_Browser preview_start) selbst um Freigabe.
-#     Claude Code sieht dann nur einen laufenden Aufruf, ein Notification-
-#     Ereignis kommt nie (so MACP-007 am 11.12.2026: 173 min im Bypass-Modus).
-#     Wartet noch, wenn zu einer der offenen tool_use_ids (höchstens 20 je
-#     Session) nach der Wartezeit kein tool_result im Transkript steht – bei
-#     Subagenten in <transkript>/subagents/agent-<agent_id>.jsonl.
-#     Ausgenommen: *__build (darf lange laufen).
-#
-# Je Session höchstens ein abgekoppelter Prüfer: Start nur mit der Sperre
-# warten-<session>.lock (mkdir, atomar; Halter per PID + Kommandozeile geprüft,
-# eine wiederverwendete PID zählt nicht). Ein neues Ereignis ersetzt den Marker
-# warten-<session> (atomar per mv); der Prüfer wartet dann bis „neuer
-# Zeitpunkt + Wartezeit“. Gepusht wird nur, wenn der Prüfer genau diesen Marker
-# per mv übernommen hat – genau ein Push je Wartefall.
+# Zustand je Session in .claude/state/warten-<session>/ (jede Datei atomar per mv):
+#   notif           Rückfrage (Notification: permission_prompt, idle_prompt …).
+#                   Erledigt, sobald das Transkript nach ihr (+ WC_WARTEN_GNADE,
+#                   Standard 10 s) wieder geschrieben wurde.
+#   ids/<id>        offener MCP-/AskUserQuestion-Aufruf (PreToolUse). Die App
+#                   fragt bei manchen MCP-Werkzeugen selbst um Freigabe, ohne
+#                   Notification-Ereignis (MACP-007, 11.12.2026: 173 min im
+#                   Bypass). Erledigt, sobald ein tool_result zur ID im
+#                   Transkript steht – bei Subagenten in
+#                   <transkript>/subagents/agent-<agent_id>.jsonl. *__build ist ausgenommen.
+#   ids/<id>.gemeldet  schon gemeldet; nach 24 h ohne Ergebnis aufgeräumt.
+#   lock/           Sperre des einen Prüfers: PID-Datei + Herzschlag (mtime,
+#                   alle ≤ 30 s erneuert). Verwaist, wenn die PID nicht lebt
+#                   oder der Herzschlag älter als 90 s ist.
+# Ist eine Rückfrage oder eine ID ≥ Wartezeit offen, geht ein Push; danach
+# gilt alles, was bis dahin offen war, als gemeldet (neue Wartephase erst mit
+# einem neuen Ereignis). Bei Fehlern der Dateioperationen: kurz warten, nach
+# 3 Versuchen exit 0.
 # Schweigt ohne jq, bei anderen Ereignissen, push_wenn_wartet = false,
 # auth_success und ohne ntfy-Topic (notify.sh). Blockt nie (exit 0; in
 # hooks.json zusätzlich „|| true“), schreibt nichts in den Kontext, erteilt nie etwas.
@@ -42,87 +42,94 @@ WARTEN_SEK="${WC_WARTEN_SEK:-300}"
 GNADE="${WC_WARTEN_GNADE:-10}"
 case "$WARTEN_SEK" in ''|*[!0-9]*) WARTEN_SEK=300 ;; esac
 case "$GNADE" in ''|*[!0-9]*) GNADE=10 ;; esac
-MAX_IDS=20
+HERZ=30; VERWAIST=90
 
 # GNU zuerst: unter Linux ist `stat -f` die Dateisystem-Abfrage und liefert Unsinn.
 _mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || echo 0; }
 _zeile() { sed -n "${2}p" "$1" 2>/dev/null; }
-
-# Lebt der Halter der Sperre? PID muss laufen UND Prüfer für genau diesen Marker
-# sein (wiederverwendete PID zählt nicht). Sperre ohne PID-Datei gilt 10 s lang
-# als „im Aufbau“.
-_halter_lebt() { # <lock> <marker>
-  local pid cmd
-  pid="$(head -1 "$1/pid" 2>/dev/null)"
-  case "$pid" in
-    ''|*[!0-9]*) [ $(( $(date +%s) - $(_mtime "$1") )) -lt 10 ]; return ;;
-  esac
-  kill -0 "$pid" 2>/dev/null || return 1
-  cmd="$(ps -p "$pid" -o command= 2>/dev/null)"
-  case "$cmd" in *"--pruefen $2"*) return 0 ;; esac
-  return 1
-}
-# Sperre holen: mkdir ist atomar. Verwaiste Sperre erst atomar beiseite schieben.
-_sperre_holen() { # <lock> <marker>
-  mkdir "$1" 2>/dev/null && return 0
-  _halter_lebt "$1" "$2" && return 1
-  mv "$1" "$1.alt.$$" 2>/dev/null && rm -rf "$1.alt.$$"
-  mkdir "$1" 2>/dev/null
+_schreib() { # <ziel> <zeilen…>: atomar (Tmp-Datei mit Punkt davor, dann mv)
+  local ziel="$1" tmp; shift
+  tmp="$(dirname "$ziel")/.$(basename "$ziel").$$"
+  printf '%s\n' "$@" > "$tmp" 2>/dev/null && mv -f "$tmp" "$ziel" 2>/dev/null && return 0
+  rm -f "$tmp" 2>/dev/null; return 1
 }
 
-# Hat eine der IDs noch kein tool_result? <transkript> <"id@agent id@agent …">
-_offen() {
-  local tr="$1" eintrag id ag d
-  d="${tr%.jsonl}/subagents"
-  for eintrag in $2; do
-    id="${eintrag%@*}"; ag="${eintrag#*@}"
-    set -- "$tr"; [ -n "$ag" ] && set -- "$tr" "$d/agent-$ag.jsonl"
-    # Ein Durchlauf ohne Pipe (grep | grep -q unter pipefail: SIGPIPE-Wettlauf, SC2337).
-    awk -v id="\"tool_use_id\":\"$id\"" 'index($0, id) && index($0, "\"type\":\"tool_result\"") { f = 1; exit } END { exit !f }' "$@" 2>/dev/null \
-      || return 0
-  done
-  return 1
-}
-
-# --- Prüfer (abgekoppelt, hält die Sperre) ---------------------------------------
-# Marker: Z1 Zeitpunkt, Z2 Art (notif|tool), Z3 "id@agent …", Z4 Transkript, Z5 Titel, Z6 Text
+# --- Prüfer (abgekoppelt, hält lock/) ---------------------------------------------
 if [ "${1:-}" = "--pruefen" ]; then
-  MARKER="$2"; LOCK="$MARKER.lock"; CLAIM="$MARKER.claim.$$"
+  D="$2"; LOCK="$D/lock"; FEHLER=0
   printf '%s\n' "$$" > "$LOCK/pid" 2>/dev/null || exit 0
-  _freigeben() { [ "$(head -1 "$LOCK/pid" 2>/dev/null)" = "$$" ] && rm -rf "$LOCK"; rm -f "$CLAIM"; }
-  trap _freigeben EXIT
+  _frei() { [ "$(head -1 "$LOCK/pid" 2>/dev/null)" = "$$" ] && rm -rf "$LOCK"; }
+  _fehler() { FEHLER=$((FEHLER + 1)); [ "$FEHLER" -ge 3 ] && exit 0; sleep 1; }
+  _neues_da() { # Rückfrage oder nicht gemeldete ID vorhanden?
+    [ -f "$D/notif" ] && return 0
+    local f; for f in "$D"/ids/*; do [ -f "$f" ] && case "$f" in *.gemeldet) ;; *) return 0 ;; esac; done
+    return 1
+  }
+  trap _frei EXIT
   while :; do
-    if [ ! -f "$MARKER" ]; then
-      _freigeben
-      # Kam beim Freigeben noch ein Ereignis, das uns für lebend hielt? Dann weiter.
-      if [ -f "$MARKER" ] && mkdir "$LOCK" 2>/dev/null; then printf '%s\n' "$$" > "$LOCK/pid"; continue; fi
-      trap - EXIT; exit 0
+    touch "$LOCK" 2>/dev/null || { _fehler; continue; }        # Herzschlag
+    TR="$(head -1 "$D/transkript" 2>/dev/null)"
+    JETZT=$(date +%s)
+    # Alle ID-Dateien (offen und gemeldet) mit Ergebnis finden: ein awk-Lauf.
+    IDS=""; AGS=""
+    for f in "$D"/ids/*; do
+      [ -f "$f" ] || continue
+      n="$(basename "$f")"; n="${n%.gemeldet}"; IDS="$IDS $n"
+      ag="$(_zeile "$f" 2)"; [ -n "$ag" ] && AGS="$AGS $ag"
+    done
+    FERTIG=" "
+    if [ -n "$IDS" ] && [ -f "$TR" ]; then
+      set -- "$TR"
+      for ag in $(printf '%s\n' $AGS | sort -u); do
+        [ -f "${TR%.jsonl}/subagents/agent-$ag.jsonl" ] && set -- "$@" "${TR%.jsonl}/subagents/agent-$ag.jsonl"
+      done
+      FERTIG=" $(awk -v ids="$IDS" 'BEGIN { n = split(ids, a, " ") }
+        index($0, "\"type\":\"tool_result\"") { for (i = 1; i <= n; i++) if (!(a[i] in f) && index($0, "\"tool_use_id\":\"" a[i] "\"")) { f[a[i]] = 1; print a[i] } }' "$@" 2>/dev/null | tr '\n' ' ')"
     fi
-    T0="$(_zeile "$MARKER" 1)"; case "$T0" in ''|*[!0-9]*) rm -f "$MARKER"; continue ;; esac
-    REST=$(( T0 + WARTEN_SEK - $(date +%s) ))
-    if [ "$REST" -gt 0 ]; then sleep "$REST"; continue; fi
-    ART="$(_zeile "$MARKER" 2)"; IDS="$(_zeile "$MARKER" 3)"; TR="$(_zeile "$MARKER" 4)"
-    TITEL="$(_zeile "$MARKER" 5)"; MSG="$(_zeile "$MARKER" 6)"
-    NOCH=1
-    if [ -n "$TR" ] && [ -f "$TR" ]; then
-      if [ "$ART" = "tool" ]; then
-        _offen "$TR" "$IDS" || NOCH=0
+    # Aktive Einträge: Rückfrage ohne neue Transkript-Zeilen, IDs ohne Ergebnis.
+    FRUEH=""; TITEL=""; MSG=""; AKTIV=()
+    if [ -f "$D/notif" ]; then
+      T0="$(_zeile "$D/notif" 1)"; case "$T0" in ''|*[!0-9]*) T0=0 ;; esac
+      if [ "$T0" -eq 0 ] || { [ -f "$TR" ] && [ "$(_mtime "$TR")" -gt $(( T0 + GNADE )) ]; }; then
+        rm -f "$D/notif" 2>/dev/null          # erledigt (scheitert rm, bleibt sie inaktiv)
       else
-        [ "$(_mtime "$TR")" -gt $((T0 + GNADE)) ] && NOCH=0
+        AKTIV+=("$D/notif"); FRUEH="$T0"; TITEL="$(_zeile "$D/notif" 2)"; MSG="$(_zeile "$D/notif" 3)"
       fi
     fi
-    # Marker atomar übernehmen. Nur wer ihn per mv bekommt, darf pushen.
-    mv "$MARKER" "$CLAIM" 2>/dev/null || continue
-    if [ "$(_zeile "$CLAIM" 1)" != "$T0" ]; then
-      # Neueres Ereignis kam zwischen Lesen und Übernahme: zurücklegen (ln ist
-      # no-clobber; liegt schon ein noch neuerer Marker da, gilt der) und neu prüfen.
-      ln "$CLAIM" "$MARKER" 2>/dev/null; rm -f "$CLAIM"; continue
+    for f in "$D"/ids/*; do
+      [ -f "$f" ] || continue
+      n="$(basename "$f")"
+      case "$FERTIG" in *" ${n%.gemeldet} "*) rm -f "$f" 2>/dev/null; continue ;; esac
+      case "$n" in *.gemeldet) continue ;; esac
+      T0="$(_zeile "$f" 1)"; case "$T0" in ''|*[!0-9]*) continue ;; esac
+      AKTIV+=("$f")
+      if [ -z "$FRUEH" ] || [ "$T0" -lt "$FRUEH" ]; then
+        FRUEH="$T0"; TITEL="$(_zeile "$f" 3)"; MSG="$(_zeile "$f" 4)"
+      fi
+    done
+    if [ "${#AKTIV[@]}" -eq 0 ]; then
+      _frei
+      # Kam beim Freigeben noch ein Ereignis, das uns für lebend hielt? Dann weiter.
+      if _neues_da && mkdir "$LOCK" 2>/dev/null; then
+        printf '%s\n' "$$" > "$LOCK/pid" 2>/dev/null || exit 0
+        continue
+      fi
+      trap - EXIT; exit 0
     fi
-    rm -f "$CLAIM"
-    if [ "$NOCH" -eq 1 ]; then
-      MIN=$(( ( $(date +%s) - T0 + 59 ) / 60 ))
-      bash "$SCRIPTS/notify.sh" warten "$TITEL" "$MSG (seit $MIN min)" --no-rate-limit >/dev/null 2>&1 || true
+    REST=$(( FRUEH + WARTEN_SEK - JETZT ))
+    if [ "$REST" -gt 0 ]; then
+      [ "$REST" -gt "$HERZ" ] && REST=$HERZ
+      sleep "$REST"; continue
     fi
+    # Fällig: ein Push für die ganze Wartephase, dann alles Offene als gemeldet.
+    MIN=$(( (JETZT - FRUEH + 59) / 60 ))
+    bash "$SCRIPTS/notify.sh" warten "$TITEL" "$MSG (seit $MIN min)" --no-rate-limit >/dev/null 2>&1 || true
+    for f in "${AKTIV[@]}"; do
+      if [ "$f" = "$D/notif" ]; then rm -f "$f" 2>/dev/null || exit 0
+      else mv -f "$f" "$f.gemeldet" 2>/dev/null || exit 0; fi
+      [ -e "$f" ] && exit 0                  # nicht abräumbar: lieber enden als doppelt pushen
+    done
+    FEHLER=0
   done
 fi
 
@@ -135,54 +142,58 @@ FELDER="$(printf '%s' "$INPUT" | jq -r '[.hook_event_name, .session_id, .transcr
 { IFS= read -r EVENT; IFS= read -r SID; IFS= read -r TR; IFS= read -r CWD; IFS= read -r TOOL
   IFS= read -r ID; IFS= read -r AGENT; IFS= read -r TYP; IFS= read -r MSG; } <<<"$FELDER"
 
+case "$EVENT" in PreToolUse|Notification) ;; *) exit 0 ;; esac
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 # Worktree-Name (cwd, z. B. farb-007-…) sagt mehr als der Haupt-Checkout.
 PROJEKT=$(basename "${CWD:-$PROJECT_DIR}")
 TITEL="Claude wartet: $PROJEKT"
 case "$SID" in ""|*[!A-Za-z0-9_-]*) SID="ohne-id" ;; esac
-STATE_DIR="$PROJECT_DIR/.claude/state"
-MARKER="$STATE_DIR/warten-$SID"
+D="$PROJECT_DIR/.claude/state/warten-$SID"
+JETZT=$(date +%s)
 
-case "$EVENT" in
-  PreToolUse)
-    case "$TOOL" in mcp__*|AskUserQuestion) ;; *) exit 0 ;; esac
-    case "$TOOL" in *__build) exit 0 ;; esac
-    case "$ID" in ""|*[!A-Za-z0-9_-]*) exit 0 ;; esac
-    case "$AGENT" in *[!A-Za-z0-9_-]*) AGENT="" ;; esac
-    ART=tool
-    if [ "$TOOL" = "AskUserQuestion" ]; then MSG="AskUserQuestion wartet auf deine Antwort"
-    else MSG="${TOOL#mcp__} läuft ohne Ergebnis – Freigabe in der App nötig?"; fi
-    # Offene IDs dieser Session mitnehmen (parallele Aufrufe), höchstens MAX_IDS.
-    IDS="$ID@$AGENT"
-    if [ "$(_zeile "$MARKER" 2)" = "tool" ]; then
-      IDS="$(printf '%s %s' "$(_zeile "$MARKER" 3)" "$IDS" | tr ' ' '\n' | grep -E '^[A-Za-z0-9_-]+@[A-Za-z0-9_-]*$' | tail -n "$MAX_IDS" | tr '\n' ' ')"
-      IDS="${IDS% }"
-    fi
-    ;;
-  Notification)
-    [ "$TYP" = "auth_success" ] && exit 0
-    ART=notif; IDS=""
-    [ -n "$TYP" ] && TITEL="$TITEL ($TYP)"
-    [ -n "$MSG" ] || MSG="Claude wartet auf dich"
-    ;;
-  *) exit 0 ;;
-esac
-
-mkdir -p "$STATE_DIR" 2>/dev/null || exit 0
-# Marker atomar ersetzen: das neueste Ereignis gilt.
-TMP="$MARKER.tmp.$$"
-if ! { printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$(date +%s)" "$ART" "$IDS" "$TR" "$TITEL" "$MSG" > "$TMP" && mv -f "$TMP" "$MARKER"; } 2>/dev/null; then
-  rm -f "$TMP"; exit 0
-fi
-
-# Prüfer nur starten, wenn wir die Sperre bekommen; sonst übernimmt der laufende.
-_sperre_holen "$MARKER.lock" "$MARKER" || exit 0
-
-# Abkoppeln: eigene Sitzung/Prozessgruppe (perl setsid, macOS und Linux),
-# damit das Ende des Hooks den Prüfer nicht mitnimmt. Ohne perl: nohup.
-if command -v perl >/dev/null 2>&1; then
-  nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' bash "$SELBST" --pruefen "$MARKER" </dev/null >/dev/null 2>&1 &
+if [ "$EVENT" = "PreToolUse" ]; then
+  case "$TOOL" in mcp__*|AskUserQuestion) ;; *) exit 0 ;; esac
+  case "$TOOL" in *__build) exit 0 ;; esac
+  case "$ID" in ""|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+  case "$AGENT" in *[!A-Za-z0-9_-]*) AGENT="" ;; esac
+  if [ "$TOOL" = "AskUserQuestion" ]; then MSG="AskUserQuestion wartet auf deine Antwort"
+  else MSG="${TOOL#mcp__} läuft ohne Ergebnis – Freigabe in der App nötig?"; fi
+  mkdir -p "$D/ids" 2>/dev/null || exit 0
+  _schreib "$D/ids/$ID" "$JETZT" "$AGENT" "$TITEL" "$MSG" || exit 0
 else
-  nohup bash "$SELBST" --pruefen "$MARKER" </dev/null >/dev/null 2>&1 &
+  [ "$TYP" = "auth_success" ] && exit 0
+  [ -n "$TYP" ] && TITEL="$TITEL ($TYP)"
+  [ -n "$MSG" ] || MSG="Claude wartet auf dich"
+  mkdir -p "$D/ids" 2>/dev/null || exit 0
+  _schreib "$D/notif" "$JETZT" "$TITEL" "$MSG" || exit 0
 fi
+_schreib "$D/transkript" "$TR" || exit 0
+find "$D/ids" -name '*.gemeldet' -mmin +1440 -delete 2>/dev/null
+
+# Prüfer nur mit der Sperre starten. Lebt ihr Halter (PID läuft, Herzschlag
+# jünger als 90 s; ohne PID: im Aufbau, 5 s), übernimmt er die neuen Einträge.
+LOCK="$D/lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  PID="$(head -1 "$LOCK/pid" 2>/dev/null)"; ALT=$(( JETZT - $(_mtime "$LOCK") ))
+  case "$PID" in
+    ''|*[!0-9]*) [ "$ALT" -lt 5 ] && exit 0 ;;
+    *) kill -0 "$PID" 2>/dev/null && [ "$ALT" -lt "$VERWAIST" ] && exit 0 ;;
+  esac
+  mv "$LOCK" "$LOCK.alt.$$" 2>/dev/null && rm -rf "$LOCK.alt.$$"
+  mkdir "$LOCK" 2>/dev/null || exit 0
+fi
+
+# Abkoppeln: eigene Sitzung/Prozessgruppe (perl setsid, macOS und Linux), damit
+# das Ende des Hooks den Prüfer nicht mitnimmt. Lebt er nach 0,2 s nicht (perl
+# kaputt o. Ä.), zweiter Versuch mit nohup. PID sofort in die Sperre.
+P=""
+if command -v perl >/dev/null 2>&1; then
+  nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' bash "$SELBST" --pruefen "$D" </dev/null >/dev/null 2>&1 &
+  P=$!; sleep 0.2
+fi
+if [ -z "$P" ] || ! kill -0 "$P" 2>/dev/null; then
+  nohup bash "$SELBST" --pruefen "$D" </dev/null >/dev/null 2>&1 &
+  P=$!
+fi
+[ -f "$LOCK/pid" ] || printf '%s\n' "$P" > "$LOCK/pid" 2>/dev/null
 exit 0

@@ -33,7 +33,7 @@ abschaltbar), `userprompt-context-refresh.sh` (einmal nach einem Plugin-Update) 
 | `SessionStart` | – | `hq-anker.sh` (v2.3: HQ.md in HQ-Sessions laden) |
 | `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ; seit v2.10 Anstoß zum HQ-Wechsel am Turn-Anfang ab `hq_wechsel_ab`, Standard 350000 Tokens, oder bei offener Checkbox `- [ ] HQ-Wechsel steht an`; seit v2.10.1 nur bei Nachrichten des Menschen, höchstens 3-mal je HQ) |
 | `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet; seit v2.10.5 erst nach 5 min und nur, wenn das Transkript seitdem still ist) |
-| `PreToolUse` | `mcp__.*\|AskUserQuestion` | `notification-push.sh` (v2.10.5: Freigabe-Dialoge der App für MCP-Werkzeuge melden kein Notification-Ereignis; Push nach 5 min, wenn zur `tool_use_id` noch kein `tool_result` im Transkript steht; `*__build` ausgenommen; Subagenten über `subagents/agent-<id>.jsonl`; ein Prüfer je Session per `mkdir`-Sperre; Befehl mit `|| true`, blockt nie) |
+| `PreToolUse` | `mcp__.*\|AskUserQuestion` | `notification-push.sh` (v2.10.5: Freigabe-Dialoge der App für MCP-Werkzeuge melden kein Notification-Ereignis; Push nach 5 min, wenn zur `tool_use_id` noch kein `tool_result` im Transkript steht; `*__build` ausgenommen; Subagenten über `subagents/agent-<id>.jsonl`; je offene ID eine Datei, Rückfrage getrennt, ein Prüfer je Session per `mkdir`-Sperre mit Herzschlag, 1 Push je Wartephase; Befehl mit `|| true`, blockt nie) |
 
 Nur valide Events sind in `hooks.json` erlaubt zu benutzen (siehe
 Projekt-`CLAUDE.md` für die vollständige Liste valider Claude-Code-Events).
