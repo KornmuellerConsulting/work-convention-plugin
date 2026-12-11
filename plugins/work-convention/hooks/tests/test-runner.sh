@@ -2,6 +2,7 @@
 # Tests der work-convention-Hooks (v3.0): bash plugins/work-convention/hooks/tests/test-runner.sh
 set -uo pipefail
 H="$(cd "$(dirname "$0")/.." && pwd)"; ROOT="$(cd "$H/.." && pwd)"
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 F=0; T=0; TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 erwarte() { T=$((T + 1)); if [ "$2" = "$3" ]; then echo "✔ $1"; else echo "✘ $1 (erwartet $2, bekommen $3)"; F=$((F + 1)); fi; }
 enthaelt() { T=$((T + 1)); if grep -qF -- "$2" <<<"$3"; then echo "✔ $1"; else echo "✘ $1 (fehlt: $2)"; F=$((F + 1)); fi; }
