@@ -71,37 +71,52 @@ geraet() {
 }
 
 # Commits unter refs/hq-alt/<name>/ festhalten, damit git gc sie nie verwirft.
+# Alle Refs in EINER Transaktion (git update-ref --stdin, „create“ überschreibt nie etwas).
+# Läuft aus der Wurzel des eigenen Worktrees (verschieben macht cd "$T"), sonst sähen
+# ls-files/ls-tree nur einen Unterordner.
 refs_sichern() { # $1 = Sicherungsname, $2 = alter Ordner, $3 = HEAD-Commit, $4 = Sicherungsordner
   local n="$1" W="$2" h="$3" B="$4" s c
-  git update-ref "refs/hq-alt/$n/head" "$h" || return 1
+  : > "$TMPD/refs" || return 1
+  printf 'create refs/hq-alt/%s/head %s\n' "$n" "$h" >> "$TMPD/refs"
   # Gestagte Blobs aus der KOPIE der Index-Datei (geht auch bei Konflikt und index.lock).
   # Nur normale Dateien und Symlinks (keine Submodul-Commits), nur was nicht schon im HEAD-Baum steckt.
   if [ -f "$B/git-worktree/index" ]; then
     GIT_INDEX_FILE="$B/git-worktree/index" git ls-files -s > "$TMPD/idx" || { warn "Index-Kopie nicht lesbar"; return 1; }
-    git ls-tree -r "$h" > "$TMPD/kopf" || { warn "HEAD-Baum nicht lesbar"; return 1; }
+    git ls-tree -r --full-tree "$h" > "$TMPD/kopf" || { warn "HEAD-Baum nicht lesbar"; return 1; }
     awk '{ print $3 }' "$TMPD/kopf" | sort -u > "$TMPD/kopfblobs"
     awk '$1 == "100644" || $1 == "100755" || $1 == "120000" { print $2 }' "$TMPD/idx" | sort -u | comm -23 - "$TMPD/kopfblobs" > "$TMPD/neublobs"
     while IFS= read -r c; do
       case "$c" in *[!0-9a-f]*|'') continue ;; esac
-      git update-ref "refs/hq-alt/$n/blob/$c" "$c" || { warn "gestagter Blob $c nicht festhaltbar"; return 1; }
+      printf 'create refs/hq-alt/%s/blob/%s %s\n' "$n" "$c" "$c" >> "$TMPD/refs"
     done < "$TMPD/neublobs"
   fi
   s="$(git -C "$W" stash create 2>/dev/null)" || s=""
-  if [ -n "$s" ]; then git update-ref "refs/hq-alt/$n/index" "$s" || return 1; fi
+  case "$s" in ''|*[!0-9a-f]*) ;; *) printf 'create refs/hq-alt/%s/index %s\n' "$n" "$s" >> "$TMPD/refs" ;; esac
   git -C "$W" log -g --format=%H HEAD 2>/dev/null | sort -u > "$TMPD/reflog" || :
   while IFS= read -r c; do
     case "$c" in *[!0-9a-f]*|'') continue ;; esac
-    git update-ref "refs/hq-alt/$n/reflog/$c" "$c" || return 1
+    printf 'create refs/hq-alt/%s/reflog/%s %s\n' "$n" "$c" "$c" >> "$TMPD/refs"
   done < "$TMPD/reflog"
+  git update-ref --stdin < "$TMPD/refs" || { warn "Refs unter refs/hq-alt/$n/ nicht anlegbar"; return 1; }
+}
+
+# Alle Refs unter refs/hq-alt/<name>/ in einem Prozess löschen (nur genau diesen Namen).
+refs_loeschen() { # $1 = Sicherungsname
+  git for-each-ref --format='delete %(refname) %(objectname)' "refs/hq-alt/$1/" > "$TMPD/del" || return 1
+  [ -s "$TMPD/del" ] || return 0
+  git update-ref --stdin < "$TMPD/del"
 }
 
 # Nach dem Verschieben (oder beim Fortsetzen): git den alten Worktree vergessen lassen, Branch prüfen.
-nacharbeit() { # $1 = alter Ordner, $2 = Branch (leer bei detached), $3 = Sicherung
+nacharbeit() { # $1 = alter Ordner, $2 = Branch (leer bei detached), $3 = Sicherung, $4 = fort (Fortsetzung)
   local W="$1" b="$2" B="$3" out
   git worktree prune || fail "Ordner liegt in $B/ordner, aber git worktree prune ist gescheitert (erneut aufrufen)"
   wl_lesen
   if worktrees | grep -qxF -- "$W"; then fail "Ordner liegt in $B/ordner, aber git kennt $W noch (erneut aufrufen)"; fi
   # Branch nur löschen, wenn er der Branch des Worktrees war und ganz auf einem Remote liegt.
+  if [ -n "$b" ] && ! git rev-parse -q --verify "refs/heads/$b" >/dev/null; then
+    b=""   # Branch gibt es nicht mehr (etwa schon beim ersten Lauf gelöscht): nichts zu tun
+  fi
   if [ -n "$b" ]; then
     # Remote-Stände auffrischen, ohne nach Zugangsdaten zu fragen; scheitert es, gelten die
     # vorhandenen (die Commits bleiben ohnehin per refs/hq-alt erreichbar).
@@ -113,28 +128,36 @@ nacharbeit() { # $1 = alter Ordner, $2 = Branch (leer bei detached), $3 = Sicher
       warn "Branch $b bleibt stehen (nicht vollständig auf einem Remote)"
     fi
   fi
-  printf 'hq-alt: %s verschoben nach %s/ordner\n' "$W" "$B"
+  if [ "${4:-}" = fort ]; then
+    printf 'hq-alt: Fortsetzung: %s lag schon seit einem früheren Lauf in %s/ordner; jetzt hat git den Eintrag vergessen\n' "$W" "$B"
+  else
+    printf 'hq-alt: %s verschoben nach %s/ordner\n' "$W" "$B"
+  fi
 }
 
 verschieben() {
   local T p W d n h b G C M B z name info fort
   T="$(git rev-parse --show-toplevel)" || fail "kein git-Worktree"
+  # Aus der Wurzel arbeiten: aus einem Unterordner sähen ls-files/ls-tree nur diesen Teil.
+  cd "$T" || fail "Wurzel des eigenen Worktrees $T nicht erreichbar"
   p="$(projekt "$T/HQ.md")" || fail "Zeile 2 der eigenen HQ.md hat keine gültige '· Projekt: <kennung>'"
   C="$(git rev-parse --path-format=absolute --git-common-dir)" || fail "git-common-dir nicht lesbar"
   wl_lesen
 
   # Fortsetzen: Ein früherer Lauf hat den Ordner schon verschoben, aber prune bzw. die
   # Branch-Prüfung nicht mehr geschafft. Erkennbar an einem fehlenden Worktree, für den es eine
-  # Sicherung mit genau diesem ordner= UND genau diesem HEAD gibt. Danach geht die normale Suche
+  # Sicherung mit genau diesem ordner=, HEAD UND Branch gibt (ein wiederverwendeter Pfad hat oft
+  # denselben HEAD, aber einen anderen Branch). Danach geht die normale Suche
   # weiter (ein echter Kandidat wird trotzdem verschoben).
   fort=0
   if [ -d "$BR" ]; then
     while IFS= read -r d; do
       [ -n "$d" ] && [ ! -e "$d" ] || continue
       h="$(wt_feld "$d" HEAD)"; [ -n "$h" ] || continue
+      b="$(wt_feld "$d" branch)"
       for info in "$BR/$p"-hq-alt-*/info; do
-        [ -f "$info" ] && grep -qxF -- "ordner=$d" "$info" && grep -qxF -- "head=$h" "$info" && [ -d "${info%/info}/ordner" ] || continue
-        ( nacharbeit "$d" "$(sed -n 's/^branch=//p' "$info")" "${info%/info}" ) || exit 1
+        [ -f "$info" ] && grep -qxF -- "ordner=$d" "$info" && grep -qxF -- "head=$h" "$info" && grep -qxF -- "branch=$b" "$info" && [ -d "${info%/info}/ordner" ] || continue
+        ( nacharbeit "$d" "$b" "${info%/info}" fort ) || exit 1
         fort=1; wl_lesen; break
       done
     done <<EOF
@@ -176,13 +199,15 @@ EOF
   mkdir -p "$BR" && chmod 700 "$BR" || fail "$BR nicht anlegbar"
   d="$(geraet "$W")" && [ "$d" = "$(geraet "$BR")" ] || fail "$W liegt auf einem anderen Laufwerk als $BR (oder Laufwerk nicht feststellbar)"
   # Eigener, neuer Sicherungsordner; gibt es den Namen schon (zwei Läufe in derselben Sekunde),
-  # mit Zähler. mkdir ohne -p: ein vorhandener Ordner wird nie mitbenutzt.
+  # mit Zähler. mkdir ohne -p: ein vorhandener Ordner wird nie mitbenutzt. Ein Name, unter dem es
+  # schon Refs gibt (verwaiste Sicherung), wird ebenfalls übersprungen: abbruch löscht so nur,
+  # was dieser Lauf angelegt hat.
   z="$(date +%Y%m%d-%H%M%S)"; name="$p-hq-alt-$z"; B="$BR/$name"; n=1
-  until mkdir -m 700 "$B" 2>/dev/null; do
+  until [ -z "$(git for-each-ref --count=1 --format=x "refs/hq-alt/$name/")" ] && mkdir -m 700 "$B" 2>/dev/null; do
     n=$((n + 1)); [ "$n" -le 9 ] || fail "Sicherungsordner $BR/$p-hq-alt-$z nicht anlegbar"
     name="$p-hq-alt-$z-$n"; B="$BR/$name"
   done
-  abbruch() { git for-each-ref --format='%(refname)' "refs/hq-alt/$name/" | while IFS= read -r r; do git update-ref -d "$r"; done
+  abbruch() { refs_loeschen "$name" || warn "Refs unter refs/hq-alt/$name/ nicht gelöscht"
               rm -rf "$B"; fail "$1"; }
   cp -Rp "$G" "$B/git-worktree" || abbruch "Verwaltungsordner nicht kopierbar"
   refs_sichern "$name" "$W" "$h" "$B" || abbruch "refs/hq-alt/$name nicht anlegbar, nichts verschoben"
@@ -196,8 +221,9 @@ EOF
 }
 
 aufraeumen() {
-  local T p r wurzel d nm
+  local T p wurzel d nm
   T="$(git rev-parse --show-toplevel)" || fail "kein git-Worktree"
+  cd "$T" || fail "Wurzel des eigenen Worktrees $T nicht erreichbar"
   p="$(projekt "$T/HQ.md")" || fail "Zeile 2 der eigenen HQ.md hat keine gültige '· Projekt: <kennung>'"
   for wurzel in "$BR" "$BR_ALT"; do
     [ -d "$wurzel" ] || continue
@@ -210,7 +236,7 @@ aufraeumen() {
       case "$nm" in *[!A-Za-z0-9._-]*) continue ;; esac
       chmod -R u+w "$d" 2>/dev/null; rm -rf "$d" || { warn "$d nicht gelöscht"; continue; }
       printf 'hq-alt: Sicherung gelöscht (älter als 30 Tage, Inhalt nicht geprüft): %s\n' "$d"
-      git for-each-ref --format='%(refname)' "refs/hq-alt/$nm/" | while IFS= read -r r; do git update-ref -d "$r"; done
+      refs_loeschen "$nm" || warn "Refs unter refs/hq-alt/$nm/ nicht gelöscht"
     done < "$TMPD/alt"
   done
 }
