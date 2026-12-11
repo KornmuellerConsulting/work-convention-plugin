@@ -9,7 +9,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.3] — 2026-12-11
 
-> **Sammel-PR: Agents auf Stand (PLUGIN-028), roter Security-Befund ohne Ja des Menschen (PLUGIN-030).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
+> **Sammel-PR: Agents auf Stand (PLUGIN-028), roter Security-Befund ohne Ja des Menschen (PLUGIN-030), Abnahme ohne HQ (PLUGIN-031).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
 
 ### Changed
 - **`reviewer`: `haiku` → `sonnet`** (Denkstufe bleibt `medium`). Der Haiku-Pin war für den 30-Minuten-Anstoß gedacht, den es seit v2.0 nicht mehr gibt. Der Agent läuft nur noch auf Abruf und soll Abweichungen vom Ticket gründlich finden.
@@ -23,6 +23,19 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - Dieselbe alte Regel stand auch in `skills/fertig/SKILL.md`, `skills/hq/SKILL.md` und `agents/security-reviewer.md` und wurde dort gleich angepasst, damit nichts widerspricht.
 - Auf Bündel 1 (PLUGIN-024) angepasst: Schritt 5 im Abnahme-Skill sagte „Ein roter Security-Befund heißt `freigabe_noetig: true`“, jetzt heißt er Nein (Schritt 6), Befunde an den Bauer, neue Prüfung mit neuem `security-reviewer`. In der Freigabe-Liste (Abnahme-Skill, `docs/MERGE_TOR.md` Schritt 4) steht statt „roter“ jetzt „unbehebbarer Security-Befund“.
 - Test-Runner: 5 neue Tests (Regeltext, alte Formulierung nirgends mehr, Ablauf rot → Bauer → neue Prüfung, Unbehebbares zum Menschen, Außenwirkung weiter mit Ja). Auf Bündel 1: 666/666 grün, Regelblock neutral 998 Bytes.
+
+### Added: Abnahme ohne HQ (PLUGIN-031)
+- **Auftrag von Justin (11.12.2026):** Patrick arbeitet mit dem Plugin, aber ohne HQ. Die Regel aus PLUGIN-024 („nur die HQ, nie der Bauer“) ließ in seinen Sessions niemanden abnehmen.
+- **Neue Regel:** Wer gebaut hat, nimmt sich nie im eigenen Kontext ab. Eine **Unter-Session mit HQ** (Brief mit Sprachrohr-Regel und HQ-ID) meldet wie bisher PR und SHA an die HQ, die prüft und mergt. Eine **Einzelsession ohne HQ** startet `work-convention:abnahme` und `work-convention:security-reviewer` selbst als Subagenten, jeden mit eigenem Scratch-Ordner und frischem Kontext, und gibt ihnen nur PR, SHA, Kriterien und Diff, nicht die eigene Einschätzung. Bei Nein behebt sie und startet für den neuen SHA neue Subagenten, bei Ja speichert sie Urteil und Status und mergt selbst.
+- Erkannt wird das am Brief, es gibt keine neue Einstellung (Lean Core).
+- Geändert: `skills/abnahme/SKILL.md` (Absatz „Zwei Wege“, Schritte 5, 6, 10), `skills/fertig/SKILL.md` (Harte Regeln, Schritte 8 und 9), `docs/MERGE_TOR.md` (Schritte 3 und 4). Die HQ-Regel für HQ-Projekte bleibt, wie sie ist. `agents/abnahme.md` und `skills/hq/SKILL.md` sagen nichts zu „nur die HQ“ und bleiben unverändert. `session-start-regeln.sh` bleibt auch unverändert (neutral 998 Bytes, Grenze 1000).
+- **Merge-Wache unverändert.** Sie prüft nur Urteil und Status für den Head-Commit, nicht, wer sie geschrieben hat.
+- **Getestet:**
+  - 4 Tests an der Wache mit einer Einzelsession außerhalb des Repos und nur dem zentralen Urteil: ohne Urteil geblockt, mit BESTANDEN und Status erlaubt, Status failure geblockt, NICHT_BESTANDEN geblockt.
+  - 2 Text-Tests (beide Wege im Abnahme-Skill, Weg ohne HQ in fertig und MERGE_TOR) und 1 Test „kein neuer Schalter in userConfig“.
+  - Der PLUGIN-024-Test auf „(nur die HQ, nie der Bauer)“ prüft jetzt „(die HQ; nie der Bauer im eigenen Kontext“.
+  - 673/673 grün. Gegenprobe mit den Texten vor PLUGIN-031: die 2 Text-Tests rot (dazu der angepasste PLUGIN-024-Test), die 4 Tests an der Wache grün, weil sie schon richtig war.
+- **Nicht getestet:** ein echter Ablauf in einer Einzelsession (Subagenten starten, Urteil speichern, mergen).
 
 ## [2.10.2] — 2026-12-11
 
