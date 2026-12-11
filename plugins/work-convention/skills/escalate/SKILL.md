@@ -20,7 +20,7 @@ echo "Aktiviere Solver-Subagent für: $REASON"
 Danach den Subagent `solver` mit dem Problem starten. Er arbeitet diagnose-orientiert, nicht patch-orientiert.
 
 ## Layer 3: beide Co-Founder pingen
-1. Ist das eine Unter-Session, wird nicht selbst gepingt (Sprachrohr). Stattdessen den Blocker per `send_message` an die Mutter-/HQ-Session schicken. Die Mutter entscheidet über Layer 3.
+1. Ist das eine Unter-Session, wird nicht selbst gepingt (Sprachrohr). Stattdessen den Blocker per `send_message` an ihre HQ (= Mutter-Session) schicken. Die HQ entscheidet über Layer 3.
 2. Einen Eintrag in `BLOCKERS.md` schreiben. In `DECISIONS.md` einen Decision-Block mit `LAYER: 3` anhängen.
 3. Pingen:
    ```bash

@@ -9,13 +9,14 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.3] — 2026-12-11
 
-> **Wer baut, prüft nie sich selbst (PLUGIN-024).** Justin, 11.12.2026 (endgültig): „HQ = Mutter-Session (Ebene 1). Sie startet Abnahme + Security für ihre Unter-Sessions, sagt Ja oder Nein und fragt den Menschen selbst. Der Bauer prüft sich nie selbst. Nichts wird an eine andere HQ weitergereicht.“
+> **Wer baut, prüft nie sich selbst (PLUGIN-024).** Justin, 11.12.2026: Die HQ startet Abnahme + Security für ihre Unter-Sessions, sagt Ja oder Nein und fragt den Menschen selbst. Der Bauer prüft sich nie selbst. Nichts wird an eine andere HQ weitergereicht. Und: „eine HQ-Session [ist] genau das gleiche wie eine Mutter-Session. Mutter und HQ bedeutet das gleiche.“
 
 ### Changed
-- `skills/abnahme`, `skills/fertig`, `skills/hq`, `docs/MERGE_TOR.md`: Der Bauer (Unter-Session oder Agent) meldet PR und SHA an seine Mutter. Die Mutter-Session (Ebene 1, die HQ) startet `work-convention:abnahme` und `work-convention:security-reviewer`, jeden in einem eigenen Scratch-Ordner, und sagt Ja oder Nein. Bei Nein gehen die Befunde zurück an den Bauer. Bei Ja speichert sie Urteil und Status und mergt. Braucht es eine Freigabe (Hooks, Skills, Agents, Skripte des Plugins, Außenwirkung, roter Security-Befund), fragt sie den Menschen selbst. Nichts wird an eine andere HQ weitergereicht. Eine Session ohne Mutter lässt bauen und ist dann selbst die Mutter.
+- `skills/abnahme`, `skills/fertig`, `skills/hq`, `docs/MERGE_TOR.md`: Der Bauer (Unter-Session oder Agent) meldet PR und SHA an seine HQ (= Mutter-Session). Die HQ startet `work-convention:abnahme` und `work-convention:security-reviewer`, jeden in einem eigenen Scratch-Ordner, und sagt Ja oder Nein. Bei Nein gehen die Befunde zurück an den Bauer. Bei Ja speichert sie Urteil und Status und mergt. Braucht es eine Freigabe (Hooks, Skills, Agents, Skripte des Plugins, Außenwirkung, roter Security-Befund), fragt sie den Menschen selbst. Nichts wird an eine andere HQ weitergereicht. Wer Unter-Sessions startet oder Agenten bauen lässt, ist ihre HQ. Es gibt keine zwei Rollen.
+- `skills/uebergabe`, `skills/escalate`: „Mutter-/HQ-Session“ heißt jetzt einheitlich „HQ (= Mutter-Session)“.
 - Der Security-Agent läuft jetzt immer parallel zur Abnahme, nicht nur bei riskanten Stellen.
-- Pflichtsatz in jedem Brief an eine Unter-Session (`skills/hq`, `skills/fertig`): „Du mergst nie selbst – deine Mutter nimmt ab.“ Bisher nahm die HQ selbst ab, und Unter-Sessions öffneten nur den PR; der Unterschied ist jetzt, dass nie der Bauer prüft und die Mutter-Session beide Agenten startet.
-- Test: Die neuen Textstellen stehen in allen vier Dateien, auch „fragt den Menschen selbst“. Weder die alte Formulierung noch die verworfenen Zwischenstände („bauende Session prüft selbst“, „Freigabe-Fragen gehen die Kette hoch“, „direkte Mutter“, „HQ nie Unter-Session“, „direkt für den Menschen“) stehen noch in Skills, Agents, Regeln, Doku, Vorlagen oder CLAUDE.md.
+- Pflichtsatz in jedem Brief an eine Unter-Session (`skills/hq`, `skills/fertig`): „Du mergst nie selbst – deine Mutter nimmt ab.“ Bisher nahm die HQ zwar auch ab, aber Unter-Sessions öffneten nur den PR. Neu ist, dass nie der Bauer prüft und die HQ immer beide Agenten startet.
+- Test: Die neuen Textstellen stehen in allen vier Dateien („HQ (= Mutter-Session)“, „fragt den Menschen selbst“). Weder die alte Formulierung noch die verworfenen Zwischenstände stehen noch in Skills, Agents, Regeln, Doku, Vorlagen oder CLAUDE.md: „bauende Session prüft selbst“, „Freigabe-Fragen gehen die Kette hoch“, „direkte Mutter“, „HQ nie Unter-Session“, „direkt für den Menschen“, „Ebene 1“, „Session ohne Mutter … selbst die Mutter“, „Mutter-/HQ-Session“.
 
 ## [2.10.1] — 2026-12-10
 
