@@ -1495,10 +1495,26 @@ done
 # v2.10.2 (b): ls-files -z -> Dateiname mit Zeilenumbruch in erlaubtem Ordner bleibt ein Name
 touch "$HQP/.claude/state/zeile
 umbruch"
-run_test_args "v2.10.2 Positivliste: Zeilenumbruch im Dateinamen (erlaubter Ordner) -> erfolgreich" 0 _posi "$POSITIV" "$HQP"
+run_test_args "v2.10.2 Positivliste: Zeilenumbruch im Dateinamen -> scheitert (fail-safe)" 0 _posi_nein "$POSITIV" "$HQP"
 rm -f "$HQP/.claude/state/zeile
 umbruch"
+mkdir -p "$HQP/xa
+.claude/state"; printf 'x\n' > "$HQP/xa
+.claude/state/y"; echo '/xa*' >> "$HQP/.git/info/exclude"
+run_test_args "v2.10.2 Positivliste: Datei 'xa<NL>.claude/state/y' (BSD-^ nach Zeilenumbruch) -> scheitert" 0 _posi_nein "$POSITIV" "$HQP"
+rm -r "$HQP/xa
+.claude"
 run_test_args "v2.10.2 Positivliste: Zustand nach den Faellen wieder erfolgreich" 0 _posi "$POSITIV" "$HQP"
+# (2) Probe: ein grep, das -z nicht kennt (hier: -z wird verschluckt), laesst die Positivliste scheitern
+GZ="$(mktemp -d)"; _REALGREP="$(command -v grep)"
+printf '#!/bin/bash\na=(); for x in "$@"; do case "$x" in -z) ;; -z*) a+=("-${x#-z}") ;; *) a+=("$x") ;; esac; done; exec "%s" "${a[@]}"\n' "$_REALGREP" > "$GZ/grep"; chmod +x "$GZ/grep"
+run_test_args "v2.10.2 Positivliste: grep ohne -z-Unterstuetzung -> Probe scheitert, nichts geloescht" 0 env PATH="$GZ:$PATH" bash -c "$(declare -f _posi _posi_nein); _posi_nein \"\$1\" '$HQP'" _ "$POSITIV"
+run_test_args "v2.10.2 Positivliste: Probe mit drei Teilen aus SKILL.md (grep -zi, grep -zv, keine Zeilenumbrueche)" 0 bash -c "case \"\$1\" in *\"printf 'x/.ENV\\\\0y\\\\0' | command grep -ziE\"*\"printf 'x/.env\\\\0y\\\\0' | command grep -zvE\"*\"tr -d '\\\\n' < \\\"\\\$L\\\" | cmp -s - \\\"\\\$L\\\"\"*) exit 0 ;; *) exit 1 ;; esac" _ "$POSITIV"
+# (6) verschachteltes Repo unter node_modules/ mit .env -> ls-files zeigt nur "node_modules/sub/" -> scheitert
+mkdir -p "$HQP/node_modules/sub"; git -C "$HQP/node_modules/sub" init -q 2>/dev/null; echo GEHEIM=1 > "$HQP/node_modules/sub/.env"
+run_test_args "v2.10.2 Positivliste: verschachteltes Repo node_modules/sub mit .env -> scheitert" 0 _posi_nein "$POSITIV" "$HQP"
+rm -rf "$HQP/node_modules/sub"
+run_test_args "v2.10.2 Positivliste: nach dem Entfernen des verschachtelten Repos wieder erfolgreich" 0 _posi "$POSITIV" "$HQP"
 # MUSS 2 (Security-Review #30): grep-Fehler (rc 2) darf nie als "leer" durchgehen
 GW="$(mktemp -d)"; printf '#!/bin/sh\nexit 2\n' > "$GW/grep"; chmod +x "$GW/grep"
 run_test_args "v2.10.2 Positivliste: grep mit rc 2 (Wrapper im PATH) -> scheitert" 0 env PATH="$GW:$PATH" bash -c "$(declare -f _posi _posi_nein); _posi_nein \"\$1\" '$HQP'" _ "$POSITIV"
@@ -1519,6 +1535,7 @@ run_test_args "v2.10.2 Branch-sed: Branch am Zeilenende" 0 test "$(_bsed 'Sessio
 run_test_args "v2.10.2 hq: Branch-Pruefung mit \"\$b\" und HEAD-Commit" 0 _hatF 'git check-ref-format --branch "$b" >/dev/null 2>&1 && test "$(git rev-parse --verify -q "refs/heads/$b")" = "$h"'
 run_test_args "v2.10.2 hq: git log ueber \$ref (refs/heads/\$b oder HEAD-Commit), Fehler zaehlt" 0 _hatF 'ref=${b:+refs/heads/$b} && ref=${ref:-$h} && out=$(git log "$ref" --not --remotes --oneline --) && test -z "$out"'
 run_test_args "v2.10.2 hq: git branch -d nur bei nicht leerem b" 0 _hatF '{ [ -z "$b" ] || git branch -d "$b"; }'
+run_test_args "v2.10.2 hq: W, h, b, ref nur im selben Bash-Aufruf (nie aufteilen, nie b aus frueherem Aufruf)" 0 bash -c "grep -qF 'in **einem** Bash-Aufruf und unverändert' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -qF 'nie ein \`b\` aus einem früheren Aufruf' '$HOOK_DIR/../skills/hq/SKILL.md'"
 run_test_args "v2.10.2 hq: kein <Branch>-Platzhalter mehr" 1 _hatF '<Branch>'
 _zaehlF() { grep -cF -- "$1" "$HOOK_DIR/../skills/hq/SKILL.md"; }
 run_test_args "v2.10.2 hq: Projektkennung in einfachen Anfuehrungszeichen (Text, 3a-Aufraeumen, Schritt 9)" 0 test "$(_zaehlF "p='<projekt>' && case \"\$p\" in")" -ge 3
@@ -1548,8 +1565,8 @@ git -C "$H9" worktree add -q -b hqtest "$H9/wt" >/dev/null 2>&1; echo HQ.alt.md 
 _s9() { (cd "$H9/wt" && HOME="$H9/home" bash -c "$1"); }
 _s9_nein() { if _s9 "$SICHERN"; then return 1; fi; test -f "$H9/wt/offen.txt" && test ! -d "$H9/home/.claude/backups/test-hq-alt-"* 2>/dev/null; return 0; }
 run_test_args "v2.10.2 Kette: Marker-Pfad per --git-path liegt im Worktree-Gitdir" 0 bash -c "cd '$H9/wt' && case \"\$(git rev-parse --git-path MERGE_HEAD)\" in *worktrees/wt/MERGE_HEAD) exit 0 ;; *) exit 1 ;; esac"
-for m in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
-  ( cd "$H9/wt" && P="$(git rev-parse --git-path "$m")" && case "$m" in rebase-*) mkdir -p "$P" ;; *) git rev-parse HEAD > "$P" ;; esac )
+for m in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply sequencer; do
+  ( cd "$H9/wt" && P="$(git rev-parse --git-path "$m")" && case "$m" in rebase-*|sequencer) mkdir -p "$P" ;; *) git rev-parse HEAD > "$P" ;; esac )
   run_test_args "v2.10.2 Kette: $m im Worktree -> bricht ab, nichts angefasst" 0 bash -c "$(declare -f _s9 _s9_nein); H9='$H9'; SICHERN=\"\$1\"; _s9_nein" _ "$SICHERN"
   ( cd "$H9/wt" && P="$(git rev-parse --git-path "$m")" && rm -r "$P" )
 done
@@ -1571,20 +1588,20 @@ run_test_args "v2.10.2 Kette: git rm --cached gesichert und zurueckgespielt (Sta
 _g9() { local d; d="$(mktemp -d)"; git -C "$d" init -q 2>/dev/null; printf 'tmp/\n' > "$d/.gitignore"; git -C "$d" add .gitignore; git -C "$d" -c user.name=t -c user.email=t@t commit -qm i; echo HQ.alt.md >> "$d/.git/info/exclude"; echo stand > "$d/HQ.alt.md"; printf '%s' "$d"; }
 # MUSS 1: nicht committete .gitignore -> erst clean, dann reset; die Daten bleiben, die Kette bricht ab
 G1="$(_g9)"; echo .env >> "$G1/.gitignore"; echo GEHEIM=1 > "$G1/.env"
-run_test_args "v2.10.2 Kette: ungestagte .gitignore-Zeile + .env -> bricht ab, .env bleibt" 0 bash -c "cd '$G1' && if HOME='$G1/home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q GEHEIM .env"
+run_test_args "v2.10.2 Kette: ungestagte .gitignore-Zeile + .env -> bricht ab, .env bleibt" 0 bash -c "cd '$G1' && if HOME='$G1-home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q GEHEIM .env"
 G2="$(_g9)"; mkdir -p "$G2/daten"; printf '*\n' > "$G2/daten/.gitignore"; git -C "$G2" add -f daten/.gitignore; echo kunde > "$G2/daten/kunde.db"
-run_test_args "v2.10.2 Kette: gestagte daten/.gitignore (*) + daten/kunde.db -> bricht ab, kunde.db bleibt" 0 bash -c "cd '$G2' && if HOME='$G2/home' bash -c \"\$SICHERN\"; then exit 1; fi; test -f daten/kunde.db"
+run_test_args "v2.10.2 Kette: gestagte daten/.gitignore (*) + daten/kunde.db -> bricht ab, kunde.db bleibt" 0 bash -c "cd '$G2' && if HOME='$G2-home' bash -c \"\$SICHERN\"; then exit 1; fi; test -f daten/kunde.db"
 # Punkt 6: assume-unchanged, skip-worktree und git add -N -> Abbruch, nichts geht verloren
 G3="$(_g9)"; echo a > "$G3/au.txt"; git -C "$G3" add au.txt; git -C "$G3" -c user.name=t -c user.email=t@t commit -qm au; git -C "$G3" update-index --assume-unchanged au.txt; echo wichtig >> "$G3/au.txt"; echo x > "$G3/sonst.txt"
-run_test_args "v2.10.2 Kette: assume-unchanged -> bricht ab, Aenderung bleibt" 0 bash -c "cd '$G3' && if HOME='$G3/home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q wichtig au.txt && test -f sonst.txt"
+run_test_args "v2.10.2 Kette: assume-unchanged -> bricht ab, Aenderung bleibt" 0 bash -c "cd '$G3' && if HOME='$G3-home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q wichtig au.txt && test -f sonst.txt"
 G4="$(_g9)"; echo a > "$G4/sw.txt"; git -C "$G4" add sw.txt; git -C "$G4" -c user.name=t -c user.email=t@t commit -qm sw; git -C "$G4" update-index --skip-worktree sw.txt; echo wichtig >> "$G4/sw.txt"; echo x > "$G4/sonst.txt"
-run_test_args "v2.10.2 Kette: skip-worktree -> bricht ab, Aenderung bleibt" 0 bash -c "cd '$G4' && if HOME='$G4/home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q wichtig sw.txt && test -f sonst.txt"
+run_test_args "v2.10.2 Kette: skip-worktree -> bricht ab, Aenderung bleibt" 0 bash -c "cd '$G4' && if HOME='$G4-home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q wichtig sw.txt && test -f sonst.txt"
 G5="$(_g9)"; echo neu > "$G5/ita.txt"; git -C "$G5" add -N ita.txt
-run_test_args "v2.10.2 Kette: git add -N -> bricht ab, Datei bleibt" 0 bash -c "cd '$G5' && if HOME='$G5/home' bash -c \"\$SICHERN\"; then exit 1; fi; grep -q neu ita.txt"
+run_test_args "v2.10.2 Kette: git add -N gesichert und zurueckgespielt (Status ' A', Inhalt)" 0 bash -c "cd '$G5' && test \"\$(git status --porcelain ita.txt)\" = ' A ita.txt' && HOME='$G5-home' bash -c \"\$SICHERN\" && test -z \"\$(git status --porcelain)\" && test ! -e ita.txt && B=\$(find '$G5-home/.claude/backups' -mindepth 1 -maxdepth 1 -type d | head -1) && test -s \"\$B/ita.liste\" && eval \"\$ZURUECK\" && test \"\$(git status --porcelain ita.txt)\" = ' A ita.txt' && grep -q neu ita.txt"
 # Punkt 4: <projekt> steht in einfachen Anfuehrungszeichen -> $(…) wird nicht ausgefuehrt
 G6="$(_g9)"; echo x > "$G6/offen.txt"
 SKI="$(_skill_roh 'test -f HQ.alt.md && test -z "$(git ls-files -u)"' | sed 's#<projekt>#$(touch EINGESCHLEUST)#g')"
-run_test_args "v2.10.2 Kette: <projekt> mit \$(touch …) -> nichts ausgefuehrt, bricht ab" 0 bash -c "cd '$G6' && if HOME='$G6/home' bash -c \"\$1\"; then exit 1; fi; test ! -e EINGESCHLEUST && test -f offen.txt" _ "$SKI"
+run_test_args "v2.10.2 Kette: <projekt> mit \$(touch …) -> nichts ausgefuehrt, bricht ab" 0 bash -c "cd '$G6' && if HOME='$G6-home' bash -c \"\$1\"; then exit 1; fi; test ! -e EINGESCHLEUST && test -f offen.txt" _ "$SKI"
 # Punkte 3 + 4: Loeschbefehl aus 3a woertlich, mit Remote, Branch, detached HEAD und ungepushtem Commit
 H3="$(cd -P "$(mktemp -d)" && pwd)"; R3="$H3/haupt"; mkdir -p "$R3"; git -C "$R3" init -q 2>/dev/null; git -C "$R3" symbolic-ref HEAD refs/heads/main; git -C "$R3" -c user.name=t -c user.email=t@t commit -q --allow-empty -m i
 git init -q --bare "$H3/remote.git" 2>/dev/null; git -C "$R3" remote add origin "$H3/remote.git"; git -C "$R3" push -q origin main 2>/dev/null; git -C "$R3" fetch -q origin 2>/dev/null; echo HQ.alt.md >> "$R3/.git/info/exclude"
@@ -1603,7 +1620,7 @@ run_test_args "v2.10.2 Loeschen: .env im Ordner -> Ordner bleibt" 0 bash -c "$(d
 echo stand > "$R3/HQ.alt.md"
 run_test_args "v2.10.2 Loeschen: Haupt-Checkout als Ordner -> scheitert" 0 bash -c "$(declare -f _l3); R3='$R3'; LOESCH=\"\$1\"; if _l3 '$R3'; then exit 1; fi; test -d '$R3/.git'" _ "$LOESCH"
 # Punkt 7: Testordner dieses Abschnitts aufraeumen
-rm -rf "$H9" "$HQK-home3" "$HQK-home4" "$G1" "$G2" "$G3" "$G4" "$G5" "$G6" "$GW" "$H3" 2>/dev/null
+rm -rf "$H9" "$HQK-home3" "$HQK-home4" "$G1" "$G2" "$G3" "$G4" "$G5" "$G6" "$G1-home" "$G2-home" "$G3-home" "$G4-home" "$G5-home" "$G6-home" "$GW" "$GZ" "$H3" 2>/dev/null
 run_test_args "v2.9 hq: neue HQ raeumt Vorgaengerin auf (Archiv + Ordner)" 0 bash -c "grep -q 'Vorgängerin aufräumen' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'git worktree remove\` \*\*ohne\*\* \`--force\`' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -qF 'git worktree remove \"\$W\"' '$HOOK_DIR/../skills/hq/SKILL.md' && ! grep -q 'git branch -D' '$HOOK_DIR/../skills/hq/SKILL.md'"
 run_test_args "v2.9 hq: Unter-Sessions nach dem Wechsel in den Projekt-Abschnitt" 0 bash -c "grep -q 'in den Abschnitt <Abschnitt> der Seitenleiste legen' '$HOOK_DIR/../skills/hq/SKILL.md' && grep -q 'Abschnitt je Projekt' '$HOOK_DIR/../skills/hq/SKILL.md'"
 # cwd im Unterordner -> Anker kommt trotzdem
