@@ -9,7 +9,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.3] — 2026-12-11
 
-> **Sammel-PR: Agents auf Stand (PLUGIN-028), roter Security-Befund ohne Ja des Menschen (PLUGIN-030), Abnahme ohne HQ (PLUGIN-031), bestandene Abnahme ist das Ja zum Merge (PLUGIN-032).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
+> **Sammel-PR: Agents auf Stand (PLUGIN-028), roter Security-Befund ohne Ja des Menschen (PLUGIN-030), Abnahme ohne HQ (PLUGIN-031), bestandene Abnahme ist das Ja zum Merge (PLUGIN-032), Bündel ohne Warten (Nachtrag PLUGIN-025).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
 
 ### Changed
 - **`reviewer`: `haiku` → `sonnet`** (Denkstufe bleibt `medium`). Der Haiku-Pin war für den 30-Minuten-Anstoß gedacht, den es seit v2.0 nicht mehr gibt. Der Agent läuft nur noch auf Abruf und soll Abweichungen vom Ticket gründlich finden.
@@ -49,6 +49,12 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - 6 Alt-Tests auf den neuen Wortlaut umgestellt (v2.8 Operator/gelernt/Lernregel, v2.8.1 Plugin-PRs, v2.10.3 Regeltext und Außenwirkung → Scharfschalten).
   - 680/680 grün. Gegenprobe mit den Texten und der Wache vor PLUGIN-032: 11 rot. Die zwei „erlaubt“-Tests an der Wache sind grün, die Logik blieb.
 - **Nicht dazu:** `~/.claude/CLAUDE.md` (macht die HQ) und das Ruleset auf GitHub.
+
+### Behoben: Bündel warten nicht auf künftige Arbeit (Nachtrag PLUGIN-025)
+- **Justin, 11.12.2026:** „Warten wir jetzt immer, bis wir 5 haben? … wo wir genau 2 Änderungen haben …, dann werden wir niemals auf 5 kommen.“
+- Ein Bündel schließt, sobald 5 Änderungen erreicht sind, eine davon dringend ist oder gerade nichts Weiteres in Arbeit ist, das noch dazukommen soll (Arbeitsblock oder Session fertig). **Nie auf künftige Arbeit warten**: Dann geht es raus, auch mit 1 oder 2 Änderungen. Ein einzelner Commit ist ein normaler PR, Squash erlaubt.
+- Geändert: `skills/fertig` („Gebündelt durchs Merge-Tor“), `docs/MERGE_TOR.md` (Punkt 5), `skills/hq` („ohne auf künftige Arbeit zu warten“). Der Regelblock sagt nur „gebündelt“ und bleibt unverändert (neutral 998 Bytes).
+- **Getestet:** 2 Text-Tests (neue Regel in fertig, MERGE_TOR und hq; „3–5 fertige“ nirgends mehr). Die PLUGIN-025-Tests aus Bündel 1 bleiben grün. Gegenprobe mit den Texten davor: beide rot.
 
 ## [2.10.2] — 2026-12-11
 
