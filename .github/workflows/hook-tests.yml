@@ -76,6 +76,7 @@ jobs:
           # nicht versteht (z.B. $() in heredocs)
           shellcheck -S error plugins/work-convention/hooks/*.sh \
                               plugins/work-convention/scripts/*.sh \
+                              .github/abnahme/*.sh \
             || { echo "::warning::shellcheck flagged errors above"; exit 0; }
 
   angriffstest:

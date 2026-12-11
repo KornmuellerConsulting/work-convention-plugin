@@ -38,8 +38,13 @@ mut "CI-Job heißt abnahme"           $H "  angriffstest:" "  abnahme:"
 mut "CI speichert Token"             $H "persist-credentials: false" "persist-credentials: true"
 mut "Tor checkt Head aus"            $A "with: { fetch-depth: 0, persist-credentials: false }" "with: { ref: \${{ github.event.pull_request.head.sha }}, fetch-depth: 0, persist-credentials: false }"
 mut "Tor auch auf pull_request"      $A "  pull_request_target:" "  pull_request:\n  pull_request_target:"
-mut "Tor-Job ohne always()"          $A "    needs: [pruefung, freigabe]\n    if: always()" "    needs: [pruefung, freigabe]\n    if: success()"
-mut "Prüfer darf schreiben"          $A 'Bash(git log:*)"' 'Bash(git log:*),Write"'
+mut "Tor-Job ohne always()"          $A "    needs: [urteil, freigabe]\n    if: always()" "    needs: [urteil, freigabe]\n    if: success()"
+mut "Prüfer bekommt Bash"            $A '--allowedTools "Read,Grep,Glob"' '--allowedTools "Read,Grep,Glob,Bash(git show:*)"'
+mut "Rechte-Modus fehlt"             $A '--permission-mode default --setting-sources user' '--setting-sources user'
+mut "Env nicht bereinigt"            $A 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"' 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "0"'
+mut "/proc lesbar"                   $A 'Read(//proc/**),' ''
+mut "Schritt nach der Action"        $A "--model opus --effort xhigh --max-turns 30" "--model opus --effort xhigh --max-turns 30\n      - run: bash .github/abnahme/urteil.sh"
+mut "Urteil mit Geheimnis"           $A "    permissions: { contents: read }\n    outputs:\n      bestanden:" "    environment: abnahme\n    permissions: { contents: read }\n    outputs:\n      bestanden:"
 mut "Action per Tag statt SHA"       $A "claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
           claude_code_oauth_token: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -53,5 +58,6 @@ mut "Action per Tag statt SHA"       $A "claude-code-action@d305b0f28abc435c6c13
             Du bist der Security"
 mut "Security auf Sonnet"           $A "--model opus --effort xhigh" "--model sonnet --effort xhigh"
 mut "Agent security-reviewer schwächer" plugins/work-convention/agents/security-reviewer.md "effort: xhigh" "effort: medium"
-mut "Stufe 1 checkt aus"             .github/abnahme/stufe1.sh "git fetch --quiet" "git checkout -q refs/abnahme/head; git fetch --quiet"
+mut "Stufe 1 checkt aus"             .github/abnahme/stufe1.sh "rm -rf .abnahme; mkdir -p .abnahme/head" "git checkout -q refs/abnahme/head; rm -rf .abnahme; mkdir -p .abnahme/head"
+mut "Stufe 1 mit ext-diff"           .github/abnahme/stufe1.sh "git diff --no-ext-diff --no-textconv --no-renames \"\$BASIS\"" "git diff --ext-diff \"\$BASIS\""
 echo "test-tor: $((T - F))/$T grün"; [ "$F" = 0 ]

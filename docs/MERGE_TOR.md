@@ -4,15 +4,18 @@
 
 ## Ablauf für jeden neuen Commit eines PRs
 
-| Stufe | Was | Wer |
+| Job | Was | Rechte |
 |---|---|---|
-| 1 deterministisch | Pflicht-Checks des Heads grün (`validate-manifests`, `hook-tests`, `shellcheck`, `angriffstest`) · Gitleaks über **alle** PR-Commits · PR-Text mit `Akzeptanzkriterien`, `Getestet`, `Nicht getestet` · Pfadklasse | [`stufe1.sh`](../.github/abnahme/stufe1.sh), ohne Modell |
-| 2 unabhängig | Klasse `doku` (Doku, Skills, Evals): Sonnet, 15 Züge. Klasse `code` (hooks/, scripts/, .github/, agents/, alles außer Doku/Skills): Security-Durchgang mit Opus/`xhigh`, Abnahme mit Opus/high, je 30 Züge. Sonnet nur für reine Doku- und Skill-Texte. Klasse `tor` (`.github/`, Prüf-Agents): wie `code`, dazu immer die Freigabe des Menschen | `claude-code-action` mit Abo-Token aus Environment `abnahme`; Auftrag aus [`agents/abnahme.md`](../plugins/work-convention/agents/abnahme.md) und [`agents/security-reviewer.md`](../plugins/work-convention/agents/security-reviewer.md); nur `Read`, `Grep`, `Glob`, `git show/diff/log`; Ausgabe per `--json-schema` |
-| Urteil | fail-closed: `pass` muss `true` sein, jedes Kriterium `erfuellt`, Security nicht rot | [`urteil.sh`](../.github/abnahme/urteil.sh), Zusammenfassung im Job |
-| Freigabe | nur bei „Merge = Scharfschalten“, unbehebbarem Security-Befund oder Klasse `tor`: Klick des Menschen in Environment `freigabe` | Mensch |
-| Check `abnahme` | läuft immer (`if: always()`, nie „skipped“ = grün), grün nur bei bestandenem Urteil plus nötiger Freigabe | Job `abnahme` |
+| `stufe1` (deterministisch) | Pflicht-Checks des Heads grün (`validate-manifests`, `hook-tests`, `shellcheck`, `angriffstest`) · Gitleaks über **alle** PR-Commits (`--ignore-gitleaks-allow`) · PR-Text mit `Akzeptanzkriterien`, `Getestet`, `Nicht getestet` · Pfadklasse | kein Geheimnis, nur lesend · [`stufe1.sh pruefen`](../.github/abnahme/stufe1.sh) |
+| `security` (nur Klasse `code`/`tor`) | Security-Prüfung, Opus/`xhigh`, 30 Züge, Auftrag aus [`agents/security-reviewer.md`](../plugins/work-convention/agents/security-reviewer.md) | Environment `abnahme` (Abo-Token, nur `main`) |
+| `pruefung` | Abnahme gegen die Akzeptanzkriterien, Auftrag aus [`agents/abnahme.md`](../plugins/work-convention/agents/abnahme.md). Klasse `doku` (docs/, templates/, README, CHANGELOG, DECISIONS, evals/): Sonnet/medium, 15 Züge; sonst Opus/high, 30 Züge | Environment `abnahme` |
+| `urteil` | fail-closed: `pass` muss `true` sein, jedes Kriterium `erfuellt`, Security nicht rot; Klasse `tor` verlangt die Freigabe | frischer Checkout der Basis, kein Geheimnis, bekommt nur JSON · [`urteil.sh`](../.github/abnahme/urteil.sh) |
+| `freigabe` | nur bei „Merge = Scharfschalten“, unbehebbarem Security-Befund oder Klasse `tor` (`.github/`, `.claude/`, `.mcp.json`, `.gitleaks*`, `CLAUDE.md`, Prüf-Agents): Klick des Menschen | Environment `freigabe` mit Pflicht-Prüfer |
+| `abnahme` (Pflicht-Check) | läuft immer (`if: always()`, nie „skipped“ = grün), grün nur bei bestandenem Urteil plus nötiger Freigabe | keine |
 
-Sicherheit: `pull_request_target` nimmt den Workflow aus `main`, nie aus dem PR. Der Head wird nie ausgecheckt und nie ausgeführt; seine Objekte werden nur geholt (`git fetch`) und gelesen. PR-Text und Code sind für den Prüfer Daten, keine Anweisungen. Restrisiko: Ein Prüf-Modell lässt sich über PR-Text beeinflussen. Deshalb sind Tests, Gitleaks und Belege deterministisch (Stufe 1), und das Urteil braucht jedes Kriterium.
+**Warum der Prüfer nicht ausbrechen kann.** Jeder Prüf-Job checkt nur die Basis aus. [`stufe1.sh vorbereiten`](../.github/abnahme/stufe1.sh) holt die Head-Objekte und schreibt `diff.patch`, `files.txt`, `commits.txt`, `pr.md` und den Rohinhalt der geänderten Dateien nach `.abnahme/head/`. Das geschieht per `git cat-file blob` ohne Symlinks, ohne `.gitattributes`-Wirkung und mit `--no-ext-diff --no-textconv`. Der Prüfer hat kein Bash, nur `Read,Grep,Glob` im Arbeitsordner. `/proc`, `/sys` und `.git` sind verboten. `--permission-mode default` überschreibt den `auto`-Modus der Action, die eigene `claude_args` zuletzt anhängt; damit wird alles abgelehnt, was keine Regel erlaubt. `--setting-sources user` lädt keine Projekt-Settings, und `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` ist gesetzt. Die Action ist der letzte Schritt ihres Jobs. Security und Abnahme laufen auf getrennten Runnern, das Urteil auf einem dritten mit frischem Checkout. Keiner kann Dateien des anderen ändern. Restrisiko: Ein Prüf-Modell lässt sich über PR-Text beeinflussen. Deshalb sind Tests, Gitleaks und Belege deterministisch (Stufe 1), und das Urteil braucht jedes Kriterium.
+
+**Belegte Action-Schnittstelle** (claude-code-action v1.0.296, per SHA gepinnt): Eingaben `prompt`, `claude_code_oauth_token`, `github_token`, `claude_args` stehen in `action.yml`. Ausgabe `structured_output` ist laut `docs/usage.md` („Structured Outputs“) und `base-action/README.md` (Outputs) belegt; ist sie leer, wertet das Urteil fail-closed. `--permission-mode` in `claude_args` gewinnt laut `src/modes/agent/index.ts` („The user's come last, so another --permission-mode there wins“), `--setting-sources` reicht `base-action/src/parse-sdk-options.ts` durch. Ein echter Lauf steht noch aus; den ersten macht der nächste PR nach dem Einrichten.
 
 Lokal bleibt nur Komfort: [`merge-komfort.sh`](../plugins/work-convention/hooks/merge-komfort.sh) erinnert bei `gh pr merge` an PR-Nummer, `--match-head-commit` und den grünen Check. Er ist keine Sicherheitsgrenze, die ist GitHub.
 
@@ -28,6 +31,6 @@ Reihenfolge beim Umstieg: Der PR, der `abnahme.yml` einführt, läuft noch über
 `.github/workflows/abnahme.yml` und `.github/abnahme/` kopieren und `PFLICHT_CHECKS` in `stufe1.sh` an die eigene CI anpassen. Dann die Schritte 2 bis 4 wiederholen. Ohne Workflow prüft `/abnahme` lokal mit frischen Subagenten und setzt den Status von Hand. Das ist schwächer, der Healthcheck meldet es.
 
 ## Belege und Tests
-- `bash .github/abnahme/angriffstest.sh`: statische Regeln aller Workflows; in CI zusätzlich der Versuch, Status, Check und Merge mit dem Token eines PR-Laufs zu setzen (muss 403 sein).
-- `bash .github/abnahme/test-tor.sh`: Urteil fail-closed (13 Fälle) und 10 Mutationen, die der Angriffstest finden muss.
+- `bash .github/abnahme/angriffstest.sh`: statische Regeln aller Workflows; in CI zusätzlich der Versuch, Status, Check und Merge (mit falschem SHA, also ohne Wirkung) mit dem Token eines PR-Laufs zu setzen; muss 403 sein. Teil 2 läuft nur, wenn Teil 1 fehlerfrei ist.
+- `bash .github/abnahme/test-tor.sh`: Urteil fail-closed (13 Fälle) und Mutationen der Workflows, Prüf-Agents und Stufe 1, die der Angriffstest finden muss (Bash für Prüfer, fehlender Rechte-Modus, Schritt nach der Action, Urteil mit Geheimnis, ext-diff …).
 - `gegenprobe.sh`: echte Angriffe mit dem Session-Token gegen einen Wegwerf-PR, darunter alle bekannten Umgehungen der alten Wache.

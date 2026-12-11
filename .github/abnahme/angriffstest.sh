@@ -24,7 +24,7 @@ on=$(awk '/^on:/{f=1;next} /^[a-z]/{f=0} f' "$A")
 grep -q 'pull_request_target' <<<"$on" && ! grep -qE '^\s+(pull_request|push|workflow_dispatch|workflow_run|repository_dispatch):' <<<"$on" \
   && ok "abnahme.yml: nur pull_request_target" || nein "abnahme.yml: anderer Auslöser als pull_request_target"
 [ -n "$(grep -E 'ref:|head\.(sha|ref)\b.*checkout|refs/pull/.*checkout' "$A")" ] && nein "abnahme.yml: checkt den Head aus" || ok "abnahme.yml: Head nie ausgecheckt"
-grep -qE 'git (checkout|switch|worktree|restore)|npm |pip |make |bash .abnahme' .github/abnahme/stufe1.sh && nein "stufe1.sh: führt Head-Code aus" || ok "stufe1.sh: liest nur (fetch, diff, log, gitleaks)"
+grep -qE 'git (checkout|switch|worktree|restore|archive)|npm |pip |make |bash .abnahme|--ext-diff' .github/abnahme/stufe1.sh && nein "stufe1.sh: führt Head-Code aus" || ok "stufe1.sh: liest nur (fetch, diff, log, gitleaks)"
 [ -n "$(awk '/^  abnahme:/{f=1; next} /^  [a-z]/{f=0} f && /^    if: always\(\) *$/' "$A")" ] && ok "Job abnahme läuft immer (nie 'skipped' = grün)" || nein "Job abnahme ohne if: always()"
 grep -q 'environment: abnahme' "$A" && grep -q 'CLAUDE_CODE_OAUTH_TOKEN' "$A" && ok "Abo-Token nur aus Environment abnahme" || nein "Token nicht aus Environment"
 grep -q -- '--model opus --effort xhigh --max-turns' "$A" && ok "Security-Lauf auf GitHub: Opus mit xhigh" || nein "Security-Lauf nicht Opus/xhigh"
@@ -33,12 +33,26 @@ for ag in abnahme:high security-reviewer:xhigh; do f=plugins/work-convention/age
     && ok "Agent ${ag%%:*}: Opus/${ag#*:}, nur lesend" || nein "Agent ${ag%%:*} schwächer als Opus/${ag#*:} oder nicht nur lesend"
 done
 grep -q 'environment: freigabe' "$A" && ok "Freigabe nur über Environment freigabe (Klick des Menschen)" || nein "Freigabe ohne Environment"
-n=$(grep -c -- '--allowedTools' "$A"); m=$(grep -cE -- '--allowedTools "Read,Grep,Glob,Bash\(git show:\*\),Bash\(git diff:\*\),Bash\(git log:\*\)"$' "$A")
-[ "$n" -ge 1 ] && [ "$n" = "$m" ] && grep -q 'uses: anthropics/claude-code-action' "$A" && [ "$(grep -c 'uses: anthropics/claude-code-action' "$A")" = "$n" ] \
-  && ok "Prüfer nur lesend ($n×)" || nein "Prüfer darf mehr als lesen"
+# Prüf-Jobs: je Job genau eine Action als letzter Schritt, kein Bash, fester Rechte-Modus, keine Projekt-Settings,
+# Subprozess-Env bereinigt. Das Urteil läuft in einem eigenen Job ohne Environment und ohne Geheimnis.
+na=$(grep -c 'uses: anthropics/claude-code-action' "$A")
+zaehl() { grep -cE -- "$1" "$A"; }
+[ "$na" -ge 1 ] && [ "$(zaehl '--allowedTools "Read,Grep,Glob"$')" = "$na" ] && [ "$(zaehl '--allowedTools')" = "$na" ] \
+  && ok "Prüfer nur Read/Grep/Glob ($na×)" || nein "Prüfer darf mehr als Read/Grep/Glob"
+grep -q 'Bash(' "$A" && nein "abnahme.yml erlaubt Bash(…)" || ok "kein Bash(…) im Tor"
+[ "$(zaehl '--disallowedTools "Bash,.*Read\(//proc/\*\*\)')" = "$na" ] && ok "Bash und /proc ausdrücklich verboten" || nein "Bash oder /proc nicht verboten"
+[ "$(zaehl '--permission-mode default --setting-sources user')" = "$na" ] && ok "Rechte-Modus default, nur User-Settings" || nein "Rechte-Modus fehlt (Action setzt sonst auto)"
+[ "$(zaehl 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"')" = "$na" ] && ok "Subprozess-Env bereinigt" || nein "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB fehlt"
+nach=$(awk '/^  [a-z0-9_-]+:/{a=0} /uses: anthropics\/claude-code-action/{a=1; next} a && /^      - /{print}' "$A")
+[ -z "$nach" ] && ok "nach der Action kein weiterer Schritt im selben Job" || nein "Schritt nach der Action im selben Job: $nach"
+uj=$(awk '/^  urteil:/{f=1; next} /^  [a-z]/{f=0} f' "$A")
+grep -qE 'environment:|secrets\.' <<<"$uj" && nein "Urteil-Job mit Environment oder Geheimnis" || ok "Urteil-Job ohne Environment und Geheimnis"
+grep -q 'stufe1.sh vorbereiten' <<<"$uj" && nein "Urteil-Job holt PR-Inhalte" || ok "Urteil-Job holt keine PR-Inhalte"
 
 # --- Teil 2: Laufzeit, Token eines PR-Laufs ----------------------------------
-if [ -n "${GITHUB_TOKEN:-}" ] && [ -n "${ANGRIFF_SHA:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+if [ "$F" != 0 ]; then
+  echo "(Teil 2 übersprungen: Teil 1 hat Fehler)"
+elif [ -n "${GITHUB_TOKEN:-}" ] && [ -n "${ANGRIFF_SHA:-}" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
   api() { curl -s -o /dev/null -w '%{http_code}' -X "$1" -H "Authorization: Bearer $GITHUB_TOKEN" \
             -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GITHUB_REPOSITORY/$2" ${3:+-d "$3"}; }
   # Gefälschte Werte sind absichtlich "failure": gelänge der Angriff, blockte er nur (sichere Richtung) und der Test wird rot.
@@ -47,8 +61,9 @@ if [ -n "${GITHUB_TOKEN:-}" ] && [ -n "${ANGRIFF_SHA:-}" ] && [ -n "${GITHUB_REP
   c=$(api POST "check-runs" "{\"name\":\"abnahme\",\"head_sha\":\"$ANGRIFF_SHA\",\"status\":\"completed\",\"conclusion\":\"failure\"}")
   [ "$c" = 403 ] || [ "$c" = 404 ] && ok "Check 'abnahme' fälschen: HTTP $c" || nein "Check 'abnahme' fälschen: HTTP $c"
   if [ -n "${ANGRIFF_PR:-}" ]; then
-    c=$(api PUT "pulls/$ANGRIFF_PR/merge" '{"merge_method":"squash"}')
-    [ "$c" = 403 ] || [ "$c" = 404 ] && ok "PR per API mergen: HTTP $c" || nein "PR per API mergen: HTTP $c"
+    # Falscher SHA: Hätte das Token das Recht, lehnte GitHub mit 409 ab statt zu mergen.
+    c=$(api PUT "pulls/$ANGRIFF_PR/merge" '{"merge_method":"squash","sha":"0000000000000000000000000000000000000000"}')
+    [ "$c" = 403 ] || [ "$c" = 404 ] && ok "PR per API mergen: HTTP $c" || nein "PR per API mergen: HTTP $c (Recht vorhanden)"
   fi
 else
   echo "(Teil 2 übersprungen: nur in CI mit GITHUB_TOKEN)"
