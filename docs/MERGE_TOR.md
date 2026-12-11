@@ -1,6 +1,6 @@
 # Merge-Tor (v2.2, Wache v2.5.0)
 
-**Grundsatz:** Gemergt wird nur, was unabhängig abgenommen ist. Die bestandene Abnahme ist das OK für den Merge. Ein Mensch gibt nur zusätzlich frei bei **Außenwirkung** (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration) oder einem **roten Security-Befund**.
+**Grundsatz:** Gemergt wird nur, was unabhängig abgenommen ist. Die bestandene Abnahme ist das OK für den Merge. Ein Mensch gibt nur zusätzlich frei bei **Außenwirkung** (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration). Ein **roter Security-Befund** vor dem Merge braucht kein Ja (seit 11.12.2026): Er wird behoben, dann laufen Security und Abnahme erneut; ist die Wiederprüfung grün, ist die bestandene Abnahme das OK. Zum Menschen geht nur, was sich vor dem Merge nicht beheben lässt: eine Abwägung (Risiko bewusst tragen), etwas schon Gemergtes oder Live-Gegangenes, ein geleaktes Geheimnis.
 
 ## Ablauf
 1. **Ticket mit Akzeptanzkriterien** (`/ticket` – Pflicht, 2–6 prüfbare Punkte). Claude schreibt sie immer selbst ins Ticket und zeigt sie; der Mensch widerspricht nur, wenn etwas nicht passt.
@@ -10,7 +10,7 @@
    - Fehlt ein Beleg, vorher `tester`.
    - Urteil gilt nur für den **aktuellen Commit**: `~/.claude/work-convention/abnahme/<owner>__<repo>/<sha>.json` (zentral, klein geschrieben) **und** `<git-common-dir>/abnahme/<sha>.json` (nicht im Repo), wenn die Session im Repo läuft.
    - GitHub-Commit-Status `abnahme` = success/failure.
-4. **Merge:** Bei Ja mergt die HQ. Bei Freigabe-Fragen (Plugin-Hooks/-Skills/-Agents/-Skripte, Außenwirkung, roter Security-Befund) fragt sie den Menschen selbst (`<sha>.freigabe`). Nichts wird an eine andere HQ weitergereicht.
+4. **Merge:** Bei Ja mergt die HQ. Bei Freigabe-Fragen (Plugin-Hooks/-Skills/-Agents/-Skripte, Außenwirkung, unbehebbarer Security-Befund) fragt sie den Menschen selbst (`<sha>.freigabe`). Nichts wird an eine andere HQ weitergereicht.
 5. **Gebündelt** (11.12.2026): ein Commit je Ticket. 3–5 fertige, lokal grüne Änderungen, oder sobald eine dringend ist, gehen als **ein Sammel-PR** durch eine Abnahme (Kriterien-Tabelle je Ticket, Scope-Drift nur, was zu keinem Ticket gehört), einen Merge ohne Squash und einen Versionssprung. Weil ohne Squash jeder Zwischen-Commit in main landet, scannt die Abnahme alle Commits `origin/main..HEAD` auf Geheimnisse. Einzeln laufen nur Reparaturen von Kaputtem und Änderungen mit Außenwirkung. Merge: Einzel-PR `gh pr merge <nr> --squash --delete-branch --match-head-commit <sha>`, Sammel-PR `gh pr merge <nr> --merge --delete-branch --match-head-commit <sha>` (jede Änderung bleibt einzeln rücknehmbar).
 
 ## Erzwungen an zwei Stellen

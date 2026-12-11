@@ -9,13 +9,20 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.3] — 2026-12-11
 
-> **Modelle und Denkstufen der Agents auf den Stand gebracht (PLUGIN-028).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
+> **Sammel-PR: Agents auf Stand (PLUGIN-028), roter Security-Befund ohne Ja des Menschen (PLUGIN-030).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
 
 ### Changed
 - **`reviewer`: `haiku` → `sonnet`** (Denkstufe bleibt `medium`). Der Haiku-Pin war für den 30-Minuten-Anstoß gedacht, den es seit v2.0 nicht mehr gibt. Der Agent läuft nur noch auf Abruf und soll Abweichungen vom Ticket gründlich finden.
 - **`security-reviewer`: Denkstufe `high` → `xhigh`** (Modell bleibt `opus`). Er ist Teil des Merge-Tors; ein übersehenes Risiko beim Löschen oder in Produktion ist teurer als die Tokens.
 - Alle anderen Agents unverändert (abnahme opus/high, solver opus/xhigh, deployer opus/high, builder/debugger/tester sonnet/high, researcher sonnet/medium).
 - **`docs/MODEL_ROUTING.md`:** Tabelle und Begründungen aktuell, `scout` gestrichen, Prüfskript auf die 9 heutigen Agents und `~/Developer/…` umgestellt. Es meldet zusätzlich `invalid effort` aus dem Debug-Log: Claude Code (gemessen 2.1.332) lädt einen Agent mit ungültigem `effort:` trotzdem und schreibt den Fehler nur ins Log. Die Beispielausgabe zeigt keine festen Modell-IDs mehr.
+
+### Changed: roter Security-Befund vor dem Merge braucht kein Ja (PLUGIN-030)
+- **Regel von Justin (11.12.2026):** Ein roter Security-Befund **vor** dem Merge wird behoben, dann laufen Security und Abnahme für den neuen Commit erneut. Ist die Wiederprüfung grün, ist die bestandene Abnahme das OK. Zum Menschen geht nur, was sich vor dem Merge nicht beheben lässt: eine Abwägung (Risiko bewusst tragen), etwas schon Gemergtes oder Live-Gegangenes, ein geleaktes Geheimnis. Außenwirkung, Produktion und Plugin-Hooks/-Skills/-Agents/-Skripte brauchen weiter das Ja.
+- Geändert in `hooks/session-start-regeln.sh` („Außenwirkung oder Prod: zusätzlich ein Ja … Security rot: beheben, neu prüfen.“, neutraler Block 986 Bytes), `skills/abnahme/SKILL.md` (Einleitung, Schritt 5 und 10: rot → NICHT BESTANDEN, Befunde an die Bau-Session, nach dem Fix ab Schritt 1 mit neuem `security-reviewer`), `agents/abnahme.md` (Schritt 6: kein `freigabe_noetig` wegen Security außer Unbehebbarem) und `docs/MERGE_TOR.md` (Grundsatz).
+- Dieselbe alte Regel stand auch in `skills/fertig/SKILL.md`, `skills/hq/SKILL.md` und `agents/security-reviewer.md` und wurde dort gleich angepasst, damit nichts widerspricht.
+- Auf Bündel 1 (PLUGIN-024) angepasst: Schritt 5 im Abnahme-Skill sagte „Ein roter Security-Befund heißt `freigabe_noetig: true`“, jetzt heißt er Nein (Schritt 6), Befunde an den Bauer, neue Prüfung mit neuem `security-reviewer`. In der Freigabe-Liste (Abnahme-Skill, `docs/MERGE_TOR.md` Schritt 4) steht statt „roter“ jetzt „unbehebbarer Security-Befund“.
+- Test-Runner: 5 neue Tests (Regeltext, alte Formulierung nirgends mehr, Ablauf rot → Bauer → neue Prüfung, Unbehebbares zum Menschen, Außenwirkung weiter mit Ja). Auf Bündel 1: 666/666 grün, Regelblock neutral 998 Bytes.
 
 ## [2.10.2] — 2026-12-11
 

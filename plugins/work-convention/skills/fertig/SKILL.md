@@ -9,7 +9,7 @@ argument-hint: "[pr-nummer]"
 ## Harte Regeln
 - Nie `--no-verify`. Kein Umgehen von Hooks. Blockt ein Hook, wird die Ursache behoben.
 - Kein Merge ohne **bestandene Abnahme** (`/abnahme`) für genau den aktuellen Commit – die Wache blockt `gh pr merge` sonst. Die Abnahme prüft Akzeptanzkriterien, Tests, Beleg und Sicherheit; ihr BESTANDEN ist das OK.
-- Außenwirkung (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration) oder roter Security-Befund: zusätzlich die ausdrückliche Freigabe des Menschen für **genau diese PR-Nummer**.
+- Außenwirkung (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration): zusätzlich die ausdrückliche Freigabe des Menschen für **genau diese PR-Nummer**. Ein roter Security-Befund vor dem Merge braucht kein Ja: beheben, pushen, neue Abnahme mit Security. Zum Menschen nur, was sich vor dem Merge nicht beheben lässt (Abwägung, schon live, geleaktes Geheimnis).
 - **Wer baut, prüft nie sich selbst:** PR und SHA an die HQ (= Mutter-Session) melden. Die HQ prüft mit `/abnahme`, mergt und fragt bei Freigabe-Fragen den Menschen selbst; bei Nein kommen die Befunde zurück zum Bauer. Pflichtsatz in jedem Brief an eine Unter-Session: „Du mergst nie selbst – deine Mutter nimmt ab.“
 - **Gebündelt durchs Merge-Tor** (11.12.2026): ein Commit je Ticket. 3–5 fertige, lokal grüne Änderungen, oder sobald eine davon dringend ist, gehen als **ein Sammel-PR** durch eine Abnahme, einen Merge ohne Squash und einen Versionssprung. Einzeln laufen nur Reparaturen von Kaputtem und Änderungen mit Außenwirkung. Im PR-Text je Ticket „Getestet“ und „Nicht getestet“.
 - Ehrlich bleiben: Was nicht lief, steht unter „Nicht getestet“. Nichts schönreden.

@@ -38,4 +38,4 @@ Schreibe `.claude/state/security-review.md` (überschreibt):
 ## Harte Regeln
 
 - Nur lesen. Keine Commits, keine Änderungen an Produktion, keine Schlüssel anzeigen.
-- Bei **rot**: der Hauptthread mergt nicht, bevor der Befund behoben oder von Justin/Patrick bewusst akzeptiert ist (Decision-Block mit `LAYER: 3`).
+- Bei **rot**: kein Merge. Der Befund geht an die Session, die gebaut hat; nach dem Fix folgen neue Security-Prüfung und neue Abnahme, ohne Ja des Menschen. Zu Justin/Patrick nur, was sich vor dem Merge nicht beheben lässt: Risiko bewusst tragen (Decision-Block mit `LAYER: 3`), schon gemergt oder live, geleaktes Geheimnis.

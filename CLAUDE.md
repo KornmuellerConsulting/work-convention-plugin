@@ -70,7 +70,7 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.10.3** (2026-12-11) — Agents auf Stand (PLUGIN-028): `reviewer` von Haiku auf Sonnet (der 30-Minuten-Takt ist seit v2.0 weg, er läuft nur noch auf Abruf), `security-reviewer` auf Denkstufe `xhigh`. MODEL_ROUTING.md mit heutigem Prüfskript (9 Agents, prüft auch ungültige `effort:`-Werte), `scout` gestrichen.
+**v2.10.3** (2026-12-11) — Agents auf Stand (PLUGIN-028): `reviewer` von Haiku auf Sonnet (der 30-Minuten-Takt ist seit v2.0 weg, er läuft nur noch auf Abruf), `security-reviewer` auf Denkstufe `xhigh`. MODEL_ROUTING.md mit heutigem Prüfskript (9 Agents, prüft auch ungültige `effort:`-Werte), `scout` gestrichen. Roter Security-Befund vor dem Merge: beheben und neu prüfen statt Ja des Menschen (PLUGIN-030).
 
 Davor **v2.10.2** (2026-12-11) — Sammel-PR: PLUGIN-023 alter HQ-Ordner wird beim Wechsel als Ganzes in die Sicherung verschoben (`scripts/hq-alt.sh verschieben`, 30 Tage, `aufraeumen`), statt geprüft und gelöscht zu werden; Schritt 9 der alten HQ entfällt. PLUGIN-024: Wer baut, prüft nie sich selbst; die HQ (= Mutter-Session) startet Abnahme und Security, sagt Ja oder Nein, mergt und fragt den Menschen bei Freigaben selbst. PLUGIN-025: Änderungen gebündelt als Sammel-PR (ein Commit je Ticket, Merge ohne Squash, ein Versionssprung); einzeln nur Reparaturen und Außenwirkung. PLUGIN-026: Beim Wechsel bekommen alle Unter-Sessions (HQ.md-Tabelle und linked) die neue ID, die neue HQ leitet in 3a selbst noch einmal um. PLUGIN-027: `hq-anker.sh` lädt eine HQ.md nur, wenn Branch und Worktree in Zeile 2 passen.
 
