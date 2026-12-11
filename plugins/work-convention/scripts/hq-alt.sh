@@ -8,19 +8,29 @@
 # kann so Daten kosten. Gelöscht wird erst nach 30 Tagen, mit der ganzen Sicherung.
 #
 # Aufrufe, immer aus dem eigenen Worktree der neuen HQ:
-#   hq-alt.sh verschieben   alten HQ-Ordner nach ~/.claude/backups/<projekt>-hq-alt-<zeit>/ordner
+#   hq-alt.sh verschieben   alten HQ-Ordner nach ~/.claude/backups/hq-alt/<projekt>-hq-alt-<zeit>/ordner
+#                           (ein abgebrochener Lauf wird beim nächsten Aufruf fortgesetzt)
 #   hq-alt.sh aufraeumen    Sicherungen dieses Projekts älter als 30 Tage löschen
 #
-# Exit 0 = erledigt. Sonst steht der Grund auf stderr („hq-alt: …“), und nichts wurde
-# verschoben. Es wird nichts eingesetzt: Die Projektkennung steht in Zeile 2 von HQ.md bzw.
-# HQ.alt.md (`· Projekt: <kennung>`), den alten Ordner findet das Skript selbst.
-# Läuft mit bash 3.2 (macOS) und neuer, ohne Perl; aus zsh als `bash hq-alt.sh …` aufrufen.
+# Was git-seitig gesichert wird (gc-fest, unter refs/hq-alt/<sicherung>/):
+#   head            HEAD-Commit des alten Worktrees
+#   index           `git stash create` (Index und Arbeitsstand der versionierten Dateien, ändert nichts)
+#   reflog/<sha>    jeder Commit aus dem HEAD-Reflog des alten Worktrees
+# Der Verwaltungsordner (.git/worktrees/<name>, mit Reflog und Index) liegt zusätzlich als Kopie bei.
+#
+# Exit 0 = erledigt. Sonst steht der Grund auf stderr („hq-alt: …“). Läuft mit bash 3.2
+# (macOS) und neuer, ohne Perl; aus zsh als `bash hq-alt.sh …` aufrufen.
 # =============================================================================
 set -u
 export LC_ALL=C
 
 fail() { printf 'hq-alt: %s\n' "$*" >&2; exit 1; }
 warn() { printf 'hq-alt: %s\n' "$*" >&2; }
+TMPD="$(mktemp -d)" || fail "mktemp gescheitert"
+trap 'rm -rf "$TMPD"' EXIT
+
+BR="$HOME/.claude/backups/hq-alt"       # eigener Ordner, nicht zwischen Claude Codes Sicherungen
+BR_ALT="$HOME/.claude/backups"          # Ort der Sicherungen bis 2.10.1 (nur für aufraeumen)
 
 # Kennung aus Zeile 2 lesen und prüfen (^[a-z0-9][a-z0-9-]*$). Ausgabe: Kennung.
 projekt() {
@@ -32,66 +42,54 @@ projekt() {
   printf '%s' "$p"
 }
 
-# Alle Worktrees außer dem Haupt-Checkout, ein Pfad je Zeile.
-worktrees() { git worktree list --porcelain | awk '$1 == "worktree" { k++; if (k > 1) print substr($0, 10) }'; }
-
-# Feld eines Worktrees aus git worktree list --porcelain: $1 = Ordner, $2 = Feld (HEAD|branch|locked)
+# git worktree list einmal lesen (-z, Rückgabewert geprüft), nach $TMPD/wl als Zeilen.
+# Ein Pfad mit Zeilenumbruch führt zum Abbruch.
+wl_lesen() {
+  git worktree list --porcelain -z > "$TMPD/wl0" || fail "git worktree list gescheitert"
+  tr -d '\n' < "$TMPD/wl0" | cmp -s - "$TMPD/wl0" || fail "Worktree-Pfad mit Zeilenumbruch"
+  tr '\0' '\n' < "$TMPD/wl0" > "$TMPD/wl" || fail "git worktree list nicht lesbar"
+}
+# Alle Worktree-Pfade ($1=alle: mit Haupt-Checkout), ein Pfad je Zeile.
+worktrees() { awk -v alle="${1:-}" '$1 == "worktree" { k++; if (alle != "" || k > 1) print substr($0, 10) }' "$TMPD/wl"; }
+haupt() { awk '$1 == "worktree" { print substr($0, 10); exit }' "$TMPD/wl"; }
+# Feld eines Worktrees: $1 = Ordner, $2 = Feld (HEAD|branch|locked|prunable)
 wt_feld() {
-  git worktree list --porcelain | W="$1" F="$2" awk '
+  W="$1" F="$2" awk '
     $1 == "worktree" { n++; t = (substr($0, 10) == ENVIRON["W"] && n > 1) }
-    t && $1 == ENVIRON["F"] { sub(/^[^ ]+ ?/, ""); sub(/^refs\/heads\//, ""); print ($0 == "" ? "ja" : $0); exit }'
+    t && $1 == ENVIRON["F"] { sub(/^[^ ]+ ?/, ""); sub(/^refs\/heads\//, ""); print ($0 == "" ? "ja" : $0); exit }' "$TMPD/wl"
 }
 
-# Dateisystem eines Pfads (mv soll nur umbenennen, nicht kopieren).
-fs() { df -P "$1" 2>/dev/null | awk 'NR == 2 { print $1 }'; }
+# Gerätenummer eines Pfads (gleiches Laufwerk = mv benennt nur um). GNU zuerst, dann BSD/macOS.
+geraet() {
+  local d
+  d="$(stat -c %d "$1" 2>/dev/null)" || d="$(stat -f %d "$1" 2>/dev/null)" || d=""
+  case "$d" in ''|*[!0-9]*) return 1 ;; esac
+  printf '%s' "$d"
+}
 
-verschieben() {
-  local T p W d n h b G B z ref out
-  T="$(git rev-parse --show-toplevel)" || fail "kein git-Worktree"
-  p="$(projekt "$T/HQ.md")" || fail "Zeile 2 der eigenen HQ.md hat keine gültige '· Projekt: <kennung>'"
-  # Alter Ordner: genau ein Worktree (nicht Haupt-Checkout, nicht der eigene) mit HQ.alt.md
-  # dieses Projekts und ohne HQ.md. Andere Projekte im selben Repo sind nie Kandidaten.
-  W=""; n=0
-  while IFS= read -r d; do
-    if [ -n "$d" ] && [ "$d" != "$T" ] && [ -f "$d/HQ.alt.md" ] && [ ! -e "$d/HQ.md" ] && [ "$(projekt "$d/HQ.alt.md")" = "$p" ]; then
-      W="$d"; n=$((n + 1))
-    fi
-  done <<EOF
-$(worktrees)
-EOF
-  [ "$n" -eq 1 ] || fail "nicht genau ein alter HQ-Ordner des Projekts $p gefunden ($n)"
-  [ "$(sed -n '2{s/.*Worktree: //;s/ · .*//;p;}' "$W/HQ.alt.md")" = "$W" ] || fail "Zeile 2 von $W/HQ.alt.md nennt einen anderen Pfad"
-  # Kein anderer Worktree darf im alten Ordner liegen (er würde mitwandern)
-  while IFS= read -r d; do
-    case "$d" in "$W"/*) fail "im alten Ordner liegt ein weiterer Worktree: $d" ;; esac
-  done <<EOF
-$(worktrees)
-EOF
-  case "$T/" in "$W"/*) fail "der eigene Worktree liegt im alten Ordner" ;; esac
-  [ -z "$(wt_feld "$W" locked)" ] || fail "$W ist gesperrt (git worktree lock)"
-  h="$(wt_feld "$W" HEAD)"; [ -n "$h" ] || fail "HEAD von $W nicht lesbar"
-  b="$(wt_feld "$W" branch)"   # leer bei detached HEAD
-  G="$(git -C "$W" rev-parse --absolute-git-dir)" || fail "Verwaltungsordner von $W nicht lesbar"
-  case "$G" in */worktrees/*) ;; *) fail "$W ist kein verknüpfter Worktree" ;; esac
+# Commits unter refs/hq-alt/<name>/ festhalten, damit git gc sie nie verwirft.
+refs_sichern() { # $1 = Sicherungsname, $2 = alter Ordner, $3 = HEAD-Commit
+  local n="$1" W="$2" h="$3" s c
+  git update-ref "refs/hq-alt/$n/head" "$h" || return 1
+  s="$(git -C "$W" stash create 2>/dev/null)" || s=""
+  if [ -n "$s" ]; then git update-ref "refs/hq-alt/$n/index" "$s" || return 1; fi
+  git -C "$W" log -g --format=%H HEAD 2>/dev/null | sort -u > "$TMPD/reflog" || :
+  while IFS= read -r c; do
+    case "$c" in *[!0-9a-f]*|'') continue ;; esac
+    git update-ref "refs/hq-alt/$n/reflog/$c" "$c" || return 1
+  done < "$TMPD/reflog"
+}
 
-  mkdir -p "$HOME/.claude/backups" || fail "$HOME/.claude/backups nicht anlegbar"
-  [ "$(fs "$W")" = "$(fs "$HOME/.claude/backups")" ] || fail "$W liegt auf einem anderen Laufwerk als ~/.claude/backups"
-  z="$(date +%Y%m%d-%H%M%S)"
-  B="$HOME/.claude/backups/$p-hq-alt-$z"
-  mkdir -m 700 "$B" || fail "Sicherungsordner $B nicht anlegbar (gibt es ihn schon?)"
-  # Verwaltungsordner mit Reflog, Index und HEAD mitsichern; HEAD-Commit per Ref erreichbar halten
-  # (ohne Ref könnte git gc einen ungepushten, detached Commit nach dem prune verwerfen).
-  cp -Rp "$G" "$B/git-worktree" || { rm -rf "$B"; fail "Verwaltungsordner nicht kopierbar"; }
-  ref="refs/hq-alt/$p-hq-alt-$z"
-  git update-ref "$ref" "$h" || { rm -rf "$B"; fail "Ref $ref nicht anlegbar"; }
-  printf 'ordner=%s\nhead=%s\nbranch=%s\nref=%s\nrepo=%s\n' "$W" "$h" "$b" "$ref" "$(git rev-parse --path-format=absolute --git-common-dir)" > "$B/info"
-  mv "$W" "$B/ordner" || { git update-ref -d "$ref"; rm -rf "$B"; fail "Verschieben gescheitert, $W unverändert"; }
-  git worktree prune || warn "git worktree prune gescheitert"
-  if worktrees | grep -qxF -- "$W"; then warn "git kennt $W noch (git worktree prune prüfen)"; fi
+# Nach dem Verschieben (oder beim Fortsetzen): git den alten Worktree vergessen lassen, Branch prüfen.
+nacharbeit() { # $1 = alter Ordner, $2 = Branch (leer bei detached), $3 = Sicherung
+  local W="$1" b="$2" B="$3" out
+  git worktree prune || fail "Ordner liegt in $B/ordner, aber git worktree prune ist gescheitert (erneut aufrufen)"
+  wl_lesen
+  if worktrees | grep -qxF -- "$W"; then fail "Ordner liegt in $B/ordner, aber git kennt $W noch (erneut aufrufen)"; fi
   # Branch nur löschen, wenn er der Branch des Worktrees war und ganz auf einem Remote liegt.
   if [ -n "$b" ]; then
     # Remote-Stände auffrischen, ohne nach Zugangsdaten zu fragen; scheitert es, gelten die
-    # vorhandenen (der HEAD-Commit bleibt ohnehin per refs/hq-alt erreichbar).
+    # vorhandenen (die Commits bleiben ohnehin per refs/hq-alt erreichbar).
     GIT_TERMINAL_PROMPT=0 git fetch -q --prune </dev/null 2>/dev/null || :
     out="$(git log "refs/heads/$b" --not --remotes --oneline --)" || out="?"
     if [ -z "$out" ]; then
@@ -103,16 +101,92 @@ EOF
   printf 'hq-alt: %s verschoben nach %s/ordner\n' "$W" "$B"
 }
 
-aufraeumen() {
-  local T p d r
+verschieben() {
+  local T p W d n h b G C M B z name info
   T="$(git rev-parse --show-toplevel)" || fail "kein git-Worktree"
   p="$(projekt "$T/HQ.md")" || fail "Zeile 2 der eigenen HQ.md hat keine gültige '· Projekt: <kennung>'"
-  [ -d "$HOME/.claude/backups" ] || return 0
-  find "$HOME/.claude/backups" -maxdepth 1 -type d -name "$p-hq-alt-*" -mtime +30 | while IFS= read -r d; do
-    chmod -R u+w "$d" 2>/dev/null; rm -rf "$d" || { warn "$d nicht gelöscht"; continue; }
-    printf 'hq-alt: Sicherung gelöscht (älter als 30 Tage, Inhalt nicht geprüft): %s\n' "$d"
-    r="refs/hq-alt/${d##*/}"
-    if git rev-parse -q --verify "$r" >/dev/null; then git update-ref -d "$r"; fi
+  C="$(git rev-parse --path-format=absolute --git-common-dir)" || fail "git-common-dir nicht lesbar"
+  wl_lesen
+
+  # Fortsetzen: Ein früherer Lauf hat den Ordner schon verschoben, aber prune bzw. die
+  # Branch-Prüfung nicht mehr geschafft. Erkennbar an einer Sicherung mit ordner=<W>.
+  if [ -d "$BR" ]; then
+    while IFS= read -r d; do
+      [ -n "$d" ] && [ ! -e "$d" ] || continue
+      for info in "$BR/$p"-hq-alt-*/info; do
+        [ -f "$info" ] && grep -qxF -- "ordner=$d" "$info" && [ -d "${info%/info}/ordner" ] || continue
+        nacharbeit "$d" "$(sed -n 's/^branch=//p' "$info")" "${info%/info}"
+        return 0
+      done
+    done <<EOF
+$(worktrees)
+EOF
+  fi
+
+  # Alter Ordner: genau ein Worktree (nicht Haupt-Checkout, nicht der eigene) mit HQ.alt.md
+  # dieses Projekts und ohne HQ.md. Andere Projekte im selben Repo sind nie Kandidaten.
+  W=""; n=0
+  while IFS= read -r d; do
+    if [ -n "$d" ] && [ "$d" != "$T" ] && [ -f "$d/HQ.alt.md" ] && [ ! -e "$d/HQ.md" ] && [ "$(projekt "$d/HQ.alt.md")" = "$p" ]; then
+      W="$d"; n=$((n + 1))
+    fi
+  done <<EOF
+$(worktrees)
+EOF
+  [ "$n" -eq 1 ] || fail "nicht genau ein alter HQ-Ordner des Projekts $p gefunden ($n)"
+  [ ! -L "$W" ] || fail "$W ist ein Symlink"
+  [ "$(sed -n '2{s/.*Worktree: //;s/ · .*//;p;}' "$W/HQ.alt.md")" = "$W" ] || fail "Zeile 2 von $W/HQ.alt.md nennt einen anderen Pfad"
+  # Nichts anderes darf im alten Ordner liegen und mitwandern: kein Worktree, nicht der
+  # Haupt-Checkout, nicht das git-Verzeichnis, nicht der eigene Worktree.
+  M="$(haupt)"
+  while IFS= read -r d; do
+    case "$d/" in "$W"/?*) fail "im alten Ordner liegt ein weiterer Worktree: $d" ;; esac
+  done <<EOF
+$(worktrees alle)
+EOF
+  case "$M/" in "$W"/*) fail "der Haupt-Checkout liegt im alten Ordner" ;; esac
+  case "$C/" in "$W"/*) fail "das git-Verzeichnis liegt im alten Ordner" ;; esac
+  case "$T/" in "$W"/*) fail "der eigene Worktree liegt im alten Ordner" ;; esac
+  [ -z "$(wt_feld "$W" locked)" ] || fail "$W ist gesperrt (git worktree lock)"
+  h="$(wt_feld "$W" HEAD)"; [ -n "$h" ] || fail "HEAD von $W nicht lesbar"
+  b="$(wt_feld "$W" branch)"   # leer bei detached HEAD
+  G="$(git -C "$W" rev-parse --path-format=absolute --absolute-git-dir)" || fail "Verwaltungsordner von $W nicht lesbar"
+  case "$G" in "$C/worktrees/"?*) ;; *) fail "$W ist kein verknüpfter Worktree dieses Repos" ;; esac
+
+  mkdir -p "$BR" && chmod 700 "$BR" || fail "$BR nicht anlegbar"
+  d="$(geraet "$W")" && [ "$d" = "$(geraet "$BR")" ] || fail "$W liegt auf einem anderen Laufwerk als $BR (oder Laufwerk nicht feststellbar)"
+  z="$(date +%Y%m%d-%H%M%S)"; name="$p-hq-alt-$z"; B="$BR/$name"
+  mkdir -m 700 "$B" || fail "Sicherungsordner $B nicht anlegbar (gibt es ihn schon?)"
+  abbruch() { git for-each-ref --format='%(refname)' "refs/hq-alt/$name/" | while IFS= read -r r; do git update-ref -d "$r"; done
+              rm -rf "$B"; fail "$1"; }
+  cp -Rp "$G" "$B/git-worktree" || abbruch "Verwaltungsordner nicht kopierbar"
+  refs_sichern "$name" "$W" "$h" || abbruch "refs/hq-alt/$name nicht anlegbar"
+  printf 'ordner=%s\nhead=%s\nbranch=%s\nrefs=refs/hq-alt/%s/\nrepo=%s\n' "$W" "$h" "$b" "$name" "$C" > "$B/info" || abbruch "info nicht schreibbar"
+  if ! mv "$W" "$B/ordner"; then
+    # Gleiches Laufwerk: mv benennt nur um. Liegt trotzdem schon etwas in ordner/, nichts löschen.
+    [ -e "$B/ordner" ] && fail "mv gescheitert, Teile liegen in $B/ordner – nichts gelöscht, von Hand prüfen"
+    abbruch "Verschieben gescheitert, $W unverändert"
+  fi
+  nacharbeit "$W" "$b" "$B"
+}
+
+aufraeumen() {
+  local T p r wurzel d nm
+  T="$(git rev-parse --show-toplevel)" || fail "kein git-Worktree"
+  p="$(projekt "$T/HQ.md")" || fail "Zeile 2 der eigenen HQ.md hat keine gültige '· Projekt: <kennung>'"
+  for wurzel in "$BR" "$BR_ALT"; do
+    [ -d "$wurzel" ] || continue
+    find "$wurzel" -mindepth 1 -maxdepth 1 -type d -name "$p-hq-alt-[0-9]*" -mtime +30 -print0 > "$TMPD/alt" || { warn "find in $wurzel gescheitert"; continue; }
+    while IFS= read -r -d '' d; do
+      nm="${d##*/}"
+      # Nur absolute Pfade direkt in der Wurzel, Name genau <projekt>-hq-alt-JJJJMMTT-HHMMSS[-…]
+      case "$d" in "$wurzel/$nm") ;; *) continue ;; esac
+      case "$nm" in "$p-hq-alt-"[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]*) ;; *) continue ;; esac
+      case "$nm" in *[!A-Za-z0-9._-]*) continue ;; esac
+      chmod -R u+w "$d" 2>/dev/null; rm -rf "$d" || { warn "$d nicht gelöscht"; continue; }
+      printf 'hq-alt: Sicherung gelöscht (älter als 30 Tage, Inhalt nicht geprüft): %s\n' "$d"
+      git for-each-ref --format='%(refname)' "refs/hq-alt/$nm/" | while IFS= read -r r; do git update-ref -d "$r"; done
+    done < "$TMPD/alt"
   done
 }
 
