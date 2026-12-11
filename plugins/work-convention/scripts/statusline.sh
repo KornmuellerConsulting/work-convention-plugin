@@ -8,7 +8,8 @@
 #
 # Claude Code kann (Stand 2.1.210) keinen statusLine-Default aus einem Plugin
 # laden — settings.json im Plugin-Root unterstützt nur `agent` und
-# `subagentStatusLine` (empirisch verifiziert, Plugins-Reference bestätigt).
+# `subagentStatusLine` (empirisch geprüft mit Claude Code 2.1.210; die Statusline-Doku nennt Plugins nicht –
+# bei neuen Versionen erneut prüfen).
 # Aktivierung ist daher ein einmaliger Opt-in-Eintrag in ~/.claude/settings.json
 # (Snippet: docs/STATUSLINE.md). Der healthcheck erinnert daran. Das Plugin
 # schreibt NIEMALS selbst in User-Settings.

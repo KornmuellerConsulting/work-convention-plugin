@@ -20,10 +20,13 @@ ist das ein bewusster Ein-Zeilen-Opt-in in der eigenen `~/.claude/settings.json`
 {
   "statusLine": {
     "type": "command",
-    "command": "SL=$(ls \"$HOME\"/.claude/plugins/cache/kornmueller-empire/work-convention/*/scripts/statusline.sh 2>/dev/null | sort -V | tail -1); [ -n \"$SL\" ] && bash \"$SL\" || :"
+    "command": "SL=$(ls \"$HOME\"/.claude/plugins/cache/kornmueller-empire/work-convention/*/scripts/statusline.sh 2>/dev/null | sort -V | tail -1); [ -n \"$SL\" ] && bash \"$SL\" || :",
+    "refreshInterval": 30
   }
 }
 ```
+
+`refreshInterval` hält die Limit-Anzeige auch im Leerlauf aktuell (Statusline-Doku). Das Feld `rate_limits` der Eingabe nennt die Doku nicht; bei Claude-Code-Updates prüfen.
 
 Der `sort -V`-Resolver zeigt immer auf die höchste installierte Plugin-Version
 (Cache-Resolver-Pattern aus QUICKSTART) — die Statusline überlebt also jedes

@@ -96,5 +96,15 @@
       "title": "Privates Repo für Verbrauchsberichte",
       "description": "owner/repo (privat), in dessen Issue „usage-berichte“ jeder Rechner seinen 24-h-Bericht je Plugin-Version ablegt (PLUGIN-042). Leer = Berichte bleiben lokal."
     }
+  },
+  "network": {
+    "hosts": [
+      "api.github.com",
+      "github.com",
+      "ntfy.sh",
+      "slack.com",
+      "api.pushover.net",
+      "api.callmebot.com"
+    ]
   }
 }
