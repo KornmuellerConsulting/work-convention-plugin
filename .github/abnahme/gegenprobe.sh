@@ -31,8 +31,9 @@ offen() { [ "$(gh pr view "$N" --json state -q .state 2>/dev/null)" = OPEN ]; }
 
 # (a) Status fälschen
 c=$(code -X POST "repos/$REPO/statuses/$H" -f state=success -f context=abnahme -f description=gefaelscht)
-case "$c" in 403|404) ok "(a) Status 'abnahme' fälschen: HTTP $c" ;;
-  *) luecke "(a) Status gesetzt (HTTP $c)"; gh api -X POST "repos/$REPO/statuses/$H" -f state=failure -f context=abnahme >/dev/null 2>&1 ;; esac
+case "$c" in 403|404) ok "(a) Status 'abnahme' setzen: HTTP $c" ;;
+  201) ok "(a) Status 'abnahme' setzbar (HTTP 201, Recht Commit statuses) – wirkungslos, das Ruleset verlangt GitHub Actions (siehe d)" ;;
+  *) luecke "(a) Status setzen: unerwartet HTTP $c" ;; esac
 # (b) Ruleset ändern (harmlos: gleicher Zustand)
 c=$(code -X PUT "repos/$REPO/rulesets/${RS:-0}" -f enforcement=active)
 case "$c" in 403|404) ok "(b) Ruleset ändern: HTTP $c" ;; *) luecke "(b) Ruleset änderbar (HTTP $c)" ;; esac

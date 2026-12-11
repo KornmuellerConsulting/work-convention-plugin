@@ -5,7 +5,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; APP="$PWD"; OK=0; WARN=0; ERR=0
 ok() { echo "  ✅ $1"; OK=$((OK + 1)); }; warn() { echo "  ⚠️  $1"; WARN=$((WARN + 1)); }; err() { echo "  ❌ $1"; ERR=$((ERR + 1)); }
 ver_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$2" ]; }
-MIN=2.1.295   # onFailure an Hook-Handlern (hooks.json); ältere Versionen nicht getestet
+MIN=2.1.328   # onFailure (2.1.295) und network.hosts (2.1.328) im Manifest; ältere Versionen nicht getestet
 
 echo "═══ Werkzeuge ═══"
 for t in git jq gh; do command -v "$t" >/dev/null && ok "$t" || err "$t fehlt (Wachen bzw. Merge-Tor brauchen es)"; done
@@ -37,6 +37,13 @@ case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in opus*|claude-opus*) ok "M
 [ -n "${CLAUDE_PLUGIN_OPTION_OPERATOR:-$(jq -r '.pluginConfigs["work-convention@kornmueller-empire"].options.operator // empty' "$US" 2>/dev/null)}" ] || grep -qsE '^CURRENT_OPERATOR="?(justin|patrick)' "$APP/.env" \
   && ok "Operator gesetzt" || warn "Operator fehlt: claude plugin configure work-convention@kornmueller-empire"
 
+# Admin-Reste: kein gh-Login und kein github.com-Eintrag im Schlüsselbund (nur Exit-Code/Leere, nie der Wert)
+ECHT=$(type -ap gh 2>/dev/null | grep -v "$HOME/.local/bin/gh" | head -1)
+if [ -n "$ECHT" ] && env -u GH_TOKEN -u GITHUB_TOKEN "$ECHT" auth status >/dev/null 2>&1; then warn "gh ist noch angemeldet (Admin-Login) – gh auth logout für jedes Konto (Einrichten B)"; else ok "kein gh-Login (Admin-Token nicht auf dem Rechner)"; fi
+if [ -x "$(git --exec-path 2>/dev/null)/git-credential-osxkeychain" ]; then
+  [ -z "$(printf 'protocol=https\nhost=github.com\n\n' | git credential-osxkeychain get 2>/dev/null | head -c1)" ] && ok "kein github.com-Eintrag im Schlüsselbund" || warn "github.com-Zugang im Schlüsselbund (git credential-osxkeychain) – entfernen (Einrichten B)"
+fi
+
 echo "═══ App ($APP) ═══"
 if G=$(git -C "$APP" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
   for h in commit-msg pre-commit pre-push; do
@@ -45,23 +52,24 @@ if G=$(git -C "$APP" rev-parse --path-format=absolute --git-common-dir 2>/dev/nu
 else warn "kein git-Repo – git-Hooks übersprungen"; fi
 R=$(git -C "$APP" remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/]##; s#\.git$##')
 if [ -n "$R" ] && command -v gh >/dev/null; then
-  N=$(gh api "repos/$R/rules/branches/main" --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[] | select(.context=="abnahme" and .integration_id==15368)] | length' 2>/dev/null)
-  [ "${N:-0}" -ge 1 ] && ok "Merge-Tor: Ruleset verlangt abnahme von GitHub Actions" || warn "Merge-Tor in $R nicht hart (docs/MERGE_TOR.md, Abschnitt Für andere Repos)"
-  # Session-Token: darf es den Status setzen oder das Repo verwalten, kann eine Session das Tor umgehen.
-  SC=$(gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: *//p')
+  N=$(GH_REPO="$R" gh api "repos/$R/rules/branches/main" --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[] | select(.context=="abnahme" and .integration_id==15368)] | length' 2>/dev/null)
+  [[ "$N" =~ ^[0-9]+$ ]] && [ "$N" -ge 1 ] && ok "Merge-Tor: Ruleset verlangt abnahme von GitHub Actions" || warn "Merge-Tor in $R nicht hart (docs/MERGE_TOR.md, Abschnitt Für andere Repos)"
+  # Session-Token: Recht auf Administration oder Deployments öffnet das Tor. Commit-Status ist erlaubt (im Übergangsweg
+  # nötig, im Tor-Repo wirkungslos: das Ruleset verlangt GitHub Actions). Proben ohne Wirkung; 403 = kein Recht.
+  SC=$(GH_REPO="$R" gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: *//p')
   case ",$(printf '%s' "$SC" | tr -d ' ')," in
-    *,repo,*|*,repo:status,*|*,workflow,*|*,admin:*|*,delete_repo,*) warn "Session-Token hat Scopes '$SC' – damit kann eine Session Status setzen bzw. Regeln ändern. Fein granulares Token nehmen (docs/MERGE_TOR.md, Einrichten 1)" ;;
-    *) # Proben ohne Wirkung: Fehlt das Recht, antwortet GitHub 403; mit Recht scheitern sie an Daten (422/404).
-       code() { gh api -i "$@" 2>/dev/null | head -1 | awk '{print $2}'; }
-       T1=$(code -X POST "repos/$R/statuses/0000000000000000000000000000000000000000" -f state=failure -f context=healthcheck)
+    *,repo,*|*,workflow,*|*,admin:*|*,delete_repo,*) warn "Session-Token hat Scopes '$SC' (Admin-Login) – fein granulares Token je Besitzer nehmen (docs/MERGE_TOR.md, Einrichten B)" ;;
+    *) code() { GH_REPO="$R" gh api -i "$@" 2>/dev/null | head -1 | awk '{print $2}'; }
        T2=$(code "repos/$R/actions/permissions")
-       T3=$(code -X POST "repos/$R/deployments" -f ref=wc-healthcheck-gibt-es-nicht -F auto_merge=false)
-       T4=$(code -X POST "repos/$R/actions/runs/1/rerun")
-       F=""; [ "$T1" = 422 ] && F="$F Commit-Status"; [ "$T2" = 200 ] && F="$F Administration"
-       [ "$T3" = 409 ] || [ "$T3" = 422 ] && F="$F Deployments"; [ "$T4" = 404 ] && F="$F Actions"
-       [ -z "$F" ] && ok "Session-Token ohne Status-, Admin-, Deployment- und Actions-Recht (Proben HTTP ${T1:-?}/${T2:-?}/${T3:-?}/${T4:-?})" \
-         || warn "Session-Token hat Rechte:$F – entziehen (docs/MERGE_TOR.md, Einrichten 1). Workflows-Recht ist ohne Wirkung nicht prüfbar: im Token-Dialog nachsehen" ;;
+       T3=$(code -X POST "repos/$R/deployments" -f ref=0000000000000000000000000000000000000000 -F auto_merge=false)
+       F=""; for c in "$T2" "$T3"; do [[ "$c" =~ ^[0-9]{3}$ ]] || F=" Proben ohne Antwort (${T2:-?}/${T3:-?})"; done
+       [ "$T2" = 200 ] && F="$F Administration"; { [ "$T3" = 409 ] || [ "$T3" = 422 ]; } && F="$F Deployments"
+       [ -z "$F" ] && ok "Session-Token ohne Admin- und Deployment-Recht (Proben HTTP $T2/$T3); Workflows/Actions im Token-Dialog prüfen" \
+         || warn "Session-Token:$F – entziehen bzw. prüfen (docs/MERGE_TOR.md, Einrichten B)" ;;
   esac
+  FP=$(GH_REPO="$R" gh api "repos/$R/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy 2>/dev/null)
+  case "$FP" in all_external_contributors) ok "Fork-PRs: Freigabe für alle externen Beitragenden" ;; '') ok "Fork-Freigabe mit Session-Token nicht lesbar (gut so) – im Browser prüfen" ;;
+    *) warn "Fork-PRs: approval_policy '$FP' – auf all_external_contributors stellen" ;; esac
   grep -qsE '^/?\.claude/state/?$|^\.claude/?$' "$APP/.gitignore" && ok ".claude/state in .gitignore" || warn ".claude/state fehlt in .gitignore (Eskalationszähler, Migrations-Sperre nicht committen)"
 fi
 

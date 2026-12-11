@@ -195,11 +195,13 @@ erwarte "Formatänderung wird gemeldet" "Antworten ohne message.usage – Transk
 
 echo "— gh-je-owner.sh (Token je Repo-Besitzer)"
 mkdir -p "$TMP/echt" "$TMP/wrap" "$TMP/tok"; printf '#!/usr/bin/env bash\necho "TOKEN=${GH_TOKEN:-keins}"\n' > "$TMP/echt/gh"; chmod +x "$TMP/echt/gh"
-install -m 755 "$ROOT/scripts/gh-je-owner.sh" "$TMP/wrap/gh"; echo "tok-kc" > "$TMP/tok/KornmuellerConsulting"
+install -m 755 "$ROOT/scripts/gh-je-owner.sh" "$TMP/wrap/gh"; echo "tok-kc" > "$TMP/tok/KornmuellerConsulting"; echo "tok-apps" > "$TMP/tok/KornmuellerConsulting__apps"; chmod 600 "$TMP/tok/"*
 git -C "$APP" remote add origin https://github.com/KornmuellerConsulting/x.git 2>/dev/null
 WG() { (cd "$APP" && env -u GH_TOKEN WC_GH_DIR="$TMP/tok" PATH="$TMP/wrap:$TMP/echt:/usr/bin:/bin" gh "$@"); }
 erwarte "Repo der Org → Token der Org" "TOKEN=tok-kc" "$(WG api user)"
 erwarte "-R anderer Besitzer → normales Login" "TOKEN=keins" "$(WG pr view 1 -R endoapp/y)"
+erwarte "Repo-Token gewinnt vor Owner-Token" "TOKEN=tok-apps" "$(WG pr view 1 -R KornmuellerConsulting/apps)"
+chmod 644 "$TMP/tok/KornmuellerConsulting"; erwarte "Token-Datei ohne Rechte 600 wird nicht genutzt" "TOKEN=keins" "$(WG api user 2>/dev/null)"; chmod 600 "$TMP/tok/KornmuellerConsulting"
 erwarte "git-Helfer liefert das Org-Token" "password=tok-kc" "$(printf 'protocol=https\n\n' | WC_GH_DIR="$TMP/tok" bash "$ROOT/scripts/gh-je-owner.sh" git-credential KornmuellerConsulting get | tail -1)"
 
 echo "— hooks.json"
