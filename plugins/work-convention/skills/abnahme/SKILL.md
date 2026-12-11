@@ -8,7 +8,7 @@ argument-hint: "<pr-nummer>"
 
 Die bestandene Abnahme ist das OK für den Merge. Ausnahme: Außenwirkung (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration), roter Security-Befund und Änderungen an Hooks, Skills, Agents oder Skripten des Work-Plugins (wirken sofort in allen Sessions) brauchen zusätzlich die ausdrückliche Freigabe des Menschen.
 
-**Wer baut, prüft nie sich selbst** (Regel vom 11.12.2026). Der Bauer (Unter-Session oder Agent) meldet PR und SHA an seine direkte Mutter. Die Mutter startet `work-convention:abnahme` und `work-convention:security-reviewer`, jeden in einem eigenen Scratch-Ordner, und sagt Ja oder Nein. Bei Nein gehen die Befunde zurück an den Bauer. Bei Ja speichert die Mutter Urteil und Status und mergt. Freigabe-Fragen (Hooks, Skills, Agents, Skripte des Work-Plugins, Außenwirkung, roter Security-Befund) gehen die Kette hoch zur HQ, die den Menschen fragt. Eine Session ohne Mutter lässt bauen (Agent `builder` oder Unter-Session) und ist dann selbst die Mutter.
+**Wer baut, prüft nie sich selbst** (Regel vom 11.12.2026). Der Bauer (Unter-Session oder Agent) meldet PR und SHA an seine Mutter. Die Mutter-Session (Ebene 1, die HQ) startet `work-convention:abnahme` und `work-convention:security-reviewer`, jeden in einem eigenen Scratch-Ordner, und sagt Ja oder Nein. Bei Nein gehen die Befunde zurück an den Bauer. Bei Ja speichert sie Urteil und Status und mergt. Braucht es eine Freigabe (Hooks, Skills, Agents, Skripte des Work-Plugins, Außenwirkung, roter Security-Befund), fragt sie den Menschen selbst. Nichts wird an eine andere HQ weitergereicht. Eine Session ohne Mutter lässt bauen (Agent `builder` oder Unter-Session) und ist dann selbst die Mutter.
 
 ## Ablauf
 1. **PR lesen:** `gh pr view <pr> --json number,url,title,body,headRefOid,baseRefName,files`. Merke `SHA=headRefOid`. Repo: `gh repo view --json nameWithOwner -q .nameWithOwner` → `REPO`. **Läuft die Session nicht im Ziel-Repo:** bei allen `gh`-Befehlen `-R <owner/repo>` angeben (auch beim Merge).
@@ -30,7 +30,7 @@ Die bestandene Abnahme ist das OK für den Merge. Ausnahme: Außenwirkung (Bewer
    gh api "repos/<owner>/<repo>/statuses/$SHA" -f state=<success|failure> -f context=abnahme -f description="<1 Zeile Ergebnis>"
    ```
    `success` nur bei BESTANDEN **und** (kein `freigabe_noetig` oder Freigabe liegt vor). Die Wache verlangt diesen Status zusätzlich zur Urteilsdatei.
-9. **Freigabe:** Ist `freigabe_noetig: true`, geht die Frage die Kette hoch zur HQ; die HQ (bzw. eine Session ohne Mutter) zeigt dem Menschen die Befunde und fragt ausdrücklich. Nur nach seinem Ja für **genau diesen PR**: `echo "<operator> $(date -u +%FT%TZ)" > "$Z/$SHA.freigabe"` (und ggf. nach `$D/`), dann Status `success`.
+9. **Freigabe:** Ist `freigabe_noetig: true`, fragt die Mutter-Session den Menschen selbst: Befunde zeigen und ausdrücklich fragen. Nur nach seinem Ja für **genau diesen PR**: `echo "<operator> $(date -u +%FT%TZ)" > "$Z/$SHA.freigabe"` (und ggf. nach `$D/`), dann Status `success`.
 10. **Bericht** (kurz): Ergebnis, Kriterien-Tabelle (erfüllt/nicht), Befunde, was nicht geprüft wurde. Bei BESTANDEN mergt die Mutter (`gh pr merge <pr> --squash --delete-branch --match-head-commit <sha>`, außerhalb des Repos mit `-R <owner/repo>`, sofern das Repo nichts anderes vorgibt; direkt aufrufen und alle Werte ausschreiben – keine Variablen, kein `eval`/`bash -c`, sonst blockt die Wache), Worktree/Branch aufräumen. Bei NICHT BESTANDEN: Status `failure`, Befunde an den Bauer (Schritt 6).
 
 ## Harte Regeln
