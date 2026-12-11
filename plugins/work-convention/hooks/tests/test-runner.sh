@@ -793,7 +793,7 @@ run_test_stdin "v2.2 notification-push: ohne Topics -> exit 0 (blockt nie)" 0 "$
 W39="$(mktemp -d)"; mkdir -p "$W39/root/scripts"
 printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s\\n" "$1" "$2" "$3" >> "$W39_LOG"\n' > "$W39/root/scripts/notify.sh"
 _w39() { # <fall> <json> → Hook für Projekt $W39/<fall>, Transkript $W39/<fall>/t.jsonl
-  printf '%s' "$2" | env CLAUDE_PROJECT_DIR="$W39/$1" CLAUDE_PLUGIN_ROOT="$W39/root" W39_LOG="$W39/$1/push.log" \
+  printf '%s' "$2" | env -u CLAUDE_PLUGIN_OPTION_PUSH_NACH_MINUTEN CLAUDE_PROJECT_DIR="$W39/$1" CLAUDE_PLUGIN_ROOT="$W39/root" W39_LOG="$W39/$1/push.log" \
     WC_WARTEN_SEK="${_W39_SEK:-10}" WC_WARTEN_GNADE=0 bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
 }
 _w39n() { # Notification-Ereignis
@@ -809,6 +809,11 @@ _w39n offen permission_prompt
 _w39n doppelt permission_prompt
 _w39n erteilt permission_prompt
 _w39n auth auth_success
+_w39n leerlauf idle_prompt                                   # PLUGIN-041: fertige Session ist keine Wartestelle
+mkdir -p "$W39/sofort"; : > "$W39/sofort/t.jsonl"
+printf '{"hook_event_name":"Notification","session_id":"s-sofort","cwd":"/x/wt-sofort","transcript_path":"%s","notification_type":"permission_prompt","message":"Claude needs your permission"}' "$W39/sofort/t.jsonl" \
+  | env CLAUDE_PLUGIN_OPTION_PUSH_NACH_MINUTEN=0 CLAUDE_PROJECT_DIR="$W39/sofort" CLAUDE_PLUGIN_ROOT="$W39/root" W39_LOG="$W39/sofort/push.log" \
+    bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
 _w39t mcpoffen mcp__Claude_Browser__preview_start toolu_A1
 _w39t mcperledigt mcp__Claude_Browser__preview_start toolu_B1
 _w39t frage AskUserQuestion toolu_F1
@@ -842,6 +847,15 @@ _w39 leer 'kein json'; _w39_le=$?
 printf '{"hook_event_name":"Notification","session_id":"s-aus","notification_type":"permission_prompt"}' | env CLAUDE_PROJECT_DIR="$W39/aus" CLAUDE_PLUGIN_ROOT="$W39/root" \
   W39_LOG="$W39/aus.log" WC_WARTEN_SEK=1 CLAUDE_PLUGIN_OPTION_PUSH_WENN_WARTET=false bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
 run_test_args "v2.10.5 notification-push: kein Sofort-Push" 1 test -s "$W39/offen/push.log"
+run_test_args "PLUGIN-041 push_nach_minuten=0: Rückfrage sofort, 1 Push, kein Prüfer" 0 bash -c "test \"\$(wc -l < '$W39/sofort/push.log' | tr -d ' ')\" = 1 && grep -q '^warten|Claude wartet: wt-sofort (permission_prompt)|Claude needs your permission$' '$W39/sofort/push.log' && ! test -e '$W39/sofort/.claude/state/warten-s-sofort'"
+_w39w() { env -u WC_WARTEN_SEK CLAUDE_PLUGIN_OPTION_PUSH_NACH_MINUTEN="$1" bash "$HOOK_DIR/notification-push.sh" --wartezeit 2>/dev/null; }
+run_test_args "PLUGIN-041 push_nach_minuten leer -> Standard 5 min (300 s)" 0 test "$(_w39w '')" = "300 0"
+run_test_args "PLUGIN-041 push_nach_minuten=1 -> 60 s" 0 test "$(_w39w 1)" = "60 0"
+run_test_args "PLUGIN-041 push_nach_minuten=0 -> Rückfragen sofort, App-Freigaben nach 60 s" 0 test "$(_w39w 0)" = "60 1"
+run_test_args "PLUGIN-041 push_nach_minuten ungültig -> Standard 5 min" 0 test "$(_w39w abc)" = "300 0"
+run_test_args "PLUGIN-041 push_nach_minuten > 120 -> 120 min" 0 test "$(_w39w 500)" = "7200 0"
+run_test_args "PLUGIN-041 push_nach_minuten 5.0 (Zahl aus der Einstellung) -> 300 s" 0 test "$(_w39w 5.0)" = "300 0"
+run_test_args "PLUGIN-041 plugin.json: push_nach_minuten Zahl 0–120, Standard 5" 0 jq -e '.userConfig.push_nach_minuten | .type == "number" and .default == 5 and .min == 0 and .max == 120' "$HOOK_DIR/../.claude-plugin/plugin.json"
 run_test_args "v2.10.5 notification-push: Rückfrage-Datei angelegt" 0 test -f "$W39/offen/.claude/state/warten-s-offen/notif"
 run_test_args "v2.10.5 notification-push: Nicht-MCP-Werkzeug (Bash) -> kein Marker" 1 test -e "$W39/bash/.claude/state/warten-s-bash"
 run_test_args "v2.10.5 notification-push: *__build -> kein Marker" 1 test -e "$W39/build/.claude/state/warten-s-build"
@@ -854,14 +868,15 @@ _w39r neu toolu_E1; _w39t neu mcp__Claude_Browser__preview_start toolu_E2   # 1.
 perl -e 'select(undef,undef,undef,11)'
 _w39z() { wc -l < "$W39/$1/push.log" 2>/dev/null | tr -d ' '; }
 run_test_args "v2.10.5 notification-push: wartet noch nach Wartezeit -> genau ein Push" 0 test "$(_w39z offen)" = 1
-run_test_args "v2.10.5 notification-push: Push-Text nennt Worktree, Typ und Wartezeit" 0 grep -q '^warten|Claude wartet: wt-offen (permission_prompt)|Claude needs your permission (seit [0-9] min)$' "$W39/offen/push.log"
+run_test_args "v2.10.5 notification-push: Push-Text nennt Worktree, Typ und Wartezeit" 0 grep -q '^warten|Claude wartet seit [0-9]* min: wt-offen (permission_prompt)|Claude needs your permission$' "$W39/offen/push.log"
 run_test_args "v2.10.5 notification-push: zweites Ereignis -> trotzdem genau ein Push" 0 test "$(_w39z doppelt)" = 1
 run_test_args "v2.10.5 notification-push: Freigabe vorher erteilt -> kein Push" 1 test -s "$W39/erteilt/push.log"
 run_test_args "v2.10.5 notification-push: MCP-Aufruf ohne Ergebnis (App-Freigabe) -> genau ein Push" 0 test "$(_w39z mcpoffen)" = 1
-run_test_args "v2.10.5 notification-push: Push-Text nennt das MCP-Werkzeug" 0 grep -q '^warten|Claude wartet: wt-mcpoffen|Claude_Browser__preview_start läuft ohne Ergebnis' "$W39/mcpoffen/push.log"
+run_test_args "v2.10.5 notification-push: Push-Text nennt das MCP-Werkzeug" 0 grep -q '^warten|Claude wartet seit [0-9]* min: wt-mcpoffen|Claude_Browser__preview_start läuft ohne Ergebnis' "$W39/mcpoffen/push.log"
 run_test_args "v2.10.5 notification-push: MCP-Ergebnis vor der Wartezeit -> kein Push" 1 test -s "$W39/mcperledigt/push.log"
 run_test_args "v2.10.5 notification-push: AskUserQuestion ohne Antwort -> genau ein Push" 0 test "$(_w39z frage)" = 1
-run_test_args "v2.10.5 notification-push: AskUserQuestion-Text „wartet auf deine Antwort“" 0 grep -q '^warten|Claude wartet: wt-frage|AskUserQuestion wartet auf deine Antwort (seit' "$W39/frage/push.log"
+run_test_args "PLUGIN-041 idle_prompt (fertige Session) -> keine Rückfrage, kein Push" 0 bash -c "! test -e '$W39/leerlauf/.claude/state/warten-s-leerlauf/notif' && ! test -s '$W39/leerlauf/push.log'"
+run_test_args "v2.10.5 notification-push: AskUserQuestion-Text „wartet auf deine Antwort“" 0 grep -q '^warten|Claude wartet seit [0-9]* min: wt-frage|AskUserQuestion wartet auf deine Antwort$' "$W39/frage/push.log"
 run_test_args "v2.10.5 notification-push: Subagent-MCP mit Ergebnis im Subagent-Transkript -> kein Push" 1 test -s "$W39/subfertig/push.log"
 run_test_args "v2.10.5 notification-push: Subagent-MCP ohne Ergebnis -> genau ein Push" 0 test "$(_w39z suboffen)" = 1
 run_test_args "v2.10.5 notification-push: 6 parallele Ereignisse -> genau ein Push" 0 test "$(_w39z parallel)" = 1

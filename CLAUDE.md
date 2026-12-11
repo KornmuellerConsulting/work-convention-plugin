@@ -70,7 +70,7 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.10.5** (2026-12-11) — Push bei wartender Freigabe (PLUGIN-039): `notification-push.sh` pusht erst nach 5 min und nur, wenn die Session noch wartet. Neu auch am PreToolUse von MCP-Werkzeugen und AskUserQuestion: Freigabe-Dialoge der App (z. B. `preview_start`) lösen kein Notification-Ereignis aus, MACP-007 hing so 173 min. Plugin-Arbeit geht als Meldung an die HQ Work-Plugin, die baut, abnimmt und mergt (PLUGIN-040).
+**v2.10.5** (2026-12-11) — Push bei wartender Freigabe (PLUGIN-039): `notification-push.sh` pusht erst nach 5 min und nur, wenn die Session noch wartet. Neu auch am PreToolUse von MCP-Werkzeugen und AskUserQuestion: Freigabe-Dialoge der App (z. B. `preview_start`) lösen kein Notification-Ereignis aus, MACP-007 hing so 173 min. Wartezeit per Einstellung `push_nach_minuten` (0–120, Standard 5) für Rückfragen und App-Freigaben, `idle_prompt` meldet nicht mehr (PLUGIN-041, KCHQ-104). Plugin-Arbeit geht als Meldung an die HQ Work-Plugin, die baut, abnimmt und mergt (PLUGIN-040).
 
 Davor **v2.10.4** (2026-12-11) — Merge-Wache mit Positivliste statt Shell-Nachbau (PLUGIN-033): Eine Erwähnung des PR-Merge-Befehls ist nur frei, wenn der ganze Befehl einer festen Form entspricht (Datenbefehle, `'…'`, `<<'EOF'`, Kommentarzeilen, keine Sonderzeichen sonst). Commit- und PR-Texte mit Erwähnung über `git commit -F - <<'EOF'` bzw. `--body-file - <<'EOF'`. Dazu geschlossen: zsh `<0-1>`, maskiertes gh und `$G` in ausgeführtem Text. Texte zu Freigabe und Herkunft geschärft (PLUGIN-034): Regelblock nennt beide Ja-Fälle, Abnahme nimmt „Merge = Scharfschalten“ im Zweifel an, Security meldet destruktive Migrationen immer, „im Zweifel mit HQ“.
 

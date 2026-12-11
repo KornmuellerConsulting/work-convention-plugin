@@ -4,11 +4,16 @@
 #
 # Wartet eine Session auf ihren Menschen, geht ein Push aufs Handy des
 # Operators (ntfy über notify.sh) – seit v2.10.5 (PLUGIN-039) erst, wenn sie
-# nach WC_WARTEN_SEK (Standard 300 s) noch wartet. Höchstens 1 Push je
-# Wartephase und Session.
+# nach push_nach_minuten (Plugin-Einstellung 0–120, Standard 5; PLUGIN-041,
+# KCHQ-104) noch wartet. Höchstens 1 Push je Wartephase und Session.
+# 0 = Rückfragen sofort (wie v2.2), App-Freigaben nach 1 min (sonst käme vor
+# jedem MCP-Aufruf ein Push). Gemeldet werden nur echte Wartestellen:
+# permission_prompt, elicitation_dialog, elicitation_url_dialog,
+# agent_needs_input, Typ leer – nicht idle_prompt (fertige Session).
+# Titel: „Claude wartet seit N min: <worktree> (<typ>)“, N = echte Wartezeit.
 #
 # Zustand je Session in .claude/state/warten-<session>/ (jede Datei atomar per mv):
-#   notif           Rückfrage (Notification: permission_prompt, idle_prompt …).
+#   notif           Rückfrage (Notification, nur die Wartestellen oben).
 #                   Erledigt, sobald das Transkript nach ihr (+ WC_WARTEN_GNADE,
 #                   Standard 10 s) wieder geschrieben wurde.
 #   ids/<id>        offener MCP-/AskUserQuestion-Aufruf (PreToolUse). Die App
@@ -38,10 +43,17 @@ command -v jq >/dev/null 2>&1 || exit 0
 
 SELBST="${BASH_SOURCE[0]}"
 SCRIPTS="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$SELBST")/.." && pwd)}/scripts"
-WARTEN_SEK="${WC_WARTEN_SEK:-300}"
+# Wartezeit: push_nach_minuten (ganze Zahl 0–120, sonst 5). WC_WARTEN_SEK nur für Tests.
+MINUTEN="${CLAUDE_PLUGIN_OPTION_PUSH_NACH_MINUTEN:-5}"
+MINUTEN="${MINUTEN%.0}"
+case "$MINUTEN" in ''|*[!0-9]*) MINUTEN=5 ;; esac
+MINUTEN=$((10#$MINUTEN)); [ "$MINUTEN" -gt 120 ] && MINUTEN=120
+SOFORT=0; [ "$MINUTEN" -eq 0 ] && SOFORT=1
+WARTEN_SEK=$((MINUTEN * 60)); [ "$WARTEN_SEK" -lt 60 ] && WARTEN_SEK=60
+case "${WC_WARTEN_SEK:-}" in ''|*[!0-9]*) ;; *) WARTEN_SEK="$WC_WARTEN_SEK" ;; esac
 GNADE="${WC_WARTEN_GNADE:-10}"
-case "$WARTEN_SEK" in ''|*[!0-9]*) WARTEN_SEK=300 ;; esac
 case "$GNADE" in ''|*[!0-9]*) GNADE=10 ;; esac
+if [ "${1:-}" = "--wartezeit" ]; then echo "$WARTEN_SEK $SOFORT"; exit 0; fi   # für Tests
 HERZ=30; VERWAIST=90
 
 # GNU zuerst: unter Linux ist `stat -f` die Dateisystem-Abfrage und liefert Unsinn.
@@ -123,7 +135,7 @@ if [ "${1:-}" = "--pruefen" ]; then
     fi
     # Fällig: ein Push für die ganze Wartephase, dann alles Offene als gemeldet.
     MIN=$(( (JETZT - FRUEH + 59) / 60 ))
-    bash "$SCRIPTS/notify.sh" warten "$TITEL" "$MSG (seit $MIN min)" --no-rate-limit >/dev/null 2>&1 || true
+    bash "$SCRIPTS/notify.sh" warten "Claude wartet seit $MIN min: $TITEL" "$MSG" --no-rate-limit >/dev/null 2>&1 || true
     for f in "${AKTIV[@]}"; do
       if [ "$f" = "$D/notif" ]; then rm -f "$f" 2>/dev/null || exit 0
       else mv -f "$f" "$f.gemeldet" 2>/dev/null || exit 0; fi
@@ -146,7 +158,7 @@ case "$EVENT" in PreToolUse|Notification) ;; *) exit 0 ;; esac
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 # Worktree-Name (cwd, z. B. farb-007-…) sagt mehr als der Haupt-Checkout.
 PROJEKT=$(basename "${CWD:-$PROJECT_DIR}")
-TITEL="Claude wartet: $PROJEKT"
+TITEL="$PROJEKT"
 case "$SID" in ""|*[!A-Za-z0-9_-]*) SID="ohne-id" ;; esac
 D="$PROJECT_DIR/.claude/state/warten-$SID"
 JETZT=$(date +%s)
@@ -161,9 +173,14 @@ if [ "$EVENT" = "PreToolUse" ]; then
   mkdir -p "$D/ids" 2>/dev/null || exit 0
   _schreib "$D/ids/$ID" "$JETZT" "$AGENT" "$TITEL" "$MSG" || exit 0
 else
-  [ "$TYP" = "auth_success" ] && exit 0
+  # Nur echte Wartestellen (PLUGIN-041): nicht idle_prompt, auth_success usw.
+  case "$TYP" in ""|permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input) ;; *) exit 0 ;; esac
   [ -n "$TYP" ] && TITEL="$TITEL ($TYP)"
   [ -n "$MSG" ] || MSG="Claude wartet auf dich"
+  if [ "$SOFORT" -eq 1 ]; then   # push_nach_minuten = 0: Rückfrage sofort (wie v2.2, mit 5-min-Dedup in notify.sh)
+    bash "$SCRIPTS/notify.sh" warten "Claude wartet: $TITEL" "$MSG" >/dev/null 2>&1 || true
+    exit 0
+  fi
   mkdir -p "$D/ids" 2>/dev/null || exit 0
   _schreib "$D/notif" "$JETZT" "$TITEL" "$MSG" || exit 0
 fi

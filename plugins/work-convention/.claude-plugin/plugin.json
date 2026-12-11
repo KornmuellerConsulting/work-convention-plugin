@@ -74,8 +74,16 @@
     "push_wenn_wartet": {
       "type": "boolean",
       "title": "Push, wenn eine Session wartet",
-      "description": "Push aufs Handy, wenn eine Session nach 5 min noch auf dich wartet (Rückfrage, Freigabe, auch Freigaben der App für MCP-Werkzeuge). Höchstens 1 Push je Wartephase.",
+      "description": "Push aufs Handy, wenn eine Session nach push_nach_minuten (Standard 5) noch auf dich wartet (Rückfrage, Freigabe, auch Freigaben der App für MCP-Werkzeuge). Höchstens 1 Push je Wartephase.",
       "default": true
+    },
+    "push_nach_minuten": {
+      "type": "number",
+      "title": "Push erst nach Minuten Warten",
+      "description": "0–120: Push erst, wenn eine Session so viele Minuten auf dich wartet und es in der Zeit nicht weitergeht. Gilt für Rückfragen und Freigaben der App. 0 = Rückfragen sofort, App-Freigaben nach 1 min. Standard 5 (Justin und Patrick, 11.12.2026).",
+      "default": 5,
+      "min": 0,
+      "max": 120
     },
     "regeln_laden": {
       "type": "boolean",

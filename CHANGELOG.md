@@ -9,6 +9,20 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.5] — 2026-12-11
 
+### Added: Einstellung `push_nach_minuten` – Patricks Anforderung aus PR #38 in einem Mechanismus (PLUGIN-041, KCHQ-104)
+- **Warum:** Patrick (11.12.2026) möchte eine Meldung, wenn eine Session länger als 5 Minuten auf ihn wartet. Justin will sie spätestens nach 5 Minuten. #38 hätte dafür einen zweiten Mechanismus gebaut: einen async-Hook, der die Wartezeit abschläft. Er wäre am Hook-Timeout von 600 s gescheitert und hätte die App-Freigaben für MCP nicht gesehen. Jetzt gibt es einen Mechanismus, den aus PLUGIN-039.
+- **`push_nach_minuten`** (Plugin-Einstellung, Zahl 0–120, Standard 5 für alle) ersetzt die festen 300 s in `notification-push.sh`. Sie gilt für Rückfragen und App-Freigaben gleich. Ungültige Werte zählen als 5, Werte über 120 als 120.
+- **0** = Rückfragen sofort, wie v2.2, mit 5-min-Dedup in `notify.sh`. App-Freigaben kommen dann nach 1 min, sonst käme vor jedem MCP-Aufruf ein Push.
+- **Nur echte Wartestellen:** `permission_prompt`, `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input` und leerer Typ. **Nicht `idle_prompt`**: Eine fertige Session ist keine Freigabe.
+- **Titel wie in #38:** „Claude wartet seit N min: <worktree> (<typ>)“. N ist die echte Wartezeit.
+- **Nicht dazu:** Patricks Filter `NTFY_NUR_WARTEN` in `notify-ntfy.sh` und `notify.sh` bleibt in #38. Die HQ Work-Plugin klärt das mit Patrick.
+- **Tests:**
+  - `--wartezeit` für die Werte leer, 1, 0, ungültig, >120 und 5.0
+  - Einstellung in `plugin.json` vorhanden
+  - 0 → Rückfrage sofort ohne Prüfer
+  - `idle_prompt` → kein Push
+  - Titelmuster angepasst
+
 ### Changed: Plugin-Arbeit baut, prüft und mergt nur die HQ Work-Plugin (PLUGIN-040)
 - **Warum:** Justin am 11.12.2026: Auch die Abnahme passiert bei der HQ Work-Plugin. Andere HQs, etwa MacPalette, melden nur, was passiert ist. Die HQ Work-Plugin behebt es und führt es zusammen, sobald es grün ist.
 - **`skills/gelernt`:**
