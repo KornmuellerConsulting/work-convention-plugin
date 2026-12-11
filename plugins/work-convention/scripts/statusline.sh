@@ -6,7 +6,7 @@
 # Ambiente Anzeige statt Hook: kostet null Kontext-Tokens, weil die Statusline
 # nie ins Modell-Kontextfenster eingeht — sie rendert nur im Terminal.
 #
-# Claude Code kann (Stand 2.1.210) keinen statusLine-Default aus einem Plugin
+# Claude Code kann (geprüft mit 2.1.210, Mindestversion des Plugins 2.1.328) keinen statusLine-Default aus einem Plugin
 # laden — settings.json im Plugin-Root unterstützt nur `agent` und
 # `subagentStatusLine` (empirisch geprüft mit Claude Code 2.1.210; die Statusline-Doku nennt Plugins nicht –
 # bei neuen Versionen erneut prüfen).

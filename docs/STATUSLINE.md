@@ -26,7 +26,7 @@ ist das ein bewusster Ein-Zeilen-Opt-in in der eigenen `~/.claude/settings.json`
 }
 ```
 
-`refreshInterval` hält die Limit-Anzeige auch im Leerlauf aktuell (Statusline-Doku). Das Feld `rate_limits` der Eingabe nennt die Doku nicht; bei Claude-Code-Updates prüfen.
+`refreshInterval` hält die Limit-Anzeige auch im Leerlauf aktuell (Statusline-Doku). Die Statusline-Doku nennt das Feld `rate_limits` mit `five_hour` und `seven_day`, je `used_percentage` und `resets_at`; das Skript nutzt `used_percentage`.
 
 Der `sort -V`-Resolver zeigt immer auf die höchste installierte Plugin-Version
 (Cache-Resolver-Pattern aus QUICKSTART) — die Statusline überlebt also jedes

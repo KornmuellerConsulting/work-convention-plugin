@@ -41,7 +41,7 @@ jobs:
         run: |
           # Nur Claude-Code-valide Events erlaubt — PreCommit/PrePush würden
           # das gesamte Plugin-Hook-System killen (Schema-Validierung all-or-nothing).
-          VALID='SessionStart|SessionEnd|UserPromptSubmit|UserPromptExpansion|PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch|Notification|Stop|StopFailure|SubagentStart|SubagentStop|PreCompact|PostCompact|PermissionRequest|PermissionDenied|Setup|TeammateIdle|TaskCreated|TaskCompleted|Elicitation|ElicitationResult|ConfigChange|WorktreeCreate|WorktreeRemove|InstructionsLoaded|CwdChanged|FileChanged'
+          VALID='SessionStart|SessionEnd|UserPromptSubmit|UserPromptExpansion|PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch|Notification|Stop|StopFailure|SubagentStart|SubagentStop|PreCompact|PostCompact|PermissionRequest|PermissionDenied|Setup|TeammateIdle|TaskCreated|TaskCompleted|Elicitation|ElicitationResult|ConfigChange|WorktreeCreate|WorktreeRemove|InstructionsLoaded|CwdChanged|FileChanged|Interrupt|PreSkillShellCommand|DirectoryAdded|MessageDisplay|PreModelSwitch|PostModelSwitch'
           INVALID=$(jq -r '.hooks | keys[]' plugins/work-convention/hooks/hooks.json \
             | grep -vE "^($VALID)$" || true)
           if [ -n "$INVALID" ]; then

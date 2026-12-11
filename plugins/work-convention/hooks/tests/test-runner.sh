@@ -23,6 +23,15 @@ bash_in "echo '$KEY' > k";                   erwarte "Private Key blockt"       
 bash_in "psql prod -c 'DROP TABLE users'";   erwarte "DROP TABLE mit prod blockt"     2 "$(lauf guards.sh bash)"
 bash_in "psql -c 'DROP TABLE tmp'";          erwarte "DROP TABLE ohne prod frei"      0 "$(lauf guards.sh bash)"
 bash_in "rm -rf /data/abcref123";            erwarte "rm -rf mit Prod-Kennung blockt" 2 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_PROD_KENNUNGEN=x1,abcref123)"
+# NP-7: gitleaks nur bei Kandidaten (Stub protokolliert Aufrufe und meldet jeden Aufruf als Fund)
+mkdir -p "$TMP/gl"; printf '#!/usr/bin/env bash\necho x >> "%s/gl/log"; cat >/dev/null; exit 1\n' "$TMP" > "$TMP/gl/gitleaks"; chmod +x "$TMP/gl/gitleaks"
+GL() { : > "$TMP/gl/log"; lauf guards.sh bash PATH="$TMP/gl:$PATH" >/dev/null; wc -l < "$TMP/gl/log" | tr -d ' '; }
+ZUF="Zq81vP0a""Lm3Ns7Rt""5Wy2"   # zur Laufzeit zusammengesetzt
+bash_in "ls -la /Users/beispiel/Developer/KornmuellerConsulting/repo"; erwarte "gitleaks: Pfad ohne Ziffer → kein Aufruf" 0 "$(GL)"
+bash_in "git log --oneline -20 && git status --short";       erwarte "gitleaks: Alltagsbefehl → kein Aufruf"   0 "$(GL)"
+bash_in "curl -H 'X-Api: $ZUF' https://x.invalid";          erwarte "gitleaks: Zufallsfolge → Aufruf"         1 "$(GL)"
+bash_in "export DB_PASS""WORD=hunter2";                     erwarte "gitleaks: Schlüsselwort → Aufruf"        1 "$(GL)"
+erwarte "gitleaks-Fund blockt" 2 "$(lauf guards.sh bash PATH="$TMP/gl:$PATH")"
 mkdir -p "$APP/.claude/state/eskalation"; echo 4 > "$APP/.claude/state/eskalation/s-a.zaehler"
 EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-a"}');                                erwarte "4 Fehler ohne Solver blockt"    2 "$(lauf guards.sh bash)"
 touch "$APP/.claude/state/solver-activated.flag"; erwarte "mit Solver frei" 0 "$(lauf guards.sh bash)"
@@ -223,6 +232,7 @@ echo "— hooks.json"
 J="$H/hooks.json"
 erwarte "JSON gültig" 0 "$(jq . "$J" >/dev/null 2>&1; echo $?)"
 erwarte "onFailure nur an den Wachen" '["guards.sh"]' "$(jq -c '[.. | objects | select(.onFailure?) | .command | capture("hooks/(?<s>[^\"]+)\"").s] | unique' "$J")"
+erwarte "Eskalationszähler nur für Bash (NP-4)" '["Bash","Bash"]' "$(jq -c '[.hooks.PostToolUse[0].matcher, .hooks.PostToolUseFailure[0].matcher]' "$J")"
 erwarte "jedes Skript existiert" "" "$(jq -r '.. | .command? // empty' "$J" | grep -oE 'hooks/[a-z-]+\.sh' | while read -r s; do [ -f "$ROOT/$s" ] || echo "$s"; done)"
 
 echo "Hook-Tests: $((T - F))/$T grün"; [ "$F" = 0 ]

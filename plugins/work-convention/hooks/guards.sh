@@ -47,7 +47,10 @@ if [ "$N" -ge 4 ]; then   # Solver-Flag gilt nur für die Session, die es zuerst
 fi
 # 2. Geheimnisse im Befehl (dazu Schlüsseldateien, Twilio-SID, Stripe pk_; gitleaks als zweite Stufe)
 geheim "$GEHEIM|pk_(live|test)_[A-Za-z0-9]{24,}|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|AC[a-f0-9]{32}" "$CMD" "Bash-Befehl"
-if [ "${#CMD}" -ge 20 ] && command -v gitleaks >/dev/null 2>&1 \
+# gitleaks (~0,1 s) nur bei Kandidaten: Lauf ab 16 Zeichen mit Ziffer und Buchstabe oder ein Schlüsselwort
+KAND=""; grep -oE '[A-Za-z0-9+/=_.-]{16,}' <<<"$CMD" | grep '[0-9]' | grep -q '[A-Za-z]' && KAND=1
+grep -qiE 'key|token|secret|passw|pwd|auth|bearer|credential|private' <<<"$CMD" && KAND=1
+if [ -n "$KAND" ] && command -v gitleaks >/dev/null 2>&1 \
    && ! printf '%s' "$CMD" | gitleaks stdin --no-banner --redact --log-level error >/dev/null 2>&1; then
   block "gitleaks erkennt ein Geheimnis im Bash-Befehl – per \$VAR aus der .env lesen."
 fi

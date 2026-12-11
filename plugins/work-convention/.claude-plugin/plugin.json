@@ -9,6 +9,9 @@
   "homepage": "https://github.com/KornmuellerConsulting/work-convention-plugin",
   "repository": "https://github.com/KornmuellerConsulting/work-convention-plugin",
   "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.328"
+  },
   "keywords": [
     "subagents",
     "model-routing",
