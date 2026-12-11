@@ -41,7 +41,10 @@ CMD=$(j .tool_input.command); [ -n "$CMD" ] || exit 0
 # 1. Eskalation: ab 4 Fehlern in Folge erst den Solver-Subagent
 SID=$(j .session_id); case "$SID" in ''|*[!A-Za-z0-9_-]*) SID=ohne-id ;; esac   # Zähler je Session, nicht je Projekt
 N=$(cat "$S/eskalation/$SID.zaehler" 2>/dev/null); case "$N" in ''|*[!0-9]*) N=0 ;; esac
-[ "$N" -ge 4 ] && [ ! -f "$S/solver-activated.flag" ] && block "$N Fehler in Folge – erst den Solver-Subagent aktivieren (Reset nur bewusst: /escalate reset)."
+if [ "$N" -ge 4 ]; then   # Solver-Flag gilt nur für die Session, die es zuerst braucht (wird ihr zugeordnet)
+  [ -f "$S/solver-activated.flag" ] && mv -f "$S/solver-activated.flag" "$S/eskalation/$SID.solver" 2>/dev/null
+  [ -f "$S/eskalation/$SID.solver" ] || block "$N Fehler in Folge – erst den Solver-Subagent aktivieren (Reset nur bewusst: /escalate reset)."
+fi
 # 2. Geheimnisse im Befehl (dazu Schlüsseldateien, Twilio-SID, Stripe pk_; gitleaks als zweite Stufe)
 geheim "$GEHEIM|pk_(live|test)_[A-Za-z0-9]{24,}|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|AC[a-f0-9]{32}" "$CMD" "Bash-Befehl"
 if [ "${#CMD}" -ge 20 ] && command -v gitleaks >/dev/null 2>&1 \

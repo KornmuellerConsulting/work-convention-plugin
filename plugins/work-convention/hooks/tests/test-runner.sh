@@ -93,6 +93,19 @@ EIN='{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_response":{"stdou
 erwarte "Erfolg in Session B lässt A bei 3" 3 "$(cat "$APP/.claude/state/eskalation/s-a.zaehler")"
 EIN='{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_response":{"stdout":"ok"},"session_id":"s-a"}'; lauf post-tool-state.sh >/dev/null
 erwarte "Erfolg in A setzt A zurück" nein "$([ -f "$APP/.claude/state/eskalation/s-a.zaehler" ] && echo ja || echo nein)"
+# M-C (Abnahme Runde 3, Ablauf esk.sh): Solver-Flag gilt nur für die Session, die es nutzt
+ST="$APP/.claude/state"; rm -rf "$ST"
+pf() { EIN=$(jq -nc --arg s "$1" --arg e "$2" '{hook_event_name:$e,tool_name:"Bash",session_id:$s,tool_response:{exit_code:(if $e=="PostToolUse" then 0 else 1 end)}}'); lauf post-tool-state.sh >/dev/null; }
+pre() { EIN=$(jq -nc --arg s "$1" '{tool_name:"Bash",tool_input:{command:"ls"},session_id:$s}'); lauf guards.sh bash; }
+pf A PostToolUseFailure                                     # A endet nach einem Fehler, Zähler bleibt liegen
+for _ in 1 2 3 4; do pf B PostToolUseFailure; done;         erwarte "esk B: 4 Fehler blockt"            2 "$(pre B)"
+touch "$ST/solver-activated.flag";                          erwarte "esk B: mit Solver frei"            0 "$(pre B)"
+pf B PostToolUse
+erwarte "esk B: Erfolg löscht Solver-Flag von B" nein "$([ -e "$ST/eskalation/B.solver" ] || [ -e "$ST/solver-activated.flag" ] && echo ja || echo nein)"
+for _ in 1 2 3 4; do pf C PostToolUseFailure; done;         erwarte "esk C: 4 Fehler blockt (kein geerbtes Flag)" 2 "$(pre C)"
+touch "$ST/solver-activated.flag";                          erwarte "esk C: eigener Solver frei"        0 "$(pre C)"
+for _ in 1 2 3 4; do pf D PostToolUseFailure; done;         erwarte "esk D: Flag von C gilt nicht für D" 2 "$(pre D)"
+rm -rf "$ST"
 
 echo "— session-start.sh"
 EIN='{"source":"startup","cwd":"'"$APP"'"}'
