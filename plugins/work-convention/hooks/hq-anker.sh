@@ -29,6 +29,33 @@ case "$(basename "$PROJECT_DIR")|$BRANCH" in
   *) exit 0 ;;
 esac
 
+# v2.10.2 (PLUGIN-027): Gehört diese HQ.md überhaupt zu dieser Session? Die App kann einen
+# Ordner wiederverwenden, in dem noch die HQ.md einer anderen (alten) HQ liegt. Zeile 2 nennt
+# „Worktree: <pfad> · Branch: <branch>“. Passt Branch oder Worktree nicht, wird der Inhalt NICHT
+# als eigener Stand geladen. Fehlt Zeile 2, ist sie ein Platzhalter oder unlesbar, oder ist HEAD
+# detached: wie bisher laden (kein Fehlalarm in bestehenden HQs). Die Session-ID in Zeile 2 ist
+# eine App-ID und mit der session_id der Hook-Eingabe nicht vergleichbar.
+_saeubern() { LC_ALL=C tr -d '\000-\037\177' | cut -c1-120; }
+_Z2="$(sed -n '2p' "$HQ_MD" 2>/dev/null | tr -d '\r')"
+_Z2_BRANCH="$(printf '%s' "$_Z2" | sed -n 's/.*Branch: \([^ ]*\).*/\1/p')"
+_Z2_WT="$(printf '%s' "$_Z2" | sed -n 's/.*Worktree: //p' | sed -e 's/ · .*//' -e 's/ (.*//')"
+_FREMD=""
+case "$_Z2_BRANCH" in
+  ''|'<'*|'('*) ;;
+  *) [ -n "$BRANCH" ] && [ "$BRANCH" != "HEAD" ] && [ "$_Z2_BRANCH" != "$BRANCH" ] && _FREMD=1 ;;
+esac
+case "$_Z2_WT" in
+  ''|'<'*|'('*) ;;
+  *) _IST="$(cd -P "$PROJECT_DIR" 2>/dev/null && pwd)"; _SOLL="$(cd -P "$_Z2_WT" 2>/dev/null && pwd)"
+     [ -n "$_IST" ] && [ "$_SOLL" != "$_IST" ] && _FREMD=1 ;;
+esac
+if [ -n "$_FREMD" ]; then
+  _KOPF="$(head -n 1 "$HQ_MD" 2>/dev/null | sed 's/^# *//' | _saeubern)"
+  printf '⚠️ HQ.md hier gehört zu %s (Branch %s), nicht zu dieser Session (Branch %s). Nicht übernehmen, außer ein Wechsel-Brief verlangt es.\n' \
+    "${_KOPF:-?}" "$(printf '%s' "$_Z2_BRANCH" | _saeubern)" "$(printf '%s' "$BRANCH" | _saeubern)"
+  exit 0
+fi
+
 SOURCE="$(printf '%s' "$INPUT" | jq -r '.source // empty' 2>/dev/null || true)"
 MAX="${WORK_CONVENTION_HQ_ANKER_MAX:-8000}"
 case "$MAX" in ''|*[!0-9]*) MAX=8000 ;; esac

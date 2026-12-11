@@ -63,6 +63,14 @@ Befund 11.12.2026: Eine abgekoppelte Unter-Session bekam die neue HQ-ID nicht, i
 - **Getestet:** 3 Text-Tests (Liste aus beiden Quellen ohne Archivierte, Liste steht in Schritt 7 vor `detach_session`, Umleiten in 3a vor Schritt 4). Gegenprobe gegen 8418194: 3 rot.
 - **Nicht getestet:** ein echter Wechsel mit echten Sessions (`list_sessions`, `send_message` und `get_session` gibt es in Tests nicht).
 
+### PLUGIN-027: hq-anker lädt keine fremde HQ.md mehr
+Befund 11.12.2026: Die App gab der neuen HQ Work-Plugin den alten Ordner `hq-testneun-89de6c` mit der HQ.md der gelöschten Test-HQ („# HQ Live Test Neun“, Branch `claude/hq-testneun-89de6c`). Die Session lief auf `claude/hq-work-plugin-5753df`, und der Anker lud die fremde HQ.md trotzdem mit „Du bist diese HQ“.
+- `hooks/hq-anker.sh` vergleicht Zeile 2 von HQ.md (`Branch:`, `Worktree:` aufgelöst) mit dem aktuellen Branch und Worktree. Passt etwas nicht, lädt er den Inhalt nicht, sondern gibt genau eine Zeile aus: „⚠️ HQ.md hier gehört zu <Kopfzeile> (Branch …), nicht zu dieser Session (Branch …). Nicht übernehmen, außer ein Wechsel-Brief verlangt es.“ Kopfzeile und Branch werden dabei von Steuerzeichen befreit und auf 120 Zeichen gekappt.
+- Fehlt Zeile 2, ist sie ein Platzhalter (`<branch>`) oder unlesbar, oder ist HEAD detached, lädt er wie bisher, ohne Fehlalarm in bestehenden HQs. Die Session-ID in Zeile 2 ist eine App-ID und mit der `session_id` der Hook-Eingabe nicht vergleichbar, deshalb bleibt sie außen vor.
+- Direkt nach einem Wechsel hat die neue HQ beim Start noch keine HQ.md (sie kopiert sie in Schritt 2 und setzt dann Zeile 2), der Anker ist also still. Nach einem `/compact` mit passender Zeile 2 lädt er wie bisher.
+- **Getestet:** 8 Tests: fremder Branch, passender Branch, compact, keine Zeile 2, Platzhalter, fremder Worktree bei gleichem Branch, noch keine HQ.md, Steuerzeichen in der Kopfzeile. Gegenprobe gegen f1872a3: 3 rot (fremder Branch, fremder Worktree, Steuerzeichen; die anderen fünf Fälle verhielten sich schon richtig).
+- **Nicht getestet:** in der App selbst, also eine echte Session in einem wiederverwendeten Ordner. Am Verhalten der App ändert sich nichts.
+
 ### Aus den früheren Runden von #30 weiterhin enthalten
 - Die Anleitung heißt bei Zeile 2 „Stimmigkeitsprüfung“. Unter-Sessions starten mit `use_worktree: true`, angepinnte Unter-Sessions werden nur abgekoppelt und nicht einsortiert.
 

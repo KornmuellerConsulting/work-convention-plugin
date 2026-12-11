@@ -1515,6 +1515,27 @@ printf '{"source":"compact","cwd":"%s"}' "$HQU/hq-u/src" > "$HQU/in-sub.json"
 run_test_args "v2.3 hq-anker: cwd im Unterordner laedt HQ.md" 0 bash -c "CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$ANKER' < '$HQU/in-sub.json' | grep -q 'Stand U'"
 # Riesenzahl in ANKER_MAX -> kein stderr
 run_test_args "v2.3 hq-anker: ANKER_MAX Riesenzahl ohne Fehler" 0 bash -c "o=\$(echo '{}' | WORK_CONVENTION_HQ_ANKER_MAX=99999999999999999999999 CLAUDE_PROJECT_DIR='$HQU/hq-u' bash '$ANKER' 2>&1 >/dev/null); test -z \"\$o\""
+# v2.10.2 (PLUGIN-027): hq-anker laedt eine HQ.md nur, wenn Zeile 2 (Branch, Worktree) zu dieser Session passt
+HA="$(cd -P "$(mktemp -d)" && pwd)/hq-work-plugin-5753df"; mkdir -p "$HA"; git -C "$HA" init -q 2>/dev/null; git -C "$HA" -c user.name=t -c user.email=t@t commit -q --allow-empty -m i; git -C "$HA" checkout -q -b claude/hq-work-plugin-5753df
+_ha() { printf '# HQ %s\n%s\n## Lage\nStand-%s\n' "$1" "$2" "$1" > "$HA/HQ.md"; }
+_ank() { printf '{"source":"%s","cwd":"%s"}' "$1" "$HA" | env -u CLAUDE_PROJECT_DIR bash "$ANKER"; }
+export -f _ank 2>/dev/null; export HA ANKER
+_ha "Live Test Neun" "Session-ID: local_alt · Worktree: $HA · Branch: claude/hq-testneun-89de6c · Projekt: testneun"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: fremder Branch in Zeile 2 -> Warnzeile, kein Inhalt, kein 'Du bist diese HQ'" 0 bash -c "$(declare -f _ank); o=\$(_ank startup); echo \"\$o\" | grep -qF 'HQ.md hier gehört zu HQ Live Test Neun (Branch claude/hq-testneun-89de6c), nicht zu dieser Session (Branch claude/hq-work-plugin-5753df). Nicht übernehmen, außer ein Wechsel-Brief verlangt es.' && ! echo \"\$o\" | grep -q 'Stand-Live' && ! echo \"\$o\" | grep -q 'Du bist diese HQ' && test \"\$(echo \"\$o\" | wc -l | tr -d ' ')\" = 1"
+_ha "Work-Plugin" "Session-ID: local_neu · Worktree: $HA · Branch: claude/hq-work-plugin-5753df · Projekt: work-plugin"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: passender Branch und Worktree -> laedt wie bisher" 0 bash -c "$(declare -f _ank); o=\$(_ank startup); echo \"\$o\" | grep -q 'Stand-Work-Plugin' && echo \"\$o\" | grep -q 'Du bist diese HQ'"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: compact mit passender Zeile 2 -> laedt wie bisher" 0 bash -c "$(declare -f _ank); o=\$(_ank compact); echo \"\$o\" | grep -q 'HQ-Anker (compact)' && echo \"\$o\" | grep -q 'Stand-Work-Plugin' && echo \"\$o\" | grep -q 'Du bist diese HQ'"
+_ha "Alt" "## Ziel"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: keine Zeile 2 (alte HQ.md) -> laedt wie bisher, kein Fehlalarm" 0 bash -c "$(declare -f _ank); o=\$(_ank startup); echo \"\$o\" | grep -q 'Stand-Alt' && ! echo \"\$o\" | grep -q 'gehört zu'"
+_ha "Vorlage" "Session-ID: <id> · Worktree: <pfad> · Branch: <branch> · Repo: <org/repo> · Projekt: <projekt>"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: Platzhalter in Zeile 2 -> laedt wie bisher" 0 bash -c "$(declare -f _ank); _ank startup | grep -q 'Stand-Vorlage'"
+_ha "Fremder Ordner" "Session-ID: x · Worktree: /ganz/anderer/ordner · Branch: claude/hq-work-plugin-5753df · Projekt: x"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: gleicher Branch, fremder Worktree -> Warnzeile, kein Inhalt" 0 bash -c "$(declare -f _ank); o=\$(_ank resume); echo \"\$o\" | grep -q 'gehört zu HQ Fremder Ordner' && ! echo \"\$o\" | grep -q 'Stand-Fremder'"
+rm -f "$HA/HQ.md"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: direkt nach dem Wechsel (noch keine HQ.md) -> still" 0 bash -c "$(declare -f _ank); test -z \"\$(_ank startup)\""
+printf '# HQ \033[31mrot\001x\nSession-ID: x · Worktree: %s · Branch: claude/fremd · Projekt: x\n' "$HA" > "$HA/HQ.md"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: Steuerzeichen aus Kopfzeile der fremden HQ.md entfernt" 0 bash -c "$(declare -f _ank); o=\$(_ank startup); echo \"\$o\" | grep -q 'gehört zu HQ' && ! printf '%s' \"\$o\" | LC_ALL=C grep -q \$'\\033'"
+rm -rf "$(dirname "$HA")" 2>/dev/null
 rm -rf "$HQU"
 
 # ---------- v2.4: Arbeitsregeln + personenneutrale Skills ----------
