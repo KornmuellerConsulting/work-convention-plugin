@@ -39,7 +39,10 @@ mut "CI speichert Token"             $H "persist-credentials: false" "persist-cr
 mut "Tor checkt Head aus"            $A "with: { fetch-depth: 0, persist-credentials: false }" "with: { ref: \${{ github.event.pull_request.head.sha }}, fetch-depth: 0, persist-credentials: false }"
 mut "Tor auch auf pull_request"      $A "  pull_request_target:" "  pull_request:\n  pull_request_target:"
 mut "Tor-Job ohne always()"          $A "    needs: [urteil, freigabe]\n    if: always()" "    needs: [urteil, freigabe]\n    if: success()"
-mut "Prüfer bekommt Bash"            $A '--allowedTools "Read,Grep,Glob"' '--allowedTools "Read,Grep,Glob,Bash(git show:*)"'
+mut "Prüfer bekommt Bash"            $A '--tools "Read,Grep,Glob"' '--tools "Read,Grep,Glob,Bash"'
+mut "Lesen ohne Pfad-Grenze"         $A '--allowedTools "Read(./**),Grep(./**),Glob(./**)"' '--allowedTools "Read,Grep,Glob"'
+mut ".git lesbar"                    $A ',Read(./.git/**)"' '"'
+mut "Lauf bei edited"                $A "types: [opened, synchronize, reopened, ready_for_review]" "types: [opened, synchronize, reopened, ready_for_review, edited]"
 mut "Rechte-Modus fehlt"             $A '--permission-mode default --setting-sources user' '--setting-sources user'
 mut "Env nicht bereinigt"            $A 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"' 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "0"'
 mut "/proc lesbar"                   $A 'Read(//proc/**),' ''

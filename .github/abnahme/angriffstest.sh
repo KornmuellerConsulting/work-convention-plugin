@@ -37,10 +37,13 @@ grep -q 'environment: freigabe' "$A" && ok "Freigabe nur über Environment freig
 # Subprozess-Env bereinigt. Das Urteil läuft in einem eigenen Job ohne Environment und ohne Geheimnis.
 na=$(grep -c 'uses: anthropics/claude-code-action' "$A")
 zaehl() { grep -cE -- "$1" "$A"; }
-[ "$na" -ge 1 ] && [ "$(zaehl '--allowedTools "Read,Grep,Glob"$')" = "$na" ] && [ "$(zaehl '--allowedTools')" = "$na" ] \
-  && ok "Prüfer nur Read/Grep/Glob ($na×)" || nein "Prüfer darf mehr als Read/Grep/Glob"
+[ "$na" -ge 1 ] && [ "$(zaehl '--tools "Read,Grep,Glob"$')" = "$na" ] && [ "$(zaehl '--allowedTools "Read\(\./\*\*\),Grep\(\./\*\*\),Glob\(\./\*\*\)"$')" = "$na" ] && [ "$(zaehl '--allowedTools')" = "$na" ] \
+  && ok "Prüfer nur Read/Grep/Glob im Arbeitsordner ($na×)" || nein "Prüfer darf mehr als Read/Grep/Glob im Arbeitsordner"
 grep -q 'Bash(' "$A" && nein "abnahme.yml erlaubt Bash(…)" || ok "kein Bash(…) im Tor"
-[ "$(zaehl '--disallowedTools "Bash,.*Read\(//proc/\*\*\)')" = "$na" ] && ok "Bash und /proc ausdrücklich verboten" || nein "Bash oder /proc nicht verboten"
+grep -qE '^\s+types:[^#]*edited' "$A" && nein "abnahme.yml läuft bei edited (Kosten, Opus je Text-Änderung)" || ok "kein Lauf bei edited"
+for v in 'Bash,' 'Agent,' 'Read\(//proc/\*\*\)' 'Read\(//dev/\*\*\)' 'Read\(//run/\*\*\)' 'Read\(//home/runner/work/_temp/\*\*\)' 'Read\(\./\.git/\*\*\)'; do
+  [ "$(zaehl "--disallowedTools \".*$v")" = "$na" ] || nein "Sperre fehlt: $v"
+done; ok "Sperren: Bash, Agent, /proc, /dev, /run, _temp, .git"
 [ "$(zaehl '--permission-mode default --setting-sources user')" = "$na" ] && ok "Rechte-Modus default, nur User-Settings" || nein "Rechte-Modus fehlt (Action setzt sonst auto)"
 [ "$(zaehl 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"')" = "$na" ] && ok "Subprozess-Env bereinigt" || nein "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB fehlt"
 nach=$(awk '/^  [a-z0-9_-]+:/{a=0} /uses: anthropics\/claude-code-action/{a=1; next} a && /^      - /{print}' "$A")

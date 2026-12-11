@@ -72,12 +72,9 @@ jobs:
       - name: Run shellcheck on all hook scripts
         run: |
           sudo apt-get update -qq && sudo apt-get install -y shellcheck >/dev/null
-          # Nur warnen, nicht failen — Hooks haben legit Patterns die shellcheck
-          # nicht versteht (z.B. $() in heredocs)
           shellcheck -S error plugins/work-convention/hooks/*.sh \
                               plugins/work-convention/scripts/*.sh \
-                              .github/abnahme/*.sh \
-            || { echo "::warning::shellcheck flagged errors above"; exit 0; }
+                              .github/abnahme/*.sh
 
   angriffstest:
     runs-on: ubuntu-latest
@@ -92,3 +89,18 @@ jobs:
         run: bash .github/abnahme/angriffstest.sh
       - name: Tor-Tests (Urteil, Mutationen)
         run: bash .github/abnahme/test-tor.sh
+
+  tests-main:
+    # Die Tests aus main gegen den Head: Ein PR kann seine eigenen Prüfer nicht abschwächen.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Tests aus main gegen den Head
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y jq >/dev/null
+          git cat-file -e origin/main:.github/abnahme/test-tor.sh 2>/dev/null || { echo "main ist noch vor v3 – Tests aus main entfallen"; exit 0; }
+          git checkout -q origin/main -- plugins/work-convention/hooks/tests/ .github/abnahme/angriffstest.sh .github/abnahme/test-tor.sh
+          bash plugins/work-convention/hooks/tests/test-runner.sh
+          bash .github/abnahme/test-tor.sh
+          GITHUB_TOKEN="" bash .github/abnahme/angriffstest.sh
