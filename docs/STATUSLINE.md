@@ -72,5 +72,5 @@ export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70
 Das Plugin setzt das bewusst **nicht** automatisch (kein Schreiben in
 User-Umgebungen); wer nach der Statusline regelmäßig rot sieht, kann es
 pro Maschine selbst setzen. Nach einer Compaction injiziert
-`session-start-compact-anchor.sh` die Kern-Anker (Branch, Ticket,
+`hooks/session-start.sh` die Kern-Anker (Branch, Ticket,
 BLOCKERS-Pointer) automatisch neu — siehe [HOOKS.md](./HOOKS.md).

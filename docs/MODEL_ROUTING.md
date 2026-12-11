@@ -1,7 +1,7 @@
 # Model-Routing
 
 Seit v1.3.0 hat **jeder** Subagent im Plugin ein explizites `model:` im Frontmatter,
-dazu eine Denkstufe `effort:`. Stand v2.10.3: 9 Agents, Haiku ist derzeit keinem
+dazu eine Denkstufe `effort:`. Stand v3.0.0: 9 Agents, Haiku ist derzeit keinem
 Agent zugeordnet.
 
 ## Warum das nötig war
@@ -26,10 +26,10 @@ in den Apps.
 | `builder` | `sonnet` | high | Implementiert ein Ticket mit definierten Acceptance-Criteria. Hohes Effort gleicht die Denkarbeit aus. |
 | `debugger` | `sonnet` | high | Repro, Isolation und Bisect sind mechanisch; die Root-Cause-Hypothese braucht Effort, nicht das größte Modell. |
 | `researcher` | `sonnet` | medium | Lese-lastigster Agent. Viele Quellen sichten und zu einer Tradeoff-Tabelle kondensieren ist Zusammenfassung, nicht Erfindung. |
-| `reviewer` | `sonnet` | medium | Drift-Detection nur noch auf Abruf. Haiku war für den 30-Minuten-Takt gedacht, den es seit v2.0 nicht mehr gibt. Läuft jetzt selten und soll Abweichungen vom Ticket gründlich finden, deshalb Sonnet. Blast-Radius null (schreibt nur ein Finding-File). (v2.10.3) |
+| `reviewer` | `sonnet` | Standard | Drift-Detection auf Abruf. Nur lesend (`Read, Grep, Glob`), `maxTurns: 20`. (v3.0) |
 | `tester` | `sonnet` | high | Ende-zu-Ende mit Beleg (Playwright, Maestro, Bruno). Viel Ausführen, wenig Urteil – Sonnet reicht, Effort hoch für saubere Repros. (v2.2) |
-| `abnahme` | `opus` | high | Merge-Tor: unabhängige Abnahme gegen Akzeptanzkriterien. Ihr Urteil ersetzt das manuelle Merge-OK – also das stärkste Modell. (v2.2) |
-| `security-reviewer` | `opus` | xhigh | Sicherheitsprüfung vor PR/Deploy, Teil des Merge-Tors. Ein übersehenes Risiko beim Löschen oder in Produktion ist teurer als die Tokens, deshalb die höchste Denkstufe neben `solver`. Nur Bericht, kein Code. (v2.2, `xhigh` seit v2.10.3) |
+| `abnahme` | `sonnet` | Standard | Prüfauftrag des GitHub-Merge-Tors. Lokal nur Vorprüfer (Repos ohne Workflow). Nur lesend, `maxTurns: 25`. Im Workflow wählt die Pfadklasse das Modell: Sonnet für Doku/Skills, Opus für Code und Tor. (v3.0) |
+| `security-reviewer` | `sonnet` | Standard | Security-Durchgang im Merge-Tor (dort Opus bei Code) und lokaler Vorprüfer vor dem Push bei Außenwirkung. Nur lesend, `maxTurns: 25`. (v3.0) |
 
 ## Hauptmodell und Aufwand (v2.4)
 
@@ -40,7 +40,7 @@ Vereinbart für Justin und Patrick:
 | Claude Code (HQs, Unter-Sessions) | Opus | hoch | `~/.claude/settings.json`: `"model": "opus"`, `"effortLevel": "high"` |
 | Chat | Opus | mittel | im Chat über das Modellmenü der App |
 
-Ein Plugin kann Hauptmodell und Aufwand **nicht** vorgeben (Plugin-`settings.json` kennt nur `agent` und `subagentStatusLine`). Der Healthcheck warnt bei Abweichung. `xhigh` als Standard macht jede Antwort langsamer und teurer, ohne bei Planen, Verteilen, Abnehmen viel zu bringen – die schwere Denkarbeit liegt bei den Agenten mit eigenem Pin (`solver` und `security-reviewer` auf `xhigh`). Fable nur gezielt per `/model` für sehr lange, harte Programmieraufgaben; es verbraucht das Kontingent schneller.
+Ein Plugin kann Hauptmodell und Aufwand **nicht** vorgeben (Plugin-`settings.json` kennt nur `agent` und `subagentStatusLine`). Der Healthcheck warnt bei Abweichung. `xhigh` als Standard macht jede Antwort langsamer und teurer, ohne bei Planen, Verteilen, Abnehmen viel zu bringen – die schwere Denkarbeit liegt bei den Agenten mit eigenem Pin (`solver` auf `xhigh`; Prüfungen mit Opus laufen im Merge-Tor-Workflow). Fable nur gezielt per `/model` für sehr lange, harte Programmieraufgaben; es verbraucht das Kontingent schneller.
 
 ## Das Prinzip dahinter
 
@@ -48,8 +48,7 @@ Runtergestuft wird, was **häufig** läuft, **viel liest** und **wenig kaputtmac
 kann. Auf Opus bleibt, was **Urteilsvermögen** braucht oder einen **großen
 Blast-Radius** hat.
 
-Das ist bewusst nicht „alles billig". `solver`, `deployer`, `abnahme` und
-`security-reviewer` stehen fest auf Opus, weil dort ein schlechteres Ergebnis teurer
+Das ist bewusst nicht „alles billig". `solver` und `deployer` stehen fest auf Opus (die Opus-Prüfung läuft seit v3.0 im Merge-Tor-Workflow), weil dort ein schlechteres Ergebnis teurer
 ist als die gesparten Tokens. Token-Sparen geschieht über Delegation an Sonnet-Agents,
 nicht über das schwächste Modell: Ein Agent, der nur noch auf Abruf läuft (`reviewer`
 seit v2.0), spart auf Haiku kaum etwas.
@@ -148,8 +147,8 @@ PLUGIN=~/Developer/KornmuellerConsulting/work-convention-plugin/plugins/work-con
 WORK=$(mktemp -d) && cd "$WORK"
 
 for pair in reviewer:sonnet builder:sonnet debugger:sonnet tester:sonnet \
-            researcher:sonnet abnahme:opus deployer:opus \
-            security-reviewer:opus solver:opus; do
+            researcher:sonnet abnahme:sonnet deployer:opus \
+            security-reviewer:sonnet solver:opus; do
   a="${pair%%:*}"; want="${pair##*:}"
   claude --plugin-dir "$PLUGIN" --agent "$a" --debug-file "$WORK/m-$a.log" \
     -p "Antworte nur: OK" < /dev/null >/dev/null 2>&1
@@ -166,7 +165,7 @@ ab, deshalb hier als Platzhalter):
 reviewer           sonnet  claude-sonnet-…        invalid-effort=0
 builder            sonnet  claude-sonnet-…        invalid-effort=0
 …
-security-reviewer  opus    claude-opus-…          invalid-effort=0
+security-reviewer  sonnet  claude-sonnet-…          invalid-effort=0
 solver             opus    claude-opus-…          invalid-effort=0
 ```
 

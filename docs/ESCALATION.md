@@ -16,7 +16,7 @@ erfolgreichem Tool-Use: Auto-Reset.
 
 `post-tool-state.sh` schreibt `.claude/state/escalation-3fail.flag`.
 
-`userprompt-context-refresh.sh` zeigt Hint im nächsten Prompt:
+`post-tool-state.sh` gibt den Hinweis direkt in Claudes Kontext:
 ```
 🚨 [Reminder] Hard-Trigger aktiv — Solver-Subagent erforderlich.
 ```
@@ -27,7 +27,7 @@ oder `/escalate 2 [Problem]`.
 Das setzt `.claude/state/solver-activated.flag`. Solver-Modus läuft Diagnose
 statt Patch (siehe `plugins/work-convention/agents/solver.md`).
 
-**Hard-Block** ab Fail #4 ohne Solver-Aktivierung — `pre-bash-guards.sh`
+**Hard-Block** ab Fail #4 ohne Solver-Aktivierung — `hooks/guards.sh`
 verweigert weitere Bash-Tool-Uses bis Solver aktiviert oder `/escalate reset`.
 Der Block gibt `exit 2` zurück und blockt damit wirklich (bis v1.3 gab der
 damalige Einzel-Hook fälschlich `exit 1` zurück und hat nur gewarnt, ohne

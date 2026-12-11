@@ -10,7 +10,7 @@
   (siehe [HOOKS.md](./HOOKS.md)).
 
 ### "Neue Plugin-Version wirkt in einer offenen Session nicht"
-- Seit v2.8 laufen alle Hooks über `hooks/starter.sh` und damit aus der installierten Version. Bei der nächsten Nachricht reicht die Session die neuen Regeln einmal nach („🔄 Work-Plugin … aktualisiert“).
+- Seit v3.0 aktualisiert sich das Plugin über das Auto-Update des Marketplace; neue Hooks wirken nach `/reload-plugins` oder beim nächsten Start.
 - Ausnahmen: Sessions, die noch mit einer Version vor 2.8 gestartet sind (einmal neu starten), und **neue** Hook-Ereignisse in `hooks.json` (Neustart oder `/reload-plugins`).
 - Installierte Version prüfen: `jq '.plugins["work-convention@kornmueller-empire"]' ~/.claude/plugins/installed_plugins.json`.
 - Auto-Update an? `jq '.extraKnownMarketplaces["kornmueller-empire"].autoUpdate' ~/.claude/settings.json` muss `true` sein.
@@ -25,7 +25,7 @@
 
 ### "Eskalations-Hard-Block blockt nicht wirklich"
 - Historischer Bug bis v1.3: der damalige Einzel-Hook gab `exit 1` statt
-  `exit 2` zurück. Seit v2.0 (`pre-bash-guards.sh`) korrigiert. Wenn ein
+  `exit 2` zurück. Seit v2.0 (`hooks/guards.sh`) korrigiert. Wenn ein
   App-lokaler `.claude/settings.local.json`-Override noch den alten Hook
   verdrahtet: entfernen, Plugin-Wiring greifen lassen.
 
@@ -33,13 +33,13 @@
 
 ### "git-Hooks installieren sich nicht automatisch"
 - `APP_PROJECT_PREFIX` in `.env` gesetzt? Ohne diesen Marker fasst
-  `session-start-ensure-git-hooks.sh` das Repo nicht an.
+  `hooks/session-start.sh` das Repo nicht an.
 - Neue Claude-Code-Session starten (der Hook läuft bei `SessionStart`).
-- Manueller Fallback: `bash <plugin>/scripts/install-git-hooks.sh`
+- Manueller Fallback: `bash <plugin>/hooks/git-hook.sh sichern` (im App-Ordner)
 
 ### "git-Hooks zeigen auf alte Plugin-Version"
 - Nächster Session-Start zieht automatisch nach. Sofort: erneut
-  `install-git-hooks.sh` laufen lassen.
+  `hooks/git-hook.sh sichern` laufen lassen.
 
 ### "Commit wird wegen Ticket-ID abgelehnt"
 - Format: `<type>(<PREFIX>-<nr>): <description>`, `<type>` aus

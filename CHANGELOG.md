@@ -7,115 +7,42 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
-## [2.10.5] — 2026-12-11
+## [3.0.0] — 2026-12-11
 
-### Added: Einstellung `push_nach_minuten` – Patricks Anforderung aus PR #38 in einem Mechanismus (PLUGIN-041, KCHQ-104)
-- **Warum:** Patrick (11.12.2026) möchte eine Meldung, wenn eine Session länger als 5 Minuten auf ihn wartet. Justin will sie spätestens nach 5 Minuten. #38 hätte dafür einen zweiten Mechanismus gebaut: einen async-Hook, der die Wartezeit abschläft. Er wäre am Hook-Timeout von 600 s gescheitert und hätte die App-Freigaben für MCP nicht gesehen. Jetzt gibt es einen Mechanismus, den aus PLUGIN-039.
-- **`push_nach_minuten`** (Plugin-Einstellung, Zahl 0–120, Standard 5 für alle) ersetzt die festen 300 s in `notification-push.sh`. Sie gilt für Rückfragen und App-Freigaben gleich. Ungültige Werte zählen als 5, Werte über 120 als 120.
-- **0** = Rückfragen sofort, wie v2.2, mit 5-min-Dedup in `notify.sh`. App-Freigaben kommen dann nach 1 min, sonst käme vor jedem MCP-Aufruf ein Push.
-- **Nur echte Wartestellen:** `permission_prompt`, `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input` und leerer Typ. **Nicht `idle_prompt`**: Eine fertige Session ist keine Freigabe.
-- **Titel wie in #38:** „Claude wartet seit N min: <worktree> (<typ>)“. N ist die echte Wartezeit.
-- **Nicht dazu:** Patricks Filter `NTFY_NUR_WARTEN` in `notify-ntfy.sh` und `notify.sh` bleibt in #38. Die HQ Work-Plugin klärt das mit Patrick.
-- **Tests:**
-  - `--wartezeit` für die Werte leer, 1, 0, ungültig, >120 und 5.0
-  - Einstellung in `plugin.json` vorhanden
-  - 0 → Rückfrage sofort ohne Prüfer
-  - `idle_prompt` → kein Push
-  - Titelmuster angepasst
+### Umbau: schlank, beweisbar, nicht fälschbar (MIGRATE-026)
 
-### Changed: Plugin-Arbeit baut, prüft und mergt nur die HQ Work-Plugin (PLUGIN-040)
-- **Warum:** Justin am 11.12.2026: Auch die Abnahme passiert bei der HQ Work-Plugin. Andere HQs, etwa MacPalette, melden nur, was passiert ist. Die HQ Work-Plugin behebt es und führt es zusammen, sobald es grün ist.
-- **`skills/gelernt`:**
-  - **Harte Regel und Schritt 5a:** Gibt es eine nicht archivierte HQ Work-Plugin, die nicht die eigene Session ist, bekommt sie per `send_message` die Regel, das Zitat, das Datum und den Anlass. Es gibt keine eigene Unter-Session und keine eigene Abnahme.
-  - **Rückfall** (keine HQ Work-Plugin, etwa bei <Partner>, oder die Session ist sie selbst): eigene Unter-Session und `/abnahme`, wie bisher.
-  - Die Meldezeile nennt beide Wege.
-- **`skills/hq`, Merge-Tor:** „Nichts wird an eine andere HQ weitergereicht“ gilt jetzt nur für Projekt-Arbeit. Plugin-Arbeit geht als Meldung an die HQ Work-Plugin.
-- **Regelblock unverändert:** Er sagt schon „/gelernt, Regeln für alle als PR ins Plugin“, den Weg regelt `/gelernt`. Er liegt bei 994 Zeichen (Justin) bzw. 1048 (neutral), ein Halbsatz mehr würde die 1000 weiter reißen.
-- **Tests:** 5 Texttests (5a mit Rückfall, harte Regel, hq-Satz, personenneutral). Der Test aus PLUGIN-024 prüft jetzt den neuen Satz.
-- **Nachbesserung nach Abnahme #36:** Der Absatz „Nichts wird an eine andere HQ weitergereicht“ in `skills/abnahme` und `docs/MERGE_TOR.md` ist an die Ausnahme für Plugin-Arbeit angeglichen.
-- Nicht dazu: Umbau (Clear statt Wechsel, harter Status), PLUGIN-037/038.
+**Breaking:** Die lokale Merge-Wache, der HQ-Wechsel, `starter.sh` und die Einstellung `hq_wechsel_ab` sind weg. Hart wird das Merge-Tor erst mit den drei Admin-Schritten in [docs/MERGE_TOR.md](./docs/MERGE_TOR.md) (Session-Token, Environments, Ruleset).
 
-### Fixed: Push, wenn eine Session auf eine Freigabe wartet – auch bei Freigaben der App (PLUGIN-039)
-- **Ursache (belegt am Transkript von MACP-007):**
-  - MACP-007 lief im Bypass-Modus und hing dreimal am App-eigenen Freigabe-Dialog von `mcp__Claude_Browser__preview_start`: 10:06→13:00 UTC (173 min), 13:02→13:15 und 13:47→14:19.
-  - Claude Code sieht dabei nur einen laufenden MCP-Aufruf. Ein Notification-Ereignis kommt nie, `notification-push.sh` lief also gar nicht. Im `notify.log` des Haupt-Checkouts steht am 11.12. nur ein `warten` um 09:16, vor dem Start von MACP-007.
-  - ntfy-Topic, `push_wenn_wartet` und `notify.sh` waren in Ordnung: Der Eintrag um 09:16 zeigt `ntfy=1`.
-- **`hooks/notification-push.sh`:**
-  - Neu auch am `PreToolUse` von `mcp__.*` und `AskUserQuestion`. Steht nach 5 min zur `tool_use_id` noch kein `tool_result` im Transkript, geht genau ein Push („<Werkzeug> läuft ohne Ergebnis – Freigabe in der App nötig?“). `*__build` ist ausgenommen.
-  - Notification-Ereignisse pushen ebenfalls erst nach 5 min und nur, wenn das Transkript seitdem still ist. Wurde vorher freigegeben, geht kein Push. `auth_success` löst keinen aus.
-  - Je Session läuft ein abgekoppelter Prüfer in eigener Prozessgruppe (seit Runde 4 per `set -m`, vorher perl `setsid`), Zustand unter `.claude/state/warten-<session>/`. Ein neues Ereignis verschiebt die Frist auf „neues Ereignis + 5 min“.
-  - Der Titel nennt den Worktree (`cwd`), nicht den Haupt-Checkout.
-  - `stat -c` vor `stat -f`, weil `stat -f` unter Linux das Dateisystem abfragt.
-  - Für Tests: `WC_WARTEN_SEK`, `WC_WARTEN_GNADE`.
-- **`hooks.json`:** neue Registrierung `PreToolUse` `mcp__.*|AskUserQuestion`, jetzt 15. Die neue Registrierung braucht einen Neustart bzw. `/reload-plugins`.
-- **Nachbesserung nach Abnahme #36:**
-  - **MUSS 1, Subagenten:** PreToolUse im Subagenten meldet den Haupt-`transcript_path`, das `tool_result` steht aber in `<transkript>/subagents/agent-<agent_id>.jsonl`. Ohne Fix kam ein Fehl-Push für längst fertige Aufrufe. Jetzt merkt sich der Marker `agent_id` und sucht dort mit.
-  - **MUSS 2, gleichzeitige Ereignisse:** Vorher ergaben 6 parallele Ereignisse 2 Prüfer und 2 Pushes. Jetzt startet ein Prüfer nur mit der Sperre `warten-<session>.lock` (`mkdir`, atomar). Gepusht wird nur nach einem erfolgreichen `mv` des Markers. Der Prüfer gibt nur die eigene Sperre frei.
-  - **Verwaiste Sperre:** Sie zählt nur, wenn die PID lebt **und** ihre Kommandozeile der Prüfer für genau diesen Marker ist. Eine wiederverwendete PID blockt nicht mehr.
-  - **Parallele MCP-Aufrufe:** Hängt ein früherer Aufruf, kommt der Push trotzdem. Seit Runde 2 liegt dafür je ID eine eigene Datei vor (siehe unten).
-  - **`hooks.json`:** Der Befehl endet auf `|| true`. Ein Syntaxfehler oder eine abgeschnittene Datei (bash exit 2) blockt so nie die MCP-Aufrufe. `async: true` ist für PreToolUse nicht belegt und wird deshalb nicht genutzt.
-  - **Ohne jq oder bei fremdem Ereignis:** exit 0, kein Marker, kein Push. Die Eingabe liest ein einziger jq-Lauf statt sechs.
-  - **AskUserQuestion-Text:** „AskUserQuestion wartet auf deine Antwort“.
-  - **`scripts/notify-ntfy.sh`:** Der Text geht per `printf '%s' | curl --data-binary @-`, damit ein führendes `@` keine Datei liest. Das Problem bestand schon vorher.
-  - **Test-Runner:** „ohne Topics“ entfernt `NTFY_TOPIC_*` und `CLAUDE_PLUGIN_OPTION_NTFY_TOPIC_*`. Neue Tests: Subagent (mit und ohne Ergebnis), 6 parallele Ereignisse, zwei Aufrufe mit hängendem ersten, verwaiste Sperre, ohne jq, fremdes Ereignis, kaputte Eingabe, abgeschnittene Datei, `@`-Text.
-- **Nachbesserung nach Abnahme #36, Runde 2 – einfacherer Aufbau statt feinerer Sperren:**
-  - **Zustand je Session in `.claude/state/warten-<session>/`:**
-    - `ids/<tool_use_id>`: je offener Aufruf eine eigene Datei, atomar angelegt und gelöscht. Ein Neuschreiben des Markers entfällt, gleichzeitige Ereignisse verlieren keine ID mehr. Vorher kamen bei 30 Sessions mit je 6 Aufrufen, von denen 1 hing, nur 8 von 30 Pushes.
-    - `notif`: die Rückfrage, getrennt von den IDs. Bleibt eine `permission_prompt` offen und ruft ein Subagent ein MCP-Werkzeug mit sofortigem Ergebnis auf, kommt wieder 1 Push wie auf main (vorher 0). Eine Rückfrage löscht keine IDs mehr.
-    - `lock/`: PID-Datei und Herzschlag. Der Prüfer erneuert die mtime alle ≤ 30 s. Die Sperre ist verwaist, wenn die PID nicht lebt oder der Herzschlag älter als 90 s ist. Kein ps-Abgleich mehr, also auch kein Problem mit Umlauten im Pfad (vorher 40 Ereignisse → 40 Prüfer). Das Ereignis schreibt die PID sofort.
-  - **Ein Push je Wartephase:** Ist eine Rückfrage oder eine ID ≥ 5 min offen, geht ein Push. Danach gilt alles bis dahin Offene als gemeldet (`ids/<id>.gemeldet`, nach 24 h ohne Ergebnis aufgeräumt). Eine neue Wartephase beginnt erst mit einem neuen Ereignis.
-  - **Startfehler:** Startet der Prüfer nicht, gilt seine Sperre sofort als verwaist (tote PID), und das nächste Ereignis startet ihn neu. Die 0,2-s-Prüfung mit perl aus Runde 2 ist seit Runde 4 entfallen.
-  - **Fehler bei Dateioperationen:** Der Prüfer wartet 1 s und endet nach 3 Fehlern. Lässt sich nach dem Push nichts abräumen, endet er sofort statt erneut zu pushen. Vorher lief eine Endlosschleife, 32 Durchläufe in 3 s.
-  - **Test-Runner:** `|| true` ist nur noch für `notification-push.sh` erlaubt. Ein Gegentest prüft, dass `pre-bash-guards.sh` und `pre-edit-guards.sh` es nie bekommen. Der curl-Stub läuft ohne `NTFY_TOKEN`.
-  - **`plugin.json`:** `push_wenn_wartet` sagt jetzt „nach 5 min“ statt „sobald“.
-  - **Neue Tests (Phase 2, eigene Wartezeit):**
-    - 30 Sessions × 6 parallele Aufrufe → 30 von 30 Pushes
-    - Rückfrage plus Subagent-MCP → 1 Push
-    - MCP hängt, danach Rückfrage → 1
-    - Umlaut-Pfad mit 10 Ereignissen → 1
-    - schreibgeschützter Ordner → exit 0, kein Push
-    - nicht abräumbar → höchstens 1 Push, Prüfer beendet
-    - Startfehler → 1
-- **Nachbesserung nach Abnahme #36, Runde 3 (Doppel-Push):**
-  - **Erst übernehmen, dann pushen:** Jeder fällige Eintrag wird per `mv` übernommen (`ids/<id>` → `.gemeldet`, `notif` → Claim-Datei). Gepusht wird nur, wenn mindestens ein `mv` geklappt hat. Von zwei Prüfern bekommt jeden Eintrag nur einer.
-  - **Sperre noch meine?** Am Schleifenanfang prüft der Prüfer, ob `lock/pid` noch seine PID ist, sonst endet er. Das deckt den Fall ab, dass er nach einem Ruhezustand weiterläuft, obwohl ein anderer übernommen hat.
-  - **Verwaiste Sperre:** Übernehmen darf nur, wer die Übernahme-Sperre `lock.uebernahme` per `mkdir` bekommt; darin wird erneut geprüft.
-  - **Repro der Abnahme** (tote PID + 8 parallele Ereignisse): alter Stand 3–5 Pushes je Lauf, neuer Stand 5 von 5 Läufen mit genau 1.
-  - **Kein Kreisen ohne Pause:** Hauptschleife und Neustart-Prüfung stufen gleich ein, was aktiv ist. Fremde Dateien in `ids/` und ungültige Zeiten werden aufgeräumt. Ein erledigter, aber nicht löschbarer Eintrag gilt als inaktiv. Ein erneutes Holen der Sperre und ein gescheitertes Übernehmen zählen als Fehler (1 s Pause, nach 3 Ende).
-  - `touch` nur auf einen bestehenden Sperr-Ordner.
-  - IDs und `agent_id` dürfen höchstens 200 Zeichen lang sein.
-  - „seit N min“ wird abgerundet.
-  - **Ohne stderr:** Umleitungen auf `lock/pid` und Tmp-Dateien sind geklammert, sonst meldet bash den Fehler, bevor `2>/dev/null` greift. Das betraf Fälle, in denen der Prüfer schon vor dem PID-Schreiben fertig war.
-  - Zustands-Ordner anderer Sessions ohne Einträge, die älter als 24 h sind, werden aufgeräumt (seit Runde 4 im Prüfer, siehe unten).
-  - **Tests:**
-    - verwaiste Sperre + 8 parallele Ereignisse (5 Sessions) → je 1 Push
-    - Prüfer per SIGSTOP angehalten, Herzschlag veraltet, neues Ereignis → 1 Push; der alte Prüfer endet
-    - drei Kreisel-Fälle (fremde Datei, ungültige Zeit, nicht löschbar) → kein Push, kein Prüfer mehr
-    - ID mit 250 Zeichen → kein Eintrag
-    - Aufräumen alter Ordner
-    - „MCP hängt, danach Rückfrage“ jetzt mit `permission_prompt`
-- **Nachbesserung nach Abnahme #36, Runde 4:**
-  - **Schnell im Takt jedes MCP-Aufrufs:** Das Aufräumen alter Ordner läuft nicht mehr im Hook, sondern im abgekoppelten Prüfer, höchstens 1× je Stunde (`.warten-aufgeraeumt`). Ein `find` sucht die Ordner, gelöscht wird nur per `rmdir`/`rm -f`. Abgekoppelt wird per `set -m` (eigene Prozessgruppe) statt perl, ohne 0,2 s Warten. Gemessen mit 500 alten Ordnern: 77 ms für das erste und 95 ms für jedes weitere Ereignis, vorher 13 s.
-  - **Nie über Symlinks:** Ist der Zustands-Ordner, `ids/`, `lock` oder `.claude/state` ein Symlink, endet der Hook bzw. Prüfer. In `ids/` wird nur `rm -f` verwendet. Das Aufräumen lässt Symlink-Ordner aus.
-  - **Kein verlorener Push:** Das Neuholen der Sperre zählt nicht mehr als Fehler. Vorher endete der Prüfer beim 3. Neuholen, und der auslösende Eintrag blieb ohne Prüfer. Der Test mit verbreitertem Fenster ist auf dem alten Stand rot und jetzt grün.
-  - **Übernahme-Sperre mit PID:** Eine Sperre mit toter PID blockt nicht mehr, eine ohne PID nur 2 s statt 10 s.
-  - **Zeitwerte:** nur Ziffern, keine führende 0, höchstens 10 Stellen. Vorher brach `08` den Prüfer unter bash 3.2 ab.
-  - Alle `rm` schweigen auf stderr.
-- **Nachbesserung nach Abnahme #36, Runde 5:**
-  - **Übernahme-Sperre mit Zeitgrenze:** Eine lebende PID blockt höchstens 10 s. PID `0` und ungültige PIDs gelten als tot, auch bei der Haupt-Sperre (`kill -0 0` träfe die eigene Prozessgruppe). Vorher kam nach SIGKILL plus PID-Wiederverwendung kein Push mehr.
-  - **stderr:** `exec 2>/dev/null` vor `set -m`, weil `set -m` selten „child setpgid … Operation not permitted“ meldet. Ein Test mit 300 Prüfer-Starts zeigt, dass stderr leer bleibt.
-  - **Aufräumen:** Ist die Stempeldatei ein Symlink, endet das Aufräumen. Ordnernamen werden NUL-getrennt gelesen (`find -print0`, `read -d ''`), nur direkt unter `state/`. Ein Zeilenumbruch im Namen ergab vorher einen relativen Pfad im Arbeitsordner.
-  - **Test „Startfehler“:** heißt jetzt „nohup kaputt → das nächste Ereignis heilt“, weil perl seit Runde 4 nicht mehr verwendet wird.
-- **Verhaltensänderung seit Runde 3:** Lässt sich `ids/` nicht beschreiben, kommt kein Push mehr (vorher 1), weil sich kein Eintrag übernehmen lässt.
-- **Keine Cron-Wache in der HQ:** Der Hook deckt den Fall deterministisch und ohne Tokens ab. Eine Wache alle 2 min hätte je Lauf einen Turn der HQ verbraucht.
-- **Tests:** Trockenlauf mit einem Stub für `notify.sh`, 16 Fälle:
-  - Notification: genau ein Push, wenn die Session noch wartet; keiner, wenn vorher freigegeben wurde; ein Push bei doppeltem Ereignis.
-  - MCP-Werkzeug ohne Ergebnis: genau ein Push. Mit Ergebnis: keiner.
-  - Erster MCP-Aufruf fertig, zweiter hängt: ein Push für den zweiten.
-  - AskUserQuestion: ein Push.
-  - Bash und `*__build`: kein Marker.
-  - `auth_success` und „abgeschaltet“: kein Push.
-  - Marker und PID-Datei sind danach weg.
+- **Teil A – Merge-Tor auf GitHub:** `.github/workflows/abnahme.yml` (`pull_request_target`, Workflow aus `main`, Head nie ausgecheckt). Stufe 1 deterministisch: Pflicht-Checks grün, Gitleaks über alle PR-Commits, Belege im PR-Text, Pfadklasse. Stufe 2: `claude-code-action` mit Abo-Token aus Environment `abnahme`, nur lesend, `--json-schema`, Sonnet für Doku/Skills, Opus und Security für Code und Tor. Die Freigabe des Menschen läuft über Environment `freigabe` (Klick) statt über `<sha>.freigabe`. Pflicht-Job `abnahme` läuft immer. CI nur lesend (`permissions`, `persist-credentials: false`, Actions per SHA). Angriffstest und Tor-Tests laufen in jeder CI, Gegenprobe-Skript für die Zeit nach den Admin-Schritten.
+- **Teil B – Wache abgebaut:** `merge-tor.awk` (651 Zeilen) und Positivliste entfallen; `merge-komfort.sh` erinnert nur noch. `guards.sh` bündelt alle Wachen mit `onFailure: "block"`. `session-start.sh` ersetzt fünf SessionStart-Hooks, `git-hook.sh` ersetzt vier git-Hooks und das Installationsskript. Eskalationshinweis als `additionalContext`. Healthcheck mit Mindestversion 2.1.295. `github-merge-tor.sh` setzt `integration_id` 15368.
+- **Teil C – HQ ohne Wechsel:** Compaction statt Wechsel, `HQ.md` wird bei jeder SessionStart-Quelle neu geladen. `hq-kontext.sh`, `hq-alt.sh` und die Wechsel-Schritte entfallen, der hq-Skill schrumpft von 126 auf 39 Zeilen.
+- **Teil D – Prüfer schlank:** `abnahme` und `security-reviewer` auf Sonnet bei normaler Denkstufe, `reviewer` nur lesend, alle mit `maxTurns`. `disable-model-invocation` für hq, uebergabe, aufraeumen, escalate.
+- **Teil E – Beweise:** Eval-Suite `plugins/work-convention/evals/` (4 Fälle, Ablation gegen die Baseline ohne Plugin), neue Hook-Tests (53), Tor-Tests (23).
+
+**Größe:** Hooks + Skills + Skripte 3918 → 1260 Zeilen (32 %). Immer geladen je Session ~2.797 → ~2.258 Tokens (`claude plugin details`), Regelblock 1005 → 771 Bytes, hq-Skill beim Aufruf ~11,3k → ~1,4k Tokens.
+
+### Schutz vorher → nachher
+| Schutz in v2.10.4 | in v3.0.0 | Bewertung |
+|---|---|---|
+| Merge nur mit Abnahme: awk-Wache + Urteilsdatei + Status `abnahme` (von jeder Session setzbar) | Ruleset verlangt Check `abnahme` von GitHub Actions (15368), gesetzt nur von `abnahme.yml` aus `main`; Session-Token ohne Status-, Workflow- und Admin-Recht | stärker: nicht fälschbar, gilt auch für Web, API, `eval` |
+| Abnahme und Security lokal (Opus/high, Opus/xhigh), gestartet von HQ bzw. Bauer | Stufe 1 deterministisch + Stufe 2 im Workflow (Opus + Security bei Code); lokal Vorprüfer bei Außenwirkung | stärker: unabhängig vom Bauer, deterministischer Kern |
+| Ja des Menschen als `<sha>.freigabe`-Datei | Klick in Environment `freigabe` (Pflicht-Prüfer) | stärker |
+| Geheimnis-Scan aller Commits beim Sammel-PR (Anweisung an den Agenten) | Gitleaks über alle PR-Commits, Pflicht in Stufe 1 | stärker |
+| `--match-head-commit` Pflicht, `--admin` gesperrt | `merge-komfort.sh` (gleiche Regeln); dazu gilt der Check nur für den Head; `--admin` mit Session-Token wirkungslos | gleich |
+| Merge über API, GraphQL, `eval`, `bash -c` gesperrt (awk-Leser) | Server lehnt jeden Weg ab (Gegenprobe d) | stärker |
+| Secret-Guard Bash/Edit (Muster + gitleaks) | `guards.sh`, gleiche Muster, fail-closed | stärker |
+| Prod-Destruktiv-Guard, Migrations-Slot, Plugin-Datei-Schutz, settings.json-Schlüssel, Cross-App | `guards.sh`, gleiche Regeln, fail-closed | stärker |
+| Eskalation: Block ab 4 Fehlern, Hinweis ab 3 per stderr | Block gleich; Hinweis als `additionalContext` | stärker (Claude sah den alten Hinweis nicht) |
+| Starter blockt, wenn ein Wach-Skript fehlt | `onFailure: "block"` | gleich |
+| Ohne jq blockt das Merge-Tor | Ohne jq blocken alle Wachen | stärker |
+| git-Hooks: Ticket-ID, gitleaks, Branch frisch + Tests | `git-hook.sh`, gleich | gleich |
+| HQ-Anker bei Start, Resume, Compaction | `session-start.sh`, gleich, jetzt auch nach Clear belegt | gleich |
+| Compact-Anker (Branch, Ticket, BLOCKERS) | `session-start.sh` | gleich |
+| HQ.md-Fremdprüfung über Zeile 2 (PLUGIN-027) | entfällt mit dem Wechsel: Fremde HQ.md entstanden nur durch wiederverwendete Ordner nach einem Wechsel | Ursache entfällt |
+| Updates wirken sofort in laufenden Sessions (`starter.sh`) | offizielles Marketplace-Auto-Update; neue Hooks nach `/reload-plugins` bzw. Neustart; Healthcheck prüft `autoUpdate` | anders: offizieller Weg, Plugin wird eingefroren |
+| Stop-Hinweis (uncommitted, Blocker) und HEAD-Drift-Warnung | entfallen | waren wirkungslos: `exit 0` mit stderr erreicht Claude nicht |
+| Advisor-Migration v1.3 (einmalig) | entfällt | erledigt: Marker auf dem MacBook gesetzt |
+| Ruleset: PR-Pflicht, Check `abnahme`, keine Ausnahmen | dazu Force-Push- und Löschsperre für `main` | stärker |
 
 ## [2.10.4] — 2026-12-11
 

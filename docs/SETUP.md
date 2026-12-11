@@ -28,7 +28,7 @@ CURRENT_OPERATOR="justin"        # oder "patrick"
 
 `APP_PROJECT_PREFIX` ist doppelt wichtig: es ist das Ticket-Prefix fürs
 Commit-Format (`feat(CUST-42): ...`) **und** der Marker, an dem
-`session-start-ensure-git-hooks.sh` erkennt, dass dies eine Empire-App ist,
+`hooks/session-start.sh` erkennt, dass dies eine Empire-App ist,
 in der die git-Hooks automatisch installiert werden dürfen. Ohne diesen Key
 fasst das Plugin fremde Repos nie an.
 
@@ -38,7 +38,7 @@ fasst das Plugin fremde Repos nie an.
 claude code
 ```
 
-Beim ersten Start installiert `session-start-ensure-git-hooks.sh` automatisch
+Beim ersten Start installiert `hooks/session-start.sh` automatisch
 die git-Hooks (`commit-msg`, `pre-commit`, `pre-push`) — kein manueller Schritt
 nötig. Bei jedem weiteren Session-Start hält derselbe Hook die Wrapper auf der
 aktuellen Plugin-Version, auch nach Plugin-Updates.

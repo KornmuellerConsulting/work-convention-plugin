@@ -1,7 +1,7 @@
 {
   "name": "kornmueller-empire",
   "description": "Kornmueller Consulting Plugin-Marketplace für das Multi-App-Empire.",
-  "version": "2.10.5",
+  "version": "3.0.0",
   "owner": {
     "name": "Kornmueller Consulting",
     "email": "patrick@kornmueller-consulting.de"
@@ -13,8 +13,8 @@
     {
       "name": "work-convention",
       "source": "./plugins/work-convention",
-      "description": "Model-gepinnte Subagents, selbstinstallierende git-Hooks, Secret/Prod-Guards, 3-Layer-Eskalation, Statusline-Tacho und Self-Update für Empire-Apps.",
-      "version": "2.10.5",
+      "description": "Merge-Tor auf GitHub (nicht fälschbar), fail-closed Guards für Secrets/Prod/Migrationen, HQ mit Gedächtnis statt Wechsel, model-gepinnte Prüfer, Eval-Suite.",
+      "version": "3.0.0",
       "author": {
         "name": "Patrick Kornmüller + Justin Görmez"
       },
