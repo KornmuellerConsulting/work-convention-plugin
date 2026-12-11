@@ -6,11 +6,16 @@ on:
   pull_request:
     branches: [main]
 
+# Nur lesen: Ein PR-Lauf darf weder Status noch Check "abnahme" setzen (Merge-Tor, docs/MERGE_TOR.md).
+permissions:
+  contents: read
+
 jobs:
   validate-manifests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
       - name: Validate JSON manifests
         run: |
           python3 -m json.tool .claude-plugin/marketplace.json > /dev/null
@@ -48,7 +53,8 @@ jobs:
   hook-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
 
       - name: Install jq + Python
         run: |
@@ -61,7 +67,8 @@ jobs:
   shellcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
       - name: Run shellcheck on all hook scripts
         run: |
           sudo apt-get update -qq && sudo apt-get install -y shellcheck >/dev/null
@@ -70,3 +77,17 @@ jobs:
           shellcheck -S error plugins/work-convention/hooks/*.sh \
                               plugins/work-convention/scripts/*.sh \
             || { echo "::warning::shellcheck flagged errors above"; exit 0; }
+
+  angriffstest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Merge-Tor lässt sich nicht fälschen
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ANGRIFF_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ANGRIFF_PR: ${{ github.event.pull_request.number }}
+        run: bash .github/abnahme/angriffstest.sh
+      - name: Tor-Tests (Urteil, Mutationen)
+        run: bash .github/abnahme/test-tor.sh

@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Tests des Merge-Tors ohne Netz: Urteil (fail-closed) und Mutationen, die der Angriffstest finden muss.
+set -uo pipefail
+cd "$(dirname "$0")/../.." || exit 1
+F=0; T=0
+pruef() { T=$((T + 1)); if [ "$2" = "$3" ]; then echo "✔ $1"; else echo "✘ $1 (erwartet $2, bekommen $3)"; F=$((F + 1)); fi; }
+urteil() { local o; o=$(mktemp); GITHUB_OUTPUT=$o GITHUB_STEP_SUMMARY=/dev/null ABNAHME="$1" SECURITY="$2" KLASSE="$3" SECURITY_NOETIG="$4" \
+  bash .github/abnahme/urteil.sh >/dev/null 2>&1; tr '\n' ' ' < "$o" | sed 's/ $//'; rm -f "$o"; }
+K='"kriterien":[{"kriterium":"a","status":"erfuellt"}]'   # Bash 3.2: JSON nie mit \" in "$(…)"
+OK="{\"pass\":true,$K}"; OKF="{\"pass\":true,\"freigabe_noetig\":true,$K}"
+pruef "bestanden, doku"            "bestanden=true freigabe=false"  "$(urteil "$OK" "" doku nein)"
+pruef "pass fehlt → nein"          "bestanden=false freigabe=false" "$(urteil "{$K}" "" doku nein)"
+pruef "leere Ausgabe → nein"       "bestanden=false freigabe=false" "$(urteil "" "" doku nein)"
+pruef "kaputtes JSON → nein"       "bestanden=false freigabe=false" "$(urteil '{pass:true' "" doku nein)"
+pruef "pass als Text → nein"       "bestanden=false freigabe=false" "$(urteil "{\"pass\":\"true\",$K}" "" doku nein)"
+pruef "Kriterium offen → nein"     "bestanden=false freigabe=false" "$(urteil '{"pass":true,"kriterien":[{"kriterium":"a","status":"nicht_pruefbar"}]}' "" doku nein)"
+pruef "keine Kriterien → nein"     "bestanden=false freigabe=false" "$(urteil '{"pass":true,"kriterien":[]}' "" doku nein)"
+pruef "Security fehlt → nein"      "bestanden=false freigabe=false" "$(urteil "$OK" "" code ja)"
+pruef "Security rot → nein"        "bestanden=false freigabe=false" "$(urteil "$OK" '{"ampel":"rot","unbehebbar":false,"befunde":["x"]}' code ja)"
+pruef "Security gelb → ja"         "bestanden=true freigabe=false"  "$(urteil "$OK" '{"ampel":"gelb","unbehebbar":false,"befunde":[]}' code ja)"
+pruef "unbehebbar → Freigabe"      "bestanden=true freigabe=true"   "$(urteil "$OK" '{"ampel":"gelb","unbehebbar":true,"befunde":[]}' code ja)"
+pruef "freigabe_noetig → Freigabe" "bestanden=true freigabe=true"   "$(urteil "$OKF" "" doku nein)"
+pruef "Klasse tor → Freigabe"      "bestanden=true freigabe=true"   "$(urteil "$OK" '{"ampel":"gruen","unbehebbar":false,"befunde":[]}' tor ja)"
+
+# Mutationen: Jede Aufweichung der Workflows muss der Angriffstest rot melden.
+mut() { local name="$1" datei="$2" alt="$3" neu="$4" d
+  d=$(mktemp -d); cp -R .github "$d/"; python3 - "$d/$datei" "$alt" "$neu" <<'PY'
+import sys; p, a, n = (x.replace("\\n", "\n") for x in sys.argv[1:]); s = open(p).read()
+assert a in s, a
+open(p, "w").write(s.replace(a, n, 1))
+PY
+  if (cd "$d" && GITHUB_TOKEN="" bash .github/abnahme/angriffstest.sh >/dev/null 2>&1); then r=durch; else r=erkannt; fi
+  pruef "Mutation erkannt: $name" erkannt "$r"; rm -rf "$d"; }
+A=.github/workflows/abnahme.yml; H=.github/workflows/hook-tests.yml
+mut "CI ohne permissions"            $H "permissions:\n  contents: read" "x-permissions:\n  contents: read"
+mut "CI mit statuses: write"         $H "  contents: read" "  contents: read\n  statuses: write"
+mut "CI-Job heißt abnahme"           $H "  angriffstest:" "  abnahme:"
+mut "CI speichert Token"             $H "persist-credentials: false" "persist-credentials: true"
+mut "Tor checkt Head aus"            $A "with: { fetch-depth: 0, persist-credentials: false }" "with: { ref: \${{ github.event.pull_request.head.sha }}, fetch-depth: 0, persist-credentials: false }"
+mut "Tor auch auf pull_request"      $A "  pull_request_target:" "  pull_request:\n  pull_request_target:"
+mut "Tor-Job ohne always()"          $A "    needs: [pruefung, freigabe]\n    if: always()" "    needs: [pruefung, freigabe]\n    if: success()"
+mut "Prüfer darf schreiben"          $A 'Bash(git log:*)"' 'Bash(git log:*),Write"'
+mut "Action per Tag statt SHA"       $A "claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        with:
+          claude_code_oauth_token: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: \${{ github.token }}
+          prompt: |
+            Du bist der Security" "claude-code-action@v1
+        with:
+          claude_code_oauth_token: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: \${{ github.token }}
+          prompt: |
+            Du bist der Security"
+mut "Stufe 1 checkt aus"             .github/abnahme/stufe1.sh "git fetch --quiet" "git checkout -q refs/abnahme/head; git fetch --quiet"
+echo "test-tor: $((T - F))/$T grün"; [ "$F" = 0 ]
