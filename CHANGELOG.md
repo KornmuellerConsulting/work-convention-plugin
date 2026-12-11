@@ -9,12 +9,13 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.3] — 2026-12-11
 
-> **Abnahme in der bauenden Session (PLUGIN-024).** Justin, 11.12.2026: „Diese Session, die was gebaut hat, schickt halt dann diese zwei Agenten los. Und das bleibt alles in der jeweiligen Session.“
+> **Wer baut, prüft nie sich selbst (PLUGIN-024).** Justin, 11.12.2026: „Die direkte Mutter-Session startet Abnahme + Security für ihre Unter-Sessions/Agenten; der Bauer prüft nie sich selbst; Nein geht zurück zum Bauer; Freigabe-Fragen gehen die Kette hoch zur HQ.“
 
 ### Changed
-- `skills/abnahme`, `skills/fertig`, `skills/hq`, `docs/MERGE_TOR.md`: Die **bauende Session** startet Abnahme (`work-convention:abnahme`) und Security-Review (`work-convention:security-reviewer`) selbst, im Hintergrund, jeden Agenten in einem eigenen Scratch-Ordner. Sie bessert Befunde nach und speichert Urteil und Status. Der Security-Agent läuft jetzt immer parallel, nicht nur bei riskanten Stellen.
-- Freigabe und Merge bleiben im eigenen Projekt: in der bauenden Session, wenn sie direkt für den Menschen arbeitet, sonst bei der HQ dieses Projekts, nie in einer fremden HQ. Bisher nahm die HQ selbst ab, und Unter-Sessions öffneten nur den PR.
-- Test: Die neuen Textstellen stehen in allen vier Dateien, die alte Formulierung steht nirgends mehr in Skills, Agents, Regeln, Doku, Vorlagen und CLAUDE.md.
+- `skills/abnahme`, `skills/fertig`, `skills/hq`, `docs/MERGE_TOR.md`: Der Bauer (Unter-Session oder Agent) meldet PR und SHA an seine **direkte Mutter**. Die Mutter startet `work-convention:abnahme` und `work-convention:security-reviewer`, jeden in einem eigenen Scratch-Ordner, und sagt Ja oder Nein. Bei Nein gehen die Befunde zurück an den Bauer, bei Ja speichert die Mutter Urteil und Status und mergt. Freigabe-Fragen (Hooks, Skills, Agents, Skripte des Plugins, Außenwirkung, roter Security-Befund) gehen die Kette hoch zur HQ, die den Menschen fragt. Eine Session ohne Mutter lässt bauen und ist dann selbst die Mutter.
+- Der Security-Agent läuft jetzt immer parallel zur Abnahme, nicht nur bei riskanten Stellen.
+- Pflichtblock im Unter-Session-Brief (`skills/hq`): „Du mergst nie selbst – deine Mutter nimmt ab.“ Bisher nahm die HQ selbst ab, und Unter-Sessions öffneten nur den PR. Für ihre direkten Unter-Sessions bleibt die HQ die Mutter, die Abnahme von Enkeln liegt jetzt aber bei deren direkter Mutter.
+- Test: Die neuen Textstellen stehen in allen vier Dateien. Weder die alte Formulierung noch der verworfene Zwischenstand („bauende Session prüft selbst“) steht noch in Skills, Agents, Regeln, Doku, Vorlagen oder CLAUDE.md.
 
 ## [2.10.1] — 2026-12-10
 

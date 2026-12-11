@@ -10,7 +10,7 @@ argument-hint: "[pr-nummer]"
 - Nie `--no-verify`. Kein Umgehen von Hooks. Blockt ein Hook, wird die Ursache behoben.
 - Kein Merge ohne **bestandene Abnahme** (`/abnahme`) für genau den aktuellen Commit – die Wache blockt `gh pr merge` sonst. Die Abnahme prüft Akzeptanzkriterien, Tests, Beleg und Sicherheit; ihr BESTANDEN ist das OK.
 - Außenwirkung (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration) oder roter Security-Befund: zusätzlich die ausdrückliche Freigabe des Menschen für **genau diese PR-Nummer**.
-- Die bauende Session startet Abnahme und Security-Review selbst (`/abnahme`), bessert nach und speichert Urteil und Status. Mergen tut sie nur, wenn sie direkt für den Menschen arbeitet; eine Unter-Session meldet PR, SHA und Urteil an die HQ ihres Projekts, die freigibt und mergt.
+- **Wer baut, prüft nie sich selbst:** PR und SHA an die direkte Mutter melden. Die Mutter nimmt ab (`/abnahme`) und mergt; bei Nein kommen die Befunde zurück zum Bauer. Freigabe-Fragen gehen die Kette hoch zur HQ.
 - Ehrlich bleiben: Was nicht lief, steht unter „Nicht getestet“. Nichts schönreden.
 
 ## Ablauf
@@ -39,8 +39,8 @@ argument-hint: "[pr-nummer]"
    <wirkt nach außen? → startet klein, z. B. Tageslimit 1–2, gemeinsam prüfen>
    ```
 7. **CI:** nicht in einer Schleife abfragen. Ereignis abwarten (im Hintergrund): `gh event listen --resource <pr-url> --event com.github.pull_request.check_suite.status.changed.v1 --timeout 30m`, danach einmal `gh pr checks <nr>`; laufen noch Checks, erneut lauschen. Ist sie rot: `gh run view <run-id> --log-failed`, beheben, pushen, wieder lauschen. Aktiv dranbleiben, nicht auf später schieben.
-8. **Abnahme:** `/abnahme <nr>` selbst ausführen (Abnahme- und Security-Agent im Hintergrund), Befunde nachbessern. In einer Unter-Session danach PR, SHA und Urteil per `send_message` an die HQ – fertig.
-9. **Merge** (nur nach BESTANDEN, bei Außenwirkung zusätzlich nach Freigabe): `gh pr merge <nr> --squash --delete-branch --match-head-commit <sha>` (PR-Nummer und Commit ausgeschrieben, sonst blockt die Wache). Hat das Repo eine andere Merge-Art, diese nehmen. Bei NICHT BESTANDEN: Befunde beheben, pushen, neue Abnahme.
+8. **Abnahme:** Als Bauer PR, SHA, CI-Status und „Getestet / Nicht getestet“ per `send_message` an die direkte Mutter – fertig; bei Nein nachbessern, pushen, neu melden. Nur als Mutter (für den PR einer Unter-Session oder eines Agenten): `/abnahme <nr>`.
+9. **Merge** (nur die Mutter, nur nach BESTANDEN, bei Außenwirkung zusätzlich nach Freigabe): `gh pr merge <nr> --squash --delete-branch --match-head-commit <sha>` (PR-Nummer und Commit ausgeschrieben, sonst blockt die Wache). Hat das Repo eine andere Merge-Art, diese nehmen. Bei NICHT BESTANDEN: Befunde beheben, pushen, neue Abnahme.
 10. **Aufräumen:**
     - Wenn die Session in einem eigenen Arbeits-Worktree läuft (nicht `hq-*`): `ExitWorktree` mit Entfernen. Sonst `git worktree remove <pfad>`.
     - Den lokalen Branch löschen.
