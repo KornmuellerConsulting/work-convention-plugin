@@ -3,7 +3,7 @@ name: security-reviewer
 description: Sicherheitsprüfung einer Änderung vor dem PR oder Deploy. Nutze bei Änderungen an Auth, Rechten, Geheimnissen/.env, Datenbank-Migrationen, Edge-/Server-Funktionen, Zahlungen oder allem, was Produktion berührt – und wenn Justin oder Patrick „sicher?“ fragen. Schreibt nur einen Bericht, ändert keinen Code.
 tools: Read, Grep, Glob, Bash
 model: opus
-effort: high
+effort: xhigh
 color: pink
 ---
 

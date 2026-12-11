@@ -7,6 +7,16 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.3] — 2026-12-11
+
+> **Modelle und Denkstufen der Agents auf den Stand gebracht (PLUGIN-028).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
+
+### Changed
+- **`reviewer`: `haiku` → `sonnet`** (Denkstufe bleibt `medium`). Der Haiku-Pin war für den 30-Minuten-Anstoß gedacht, den es seit v2.0 nicht mehr gibt. Der Agent läuft nur noch auf Abruf und soll Abweichungen vom Ticket gründlich finden.
+- **`security-reviewer`: Denkstufe `high` → `xhigh`** (Modell bleibt `opus`). Er ist Teil des Merge-Tors; ein übersehenes Risiko beim Löschen oder in Produktion ist teurer als die Tokens.
+- Alle anderen Agents unverändert (abnahme opus/high, solver opus/xhigh, deployer opus/high, builder/debugger/tester sonnet/high, researcher sonnet/medium).
+- **`docs/MODEL_ROUTING.md`:** Tabelle und Begründungen aktuell, `scout` gestrichen, Prüfskript auf die 9 heutigen Agents und `~/Developer/…` umgestellt. Es meldet zusätzlich `invalid effort` aus dem Debug-Log: Claude Code (gemessen 2.1.332) lädt einen Agent mit ungültigem `effort:` trotzdem und schreibt den Fehler nur ins Log. Die Beispielausgabe zeigt keine festen Modell-IDs mehr.
+
 ## [2.10.2] — 2026-12-11
 
 > **Sammel-PR (PLUGIN-023 bis -027).** Fünf Änderungen (PLUGIN-023, -024, -025, -026, -027), ein Versionssprung, Merge ohne Squash: Jede bleibt als eigener Commit einzeln rücknehmbar.

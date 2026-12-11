@@ -1,6 +1,8 @@
 # Model-Routing
 
-Seit v1.3.0 hat **jeder** Subagent im Plugin ein explizites `model:` im Frontmatter.
+Seit v1.3.0 hat **jeder** Subagent im Plugin ein explizites `model:` im Frontmatter,
+dazu eine Denkstufe `effort:`. Stand v2.10.3: 9 Agents, Haiku ist derzeit keinem
+Agent zugeordnet.
 
 ## Warum das nötig war
 
@@ -8,7 +10,8 @@ Ohne `model:` gilt `inherit` — der Subagent läuft auf dem Hauptmodell. Bis v1
 hatte keiner der sechs Agents einen Pin. Bei Opus als Hauptmodell hieß das: jeder
 Drift-Check des Reviewers (angestoßen alle 30 Minuten via `userprompt-reviewer-trigger.sh`)
 und jede Websuche des Researchers lief auf Opus. Genau die zwei Agents, die am
-häufigsten und am lese-lastigsten arbeiten, waren am teuersten.
+häufigsten und am lese-lastigsten arbeiten, waren am teuersten. (Den 30-Minuten-Anstoß
+gibt es seit v2.0 nicht mehr, siehe `reviewer` unten.)
 
 Der Pin kostet zur Laufzeit nichts und verteilt sich über `claude plugin update`
 automatisch auf alle Apps und alle Maschinen — die Agents liegen im Plugin, nicht
@@ -23,10 +26,10 @@ in den Apps.
 | `builder` | `sonnet` | high | Implementiert ein Ticket mit definierten Acceptance-Criteria. Hohes Effort gleicht die Denkarbeit aus. |
 | `debugger` | `sonnet` | high | Repro, Isolation und Bisect sind mechanisch; die Root-Cause-Hypothese braucht Effort, nicht das größte Modell. |
 | `researcher` | `sonnet` | medium | Lese-lastigster Agent. Viele Quellen sichten und zu einer Tradeoff-Tabelle kondensieren ist Zusammenfassung, nicht Erfindung. |
-| `reviewer` | `haiku` | medium | Checklisten-Drift-Detection auf Abruf (bis v1.3 im 30-Min-Takt angemahnt), Blast-Radius null (schreibt nur ein Finding-File). |
+| `reviewer` | `sonnet` | medium | Drift-Detection nur noch auf Abruf. Haiku war für den 30-Minuten-Takt gedacht, den es seit v2.0 nicht mehr gibt. Läuft jetzt selten und soll Abweichungen vom Ticket gründlich finden, deshalb Sonnet. Blast-Radius null (schreibt nur ein Finding-File). (v2.10.3) |
 | `tester` | `sonnet` | high | Ende-zu-Ende mit Beleg (Playwright, Maestro, Bruno). Viel Ausführen, wenig Urteil – Sonnet reicht, Effort hoch für saubere Repros. (v2.2) |
 | `abnahme` | `opus` | high | Merge-Tor: unabhängige Abnahme gegen Akzeptanzkriterien. Ihr Urteil ersetzt das manuelle Merge-OK – also das stärkste Modell. (v2.2) |
-| `security-reviewer` | `opus` | high | Sicherheitsprüfung vor PR/Deploy. Ein übersehenes Risiko ist teurer als die Tokens. Nur Bericht, kein Code. (v2.2) |
+| `security-reviewer` | `opus` | xhigh | Sicherheitsprüfung vor PR/Deploy, Teil des Merge-Tors. Ein übersehenes Risiko beim Löschen oder in Produktion ist teurer als die Tokens, deshalb die höchste Denkstufe neben `solver`. Nur Bericht, kein Code. (v2.2, `xhigh` seit v2.10.3) |
 
 ## Hauptmodell und Aufwand (v2.4)
 
@@ -37,7 +40,7 @@ Vereinbart für Justin und Patrick:
 | Claude Code (HQs, Unter-Sessions) | Opus | hoch | `~/.claude/settings.json`: `"model": "opus"`, `"effortLevel": "high"` |
 | Chat | Opus | mittel | im Chat über das Modellmenü der App |
 
-Ein Plugin kann Hauptmodell und Aufwand **nicht** vorgeben (Plugin-`settings.json` kennt nur `agent` und `subagentStatusLine`). Der Healthcheck warnt bei Abweichung. `xhigh` als Standard macht jede Antwort langsamer und teurer, ohne bei Planen, Verteilen, Abnehmen viel zu bringen – die schwere Denkarbeit liegt bei den Agenten mit eigenem Pin (`solver` auf `xhigh`). Fable nur gezielt per `/model` für sehr lange, harte Programmieraufgaben; es verbraucht das Kontingent schneller.
+Ein Plugin kann Hauptmodell und Aufwand **nicht** vorgeben (Plugin-`settings.json` kennt nur `agent` und `subagentStatusLine`). Der Healthcheck warnt bei Abweichung. `xhigh` als Standard macht jede Antwort langsamer und teurer, ohne bei Planen, Verteilen, Abnehmen viel zu bringen – die schwere Denkarbeit liegt bei den Agenten mit eigenem Pin (`solver` und `security-reviewer` auf `xhigh`). Fable nur gezielt per `/model` für sehr lange, harte Programmieraufgaben; es verbraucht das Kontingent schneller.
 
 ## Das Prinzip dahinter
 
@@ -45,12 +48,11 @@ Runtergestuft wird, was **häufig** läuft, **viel liest** und **wenig kaputtmac
 kann. Auf Opus bleibt, was **Urteilsvermögen** braucht oder einen **großen
 Blast-Radius** hat.
 
-Das ist bewusst nicht „alles billig". `solver` und `deployer` stehen fest auf Opus,
-weil dort ein schlechteres Ergebnis teurer ist als die gesparten Tokens.
-
-## `scout` entfernt (v2.2)
-
-Claude Code bringt einen eingebauten `Explore`-Agenten für große Lese- und Such-Jobs mit. `scout` war dazu doppelt und wurde in v2.2 entfernt – weniger Auswahl macht die Agenten-Wahl treffsicherer.
+Das ist bewusst nicht „alles billig". `solver`, `deployer`, `abnahme` und
+`security-reviewer` stehen fest auf Opus, weil dort ein schlechteres Ergebnis teurer
+ist als die gesparten Tokens. Token-Sparen geschieht über Delegation an Sonnet-Agents,
+nicht über das schwächste Modell: Ein Agent, der nur noch auf Abruf läuft (`reviewer`
+seit v2.0), spart auf Haiku kaum etwas.
 
 ## Advisor
 
@@ -107,13 +109,22 @@ Modelle stehen im Frontmatter unter `plugins/work-convention/agents/*.md`:
 name: reviewer
 description: ...
 tools: Read, Bash, Grep, Glob
-model: haiku
+model: sonnet
 effort: medium
 ---
 ```
 
 Gültige `model:`-Werte: `opus`, `sonnet`, `haiku`, `fable`, `inherit` oder eine
-volle Model-ID. Gültige `effort:`-Werte: `low`, `medium`, `high`, `xhigh`, `max`.
+volle Model-ID. Gültige `effort:`-Werte: `low`, `medium`, `high`, `xhigh`, `max`
+oder eine ganze Zahl. Claude Code prüft `effort:` beim Laden und schreibt bei einem
+ungültigen Wert ins Debug-Log (gemessen mit 2.1.332):
+
+```
+Plugin agent file …/agents/<name>.md has invalid effort '<wert>'. Valid options: low, medium, high, xhigh, max or an integer
+```
+
+Der Agent lädt trotzdem, der Fehler fällt ohne Blick ins Log also nicht auf. Deshalb
+prüft der Lauf unter „Verifizieren“ auch diese Zeile.
 
 Nach dem Ändern: committen, taggen, pushen, dann in jeder App
 `claude plugin update work-convention@kornmueller-empire`.
@@ -133,29 +144,35 @@ Debug-Log nachsehen, welches Modell die Requests tatsächlich benutzt haben. Das
 geht **vor** Merge und Tag, ohne irgendwas zu installieren.
 
 ```bash
-PLUGIN=~/Documents/Kornmueller/work-convention-plugin/plugins/work-convention
+PLUGIN=~/Developer/KornmuellerConsulting/work-convention-plugin/plugins/work-convention
 WORK=$(mktemp -d) && cd "$WORK"
 
-for pair in scout:haiku reviewer:haiku builder:sonnet \
-            researcher:sonnet debugger:sonnet solver:opus deployer:opus; do
+for pair in reviewer:sonnet builder:sonnet debugger:sonnet tester:sonnet \
+            researcher:sonnet abnahme:opus deployer:opus \
+            security-reviewer:opus solver:opus; do
   a="${pair%%:*}"; want="${pair##*:}"
-  claude --plugin-dir "$PLUGIN" --agent "$a" --debug-file "/tmp/m-$a.log" \
+  claude --plugin-dir "$PLUGIN" --agent "$a" --debug-file "$WORK/m-$a.log" \
     -p "Antworte nur: OK" < /dev/null >/dev/null 2>&1
-  got=$(grep -oE 'model=claude-[a-z0-9.-]+' "/tmp/m-$a.log" | head -1 | sed 's/model=//')
-  printf "%-12s %-8s %s\n" "$a" "$want" "${got:-NICHT GEFUNDEN}"
+  got=$(grep -oE 'model=claude-[a-z0-9.-]+' "$WORK/m-$a.log" | head -1 | sed 's/model=//')
+  bad=$(grep -c "invalid effort" "$WORK/m-$a.log")
+  printf "%-18s %-7s %-22s invalid-effort=%s\n" "$a" "$want" "${got:-NICHT GEFUNDEN}" "$bad"
 done
 ```
 
-Referenz-Ausgabe (gemessen bei v1.3.0):
+Form der Ausgabe (die Modell-IDs in der dritten Spalte hängen von der Claude-Code-Version
+ab, deshalb hier als Platzhalter):
 
 ```
-scout        haiku    claude-haiku-4-5-20251001
-reviewer     haiku    claude-haiku-4-5-20251001
-builder      sonnet   claude-sonnet-5
-researcher   sonnet   claude-sonnet-5
-solver       opus     claude-opus-4-8
-deployer     opus     claude-opus-4-8
+reviewer           sonnet  claude-sonnet-…        invalid-effort=0
+builder            sonnet  claude-sonnet-…        invalid-effort=0
+…
+security-reviewer  opus    claude-opus-…          invalid-effort=0
+solver             opus    claude-opus-…          invalid-effort=0
 ```
+
+Der letzte echte Lauf mit Ausgabe steht im PR des jeweiligen Tickets (zuletzt
+PLUGIN-028, v2.10.3, mit Opus als Hauptmodell: alle Sonnet-Agents auf Sonnet, alle
+Opus-Agents auf Opus, kein `invalid effort`).
 
 Der Test ist bewusst **differenziell**: mehrere Agents mit unterschiedlichen Pins
 in einem Durchlauf. Landen alle auf demselben Modell, werden die Pins ignoriert —
@@ -165,9 +182,9 @@ Default unterscheiden kann.
 Im selben Log stehen zwei weitere Antworten:
 
 ```bash
-grep -iE "registered.*hook|loaded .* agents" /tmp/m-scout.log
-# Registered 26 hooks from 1 plugins
-# Loaded 7 agents from plugin work-convention default directory
+grep -iE "registered.*hook|loaded .* agents from plugin work-convention" "$WORK/m-reviewer.log"
+# Registered <n> hooks from <m> plugins   (n und m hängen von allen installierten Plugins ab)
+# Loaded 9 agents from plugin work-convention default directory
 ```
 
 Das ist zugleich der Hook-Loader-Check aus der CLAUDE.md. Steht dort `0`, ist ein
