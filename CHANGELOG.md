@@ -11,6 +11,8 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 > **Sammel-PR: Agents auf Stand (PLUGIN-028), roter Security-Befund ohne Ja des Menschen (PLUGIN-030), Abnahme ohne HQ (PLUGIN-031), bestandene Abnahme ist das Ja zum Merge (PLUGIN-032), Bündel ohne Warten (Nachtrag PLUGIN-025).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
 
+> **PLUGIN-029 (Merge-Wache: Erwähnung als Text frei) ist nicht in diesem Release.** Drei Security-Runden fanden 11 Stellen, an denen der Nachbau der Shell-Grammatik von bash/zsh abweicht. Die HQ hat es deshalb herausgenommen; es kommt als PLUGIN-033 „Positivliste statt Shell-Nachbau“ im nächsten Bündel. `merge-tor.awk` ist unverändert gegenüber 2.10.2. Die Testzahlen in den Abschnitten unten stammen aus den Zwischenständen mit PLUGIN-029; der Endstand hat 694/694.
+
 ### Changed
 - **`reviewer`: `haiku` → `sonnet`** (Denkstufe bleibt `medium`). Der Haiku-Pin war für den 30-Minuten-Anstoß gedacht, den es seit v2.0 nicht mehr gibt. Der Agent läuft nur noch auf Abruf und soll Abweichungen vom Ticket gründlich finden.
 - **`security-reviewer`: Denkstufe `high` → `xhigh`** (Modell bleibt `opus`). Er ist Teil des Merge-Tors; ein übersehenes Risiko beim Löschen oder in Produktion ist teurer als die Tokens.
@@ -54,6 +56,11 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **M3 (rot):** Wenn schon der Merge scharf schaltet (Auto-Deploy auf dem Ziel-Branch, Migration in CI, ein Bot oder Cron zieht ihn), käme `scharfschalten_ja` zu spät. Die Abnahme prüft das jetzt aktiv (Workflows, Deploy-Konfiguration) und setzt dann `freigabe_noetig: true` mit dem Grund „Merge = Scharfschalten“; das Ja kommt vor dem Merge. Geändert in `agents/abnahme.md` (Schritt 7), `skills/abnahme` (Schritt 9) und `docs/MERGE_TOR.md` (Grundsatz, Schritt 4). Die Wache bleibt unverändert.
 - **M4 (gelb):** Im Regelblock fehlten Fälle. Jetzt steht dort „Ein Ja von <Mensch> nur vorm Scharfschalten (Versand/Post, Geld/Trade, Limits, Prod-Daten), danach klein starten.“ Für den Platz wurde an drei Stellen gekürzt, ohne den Sinn zu ändern: „Sonst:“ statt „Geht es nicht:“, „was nur“ statt „was wirklich nur“, „nennt sie und die Mutter-ID“. Neutral **991 Bytes** (vorher 998).
 - **Getestet:** 2 neue Tests (M3 Text in Agent, Skill und MERGE_TOR; M4 Liste und neutrale Länge unter 1000 Bytes, im eigenen Ordner gemessen). 2 Alt-Tests auf den neuen Wortlaut umgestellt (Sprachrohr ohne „wirklich“, PLUGIN-032-Regeltest). 744/744 grün. Gegenprobe mit dem Stand vorher: die 4 Tests rot.
+
+### Behoben: Abnahme und Security-Review #32 Runde 2 zu PLUGIN-032 (M3b)
+- **Widerspruch beseitigt:** In `agents/abnahme.md` (Schritt 8) und `skills/abnahme` (Schritt 9) erlaubte je ein „nur“-Satz `freigabe_noetig: true` allein für den unbehebbaren Security-Befund, obwohl Schritt 7 es für „Merge = Scharfschalten“ verlangt. Jetzt nennen beide Stellen beide Fälle. Ebenso der Ja-Satz oben im Abnahme-Skill, `skills/fertig` (Harte Regeln) sowie Meldung und Kommentar in `pre-bash-guards.sh` („verlangt das Ja des Menschen (unbehebbarer Security-Befund oder Merge = Scharfschalten …)“). Die Logik der Wache bleibt unverändert.
+- **KANN mitgenommen:** Im Regelblock steht „jeder Brief nennt Regel und Mutter-ID“ statt „nennt sie und die Mutter-ID“. Dass der Brief die Sprachrohr-Regel nennt, steht damit wieder ausdrücklich da. Neutral 989 Bytes.
+- **Getestet:** 3 neue Tests (alte „nur“-Sätze nirgends mehr, „Merge = Scharfschalten“ an allen fünf Stellen, Regelblock-Satz) und 1 angepasster Test (Meldetext der Wache). 776/776 grün. Gegenprobe mit den Texten vor diesem Fix: die 4 Tests rot.
 
 ### Behoben: Bündel warten nicht auf künftige Arbeit (Nachtrag PLUGIN-025)
 - **Justin, 11.12.2026:** „Warten wir jetzt immer, bis wir 5 haben? … wo wir genau 2 Änderungen haben …, dann werden wir niemals auf 5 kommen.“
