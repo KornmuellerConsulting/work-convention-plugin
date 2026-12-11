@@ -50,6 +50,11 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - 680/680 grün. Gegenprobe mit den Texten und der Wache vor PLUGIN-032: 11 rot. Die zwei „erlaubt“-Tests an der Wache sind grün, die Logik blieb.
 - **Nicht dazu:** `~/.claude/CLAUDE.md` (macht die HQ) und das Ruleset auf GitHub.
 
+### Behoben: Security-Review #32 zu PLUGIN-032 (M3, M4)
+- **M3 (rot):** Wenn schon der Merge scharf schaltet (Auto-Deploy auf dem Ziel-Branch, Migration in CI, ein Bot oder Cron zieht ihn), käme `scharfschalten_ja` zu spät. Die Abnahme prüft das jetzt aktiv (Workflows, Deploy-Konfiguration) und setzt dann `freigabe_noetig: true` mit dem Grund „Merge = Scharfschalten“; das Ja kommt vor dem Merge. Geändert in `agents/abnahme.md` (Schritt 7), `skills/abnahme` (Schritt 9) und `docs/MERGE_TOR.md` (Grundsatz, Schritt 4). Die Wache bleibt unverändert.
+- **M4 (gelb):** Im Regelblock fehlten Fälle. Jetzt steht dort „Ein Ja von <Mensch> nur vorm Scharfschalten (Versand/Post, Geld/Trade, Limits, Prod-Daten), danach klein starten.“ Für den Platz wurde an drei Stellen gekürzt, ohne den Sinn zu ändern: „Sonst:“ statt „Geht es nicht:“, „was nur“ statt „was wirklich nur“, „nennt sie und die Mutter-ID“. Neutral **991 Bytes** (vorher 998).
+- **Getestet:** 2 neue Tests (M3 Text in Agent, Skill und MERGE_TOR; M4 Liste und neutrale Länge unter 1000 Bytes, im eigenen Ordner gemessen). 2 Alt-Tests auf den neuen Wortlaut umgestellt (Sprachrohr ohne „wirklich“, PLUGIN-032-Regeltest). 744/744 grün. Gegenprobe mit dem Stand vorher: die 4 Tests rot.
+
 ### Behoben: Bündel warten nicht auf künftige Arbeit (Nachtrag PLUGIN-025)
 - **Justin, 11.12.2026:** „Warten wir jetzt immer, bis wir 5 haben? … wo wir genau 2 Änderungen haben …, dann werden wir niemals auf 5 kommen.“
 - Ein Bündel schließt, sobald 5 Änderungen erreicht sind, eine davon dringend ist oder gerade nichts Weiteres in Arbeit ist, das noch dazukommen soll (Arbeitsblock oder Session fertig). **Nie auf künftige Arbeit warten**: Dann geht es raus, auch mit 1 oder 2 Änderungen. Ein einzelner Commit ist ein normaler PR, Squash erlaubt.

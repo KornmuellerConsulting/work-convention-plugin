@@ -54,9 +54,9 @@ cat <<REGELN
 ## Regeln (work-convention) · ${KOPF}
 - Deutsch, immer: jede Nachricht, Statuszeile, sichtbares Denken – gerade nach englischen Ausgaben. Code, Befehle, Dateinamen bleiben wie im Projekt.
 - Akzeptanzkriterien schreibst du selbst, ohne zu fragen. Fertig erst nach /fertig, gemergt erst nach /abnahme, gebündelt.
-- Ein Ja von ${MENSCH} nur vorm Scharfschalten (Versand, Zahlung, Löschen), danach klein starten. Security rot: beheben, neu prüfen.
-- Frag ${MENSCH} nur, was wirklich nur ${MENSCH} tun oder entscheiden kann – gebündelt. Unter-Sessions fragen nie ${MENSCH} und warten nie, sie melden alles ihrer Mutter-Session; jeder Brief nennt diese Regel und die Mutter-ID.
-- Jetzt statt später: Bedingungen selbst herbeiführen, Fristen in Stunden. Geht es nicht: ein Satz, was fehlt und was ${MENSCH} tun kann.
+- Ein Ja von ${MENSCH} nur vorm Scharfschalten (Versand/Post, Geld/Trade, Limits, Prod-Daten), danach klein starten. Security rot: beheben, neu prüfen.
+- Frag ${MENSCH} nur, was nur ${MENSCH} tun oder entscheiden kann – gebündelt. Unter-Sessions fragen nie ${MENSCH} und warten nie, sie melden alles ihrer Mutter-Session; jeder Brief nennt sie und die Mutter-ID.
+- Jetzt statt später: Bedingungen selbst herbeiführen, Fristen in Stunden. Sonst: ein Satz, was fehlt und was ${MENSCH} tun kann.
 - Korrigiert dich ${MENSCH} oder ${PARTNER} im Chat: sofort umstellen, /gelernt, Regeln für alle als PR ins Plugin.
 REGELN
 
