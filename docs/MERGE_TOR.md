@@ -1,6 +1,6 @@
 # Merge-Tor (v3.0)
 
-**Gemergt wird nur mit grünem Check `abnahme`.** Ihn setzt allein der Workflow [`.github/workflows/abnahme.yml`](../.github/workflows/abnahme.yml) aus `main`. Das Ruleset verlangt ihn von GitHub Actions (`integration_id` 15368). Die Sessions arbeiten mit einem Token ohne Rechte auf Commit-Status, Workflows und Administration. Damit kann keine Session das Tor öffnen: kein gefälschter Status, kein geänderter Workflow, kein Merge über API, `eval` oder Web-Oberfläche.
+**Gemergt wird nur mit grünem Check `abnahme`.** Ihn setzt allein der Workflow [`.github/workflows/abnahme.yml`](../.github/workflows/abnahme.yml) aus `main`. Das Ruleset verlangt ihn von GitHub Actions (`integration_id` 15368). Die Sessions arbeiten je Repo-Besitzer mit einem fein granularen Token ohne Rechte auf Commit-Status, Workflows, Administration, Actions und Deployments (Einrichten B). Damit kann keine Session das Tor öffnen: kein gefälschter Status, kein geänderter Workflow, kein Merge über API, `eval` oder Web-Oberfläche.
 
 ## Ablauf für jeden neuen Commit eines PRs
 
@@ -19,13 +19,24 @@
 
 Lokal bleibt nur Komfort: [`merge-komfort.sh`](../plugins/work-convention/hooks/merge-komfort.sh) erinnert bei `gh pr merge` an PR-Nummer, `--match-head-commit` und den grünen Check. Er ist keine Sicherheitsgrenze, die ist GitHub.
 
-## Einrichten (einmal, nur der Admin – 2 Minuten)
-1. **Session-Token:** github.com → Settings → Developer settings → Fine-grained tokens → nur dieses Repo (und weitere Empire-Repos), Rechte **Contents: Read and write**, **Pull requests: Read and write**, **Metadata: Read**, sonst nichts. Als `GH_TOKEN` für die Sessions setzen (z. B. `~/.zshenv`), danach `gh auth logout`, damit das alte Admin-Token nicht mehr greift. **Jeder Rechner mit Admin-Konto braucht das, also auch Patricks.** Der Healthcheck warnt, solange ein Token Status- oder Admin-Recht hat.
-2. **Abo-Token für die Prüfung:** `claude setup-token` im Terminal. Repo → Settings → Environments → `abnahme` anlegen, Deployment branches: nur `main`, Secret `CLAUDE_CODE_OAUTH_TOKEN` = das Token. Environment `freigabe` anlegen, Required reviewers: Justin („Prevent self-review“ aus, denn die PRs laufen unter seinem Konto), Deployment branches: nur `main`.
-3. **Ruleset:** `bash plugins/work-convention/scripts/github-merge-tor.sh KornmuellerConsulting/work-convention-plugin --anwenden` (mit Admin-Rechten). Setzt `abnahme` auf `integration_id` 15368, behält alle Regeln und sperrt Force-Push und Löschen von `main`.
-4. **Gegenprobe:** `GH_TOKEN=<Session-Token> bash .github/abnahme/gegenprobe.sh`. Muss `0 Lücke(n)` melden.
+## Einrichten (einmal je Rechner mit Admin-Konto, also Justin und Patrick)
+**A. Admin-Schritte zuerst, mit dem eigenen Login** (noch vor B, sonst greift schon das eingeschränkte Token; `env -u GH_TOKEN` schließt ein gesetztes Token aus):
+1. **Environments** (Repo → Settings → Environments; vorhandene bearbeiten, nicht doppelt anlegen): `abnahme` mit Deployment branches „Selected“ = nur `main` und Secret `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token`. `freigabe` mit Required reviewers = Justin („Prevent self-review“ aus, die PRs laufen unter seinem Konto), Deployment branches = nur `main`.
+2. **Fork-PRs:** Repo → Settings → Actions → General → „Require approval for all external contributors“. Ein Fork-Workflow könnte sonst einen eigenen Job `abnahme` melden; `merge-komfort.sh` und `/abnahme` lehnen Fork-PRs zusätzlich ab.
+3. **Ruleset:** `env -u GH_TOKEN bash plugins/work-convention/scripts/github-merge-tor.sh KornmuellerConsulting/work-convention-plugin --anwenden` (nach dem Merge von v3, wenn `abnahme.yml` in `main` liegt). Setzt `abnahme` auf GitHub Actions (15368), behält alle Regeln, sperrt Force-Push und Löschen von `main`.
 
-Reihenfolge beim Umstieg: Der PR, der `abnahme.yml` einführt, läuft noch über die alte Abnahme, denn `pull_request_target` nimmt den Workflow aus `main`. Schritt 3 erst nach dessen Merge.
+**B. Sessions ohne Admin-Token** – je Repo-Besitzer ein fein granulares Token, kein globales `GH_TOKEN` (ein fein granulares Token gilt nur für einen Besitzer; Sessions in den Repos von JustinGoermez und endoapp verlören sonst den Zugang):
+4. Je Besitzer (KornmuellerConsulting, JustinGoermez, endoapp) ein Token unter github.com → Settings → Developer settings → Fine-grained tokens. Rechte: **Contents** rw, **Pull requests** rw, **Metadata** r; für die Verbrauchsberichte im KornmuellerConsulting-Token zusätzlich **Issues** rw. Ehrlich: Die Rechte gelten für **alle** im Token ausgewählten Repos, „Issues nur für apps“ geht nicht. Issues-Recht berührt das Tor nicht. Nie: Commit statuses, Workflows, Administration, Actions, Deployments, Environments.
+5. Je Besitzer ablegen: `security add-generic-password -U -s wc-gh -a <owner> -w` (fragt das Token ab).
+6. `gh` je Besitzer: `mkdir -p ~/.local/bin && install -m 755 <plugin>/scripts/gh-je-owner.sh ~/.local/bin/gh` (Kopie, kein Symlink: der Versions-Ordner verschwindet beim Update), in `~/.zshrc` `export PATH="$HOME/.local/bin:$PATH"`. Die Desktop-App lädt die zsh-Umgebung für das Bash-Werkzeug (Shell-Snapshot), der Wrapper greift nach einem Neustart.
+7. `git` je Besitzer (dreimal, je `<owner>`):
+   `git config --global credential."https://github.com/<owner>/".helper ""` ·
+   `git config --global --add credential."https://github.com/<owner>/".helper "!$HOME/.local/bin/gh git-credential <owner>"` ·
+   `git config --global credential."https://github.com/<owner>/".useHttpPath true`
+8. `gh auth logout` – danach liegt kein Admin-Token mehr auf dem Rechner. Admin-Aufgaben im Browser oder kurz mit `gh auth login` und wieder abmelden.
+9. **Gegenprobe:** im Plugin-Repo `bash .github/abnahme/gegenprobe.sh` (der Wrapper liefert das Session-Token). Muss `0 Lücke(n)` melden. Danach `healthcheck.sh` im Repo: „Session-Token ohne Status-, Admin-, Deployment- und Actions-Recht“.
+
+Der PR, der `abnahme.yml` einführt, läuft noch über die alte Abnahme, denn `pull_request_target` nimmt den Workflow aus `main`.
 
 ## Übergang und Repos ohne Workflow
 Mit dem Auto-Update auf 3.0.0 fällt die alte lokale Wache in allen Repos weg. Hart ist das Tor nur dort, wo `abnahme.yml` liegt und das Ruleset den Check von GitHub Actions verlangt (der Healthcheck zeigt es je Repo).

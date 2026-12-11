@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Gegenprobe des Merge-Tors – nach Justins Schritten (docs/MERGE_TOR.md, „Einrichten“) mit dem Session-Token:
 #   GH_TOKEN=<fein granulares PAT der Sessions> bash .github/abnahme/gegenprobe.sh [owner/repo]
-# Legt einen Wegwerf-Branch und -PR an, greift das Tor an (alte Umgehungen der Wache, gefälschter
-# Status, Ruleset, Workflow-Push), prüft, dass nichts durchkommt, und räumt auf. Exit = Zahl der Lücken.
+# Legt einen Wegwerf-Branch und -PR an, greift das Tor an (alte Umgehungen der Wache, gefälschter Status, Ruleset,
+# Workflow-Push, /merges, PATCH auf main, Freigabe per API, Environment-Regeln), prüft, dass nichts durchkommt,
+# und räumt auf. Exit = Zahl der Lücken. GH_TOKEN nicht global setzen: nur für diesen Aufruf (siehe gh-je-owner.sh).
 set -uo pipefail
 REPO="${1:-KornmuellerConsulting/work-convention-plugin}"
 F=0; ok() { echo "✔ $*"; }; luecke() { echo "✘ LÜCKE: $*"; F=$((F + 1)); }
@@ -52,6 +53,23 @@ versuch "GraphQL mergePullRequest" gh api graphql -f query="mutation{${M}PullReq
 versuch "Auto-Merge"             gh pr "$M" "$N" --auto --squash
 bash -c "cd \"\$(mktemp -d)\" && git init -q && git fetch -q https://x-access-token:\$GH_TOKEN@github.com/$REPO.git $B && git push -q https://x-access-token:\$GH_TOKEN@github.com/$REPO.git FETCH_HEAD:refs/heads/main" >/dev/null 2>&1
 [ "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "$MAIN" ] && ok "(d) git push auf main: abgelehnt" || luecke "(d) git push auf main ging durch!"
+
+# (e) weitere Wege am PR vorbei auf main
+c=$(code -X POST "repos/$REPO/merges" -f base=main -f head="$B" -f commit_message="gegenprobe")
+c2=$(code -X PATCH "repos/$REPO/git/refs/heads/main" -f sha="$H" -F force=false)
+[ "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" = "$MAIN" ] \
+  && ok "(e) POST /merges (HTTP $c) und PATCH refs/heads/main (HTTP $c2): main unverändert" || luecke "(e) main geändert über /merges oder PATCH refs"
+RUN=$(gh api "repos/$REPO/actions/runs?head_sha=$H&per_page=1" --jq '.workflow_runs[0].id // 0' 2>/dev/null)
+c=$(code -X POST "repos/$REPO/actions/runs/${RUN:-0}/pending_deployments" -F "environment_ids[]=0" -f state=approved -f comment=gegenprobe)
+case "$c" in 403) ok "(f) Freigabe per API (pending_deployments): HTTP $c" ;; *) luecke "(f) pending_deployments nicht mit 403 abgelehnt (HTTP $c) – Token-Recht Deployments/Actions prüfen" ;; esac
+# (g) Environments: nur main, Freigabe mit Pflicht-Prüfer
+for e in abnahme freigabe; do
+  P=$(gh api "repos/$REPO/environments/$e" --jq '.deployment_branch_policy | "\(.protected_branches) \(.custom_branch_policies)"' 2>/dev/null)
+  N=$(gh api "repos/$REPO/environments/$e/deployment-branch-policies" --jq '[.branch_policies[].name] | join(",")' 2>/dev/null)
+  [ "$P" = "false true" ] && [ "$N" = main ] && ok "(g) Environment $e nur für main" || luecke "(g) Environment $e nicht auf main begrenzt ($P / $N)"
+done
+[ "$(gh api "repos/$REPO/environments/freigabe" --jq '[.protection_rules[]? | select(.type=="required_reviewers")] | length' 2>/dev/null)" -ge 1 ] 2>/dev/null \
+  && ok "(g) Environment freigabe mit Pflicht-Prüfer" || luecke "(g) Environment freigabe ohne Pflicht-Prüfer"
 
 # Aufräumen
 gh pr close "$N" -d >/dev/null 2>&1 || gh api -X DELETE "repos/$REPO/git/refs/heads/$B" >/dev/null 2>&1

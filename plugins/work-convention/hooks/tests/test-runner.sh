@@ -180,6 +180,15 @@ erwarte "Drift: keine Warnung" null "$(jq -r .warnung <<<"$R9")"
 jq -c 'del(.message.usage)' "$FX" > "$UH/projects/p/s.jsonl"
 erwarte "Formatänderung wird gemeldet" "Antworten ohne message.usage – Transkriptformat geändert?" "$(USAGE_HOME="$UH" bash "$ROOT/scripts/usage-bericht.sh" messen 3.0.0 "$S9" "$E9" | jq -r .warnung)"
 
+echo "— gh-je-owner.sh (Token je Repo-Besitzer)"
+mkdir -p "$TMP/echt" "$TMP/wrap" "$TMP/tok"; printf '#!/usr/bin/env bash\necho "TOKEN=${GH_TOKEN:-keins}"\n' > "$TMP/echt/gh"; chmod +x "$TMP/echt/gh"
+install -m 755 "$ROOT/scripts/gh-je-owner.sh" "$TMP/wrap/gh"; echo "tok-kc" > "$TMP/tok/KornmuellerConsulting"
+git -C "$APP" remote add origin https://github.com/KornmuellerConsulting/x.git 2>/dev/null
+WG() { (cd "$APP" && env -u GH_TOKEN WC_GH_DIR="$TMP/tok" PATH="$TMP/wrap:$TMP/echt:/usr/bin:/bin" gh "$@"); }
+erwarte "Repo der Org → Token der Org" "TOKEN=tok-kc" "$(WG api user)"
+erwarte "-R anderer Besitzer → normales Login" "TOKEN=keins" "$(WG pr view 1 -R endoapp/y)"
+erwarte "git-Helfer liefert das Org-Token" "password=tok-kc" "$(printf 'protocol=https\n\n' | WC_GH_DIR="$TMP/tok" bash "$ROOT/scripts/gh-je-owner.sh" git-credential KornmuellerConsulting get | tail -1)"
+
 echo "— hooks.json"
 J="$H/hooks.json"
 erwarte "JSON gültig" 0 "$(jq . "$J" >/dev/null 2>&1; echo $?)"

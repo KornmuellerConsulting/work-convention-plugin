@@ -47,12 +47,18 @@ if [ -n "$R" ] && command -v gh >/dev/null; then
   SC=$(gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: *//p')
   case ",$(printf '%s' "$SC" | tr -d ' ')," in
     *,repo,*|*,repo:status,*|*,workflow,*|*,admin:*|*,delete_repo,*) warn "Session-Token hat Scopes '$SC' – damit kann eine Session Status setzen bzw. Regeln ändern. Fein granulares Token nehmen (docs/MERGE_TOR.md, Einrichten 1)" ;;
-    *) T1=$(gh api -i -X POST "repos/$R/statuses/0000000000000000000000000000000000000000" -f state=failure -f context=healthcheck 2>/dev/null | head -1 | awk '{print $2}')
-       T2=$(gh api -i "repos/$R/actions/permissions" 2>/dev/null | head -1 | awk '{print $2}')
-       if [ "$T1" = 422 ]; then warn "Session-Token darf Commit-Status setzen (Probe HTTP 422) – Recht 'Commit statuses' entziehen"
-       elif [ "$T2" = 200 ]; then warn "Session-Token hat Admin-Recht (Probe HTTP 200) – Recht 'Administration' entziehen"
-       else ok "Session-Token ohne Status- und Admin-Recht (Proben HTTP ${T1:-?}/${T2:-?})"; fi ;;
+    *) # Proben ohne Wirkung: Fehlt das Recht, antwortet GitHub 403; mit Recht scheitern sie an Daten (422/404).
+       code() { gh api -i "$@" 2>/dev/null | head -1 | awk '{print $2}'; }
+       T1=$(code -X POST "repos/$R/statuses/0000000000000000000000000000000000000000" -f state=failure -f context=healthcheck)
+       T2=$(code "repos/$R/actions/permissions")
+       T3=$(code -X POST "repos/$R/deployments" -f ref=wc-healthcheck-gibt-es-nicht -F auto_merge=false)
+       T4=$(code -X POST "repos/$R/actions/runs/1/rerun")
+       F=""; [ "$T1" = 422 ] && F="$F Commit-Status"; [ "$T2" = 200 ] && F="$F Administration"
+       [ "$T3" = 409 ] || [ "$T3" = 422 ] && F="$F Deployments"; [ "$T4" = 404 ] && F="$F Actions"
+       [ -z "$F" ] && ok "Session-Token ohne Status-, Admin-, Deployment- und Actions-Recht (Proben HTTP ${T1:-?}/${T2:-?}/${T3:-?}/${T4:-?})" \
+         || warn "Session-Token hat Rechte:$F – entziehen (docs/MERGE_TOR.md, Einrichten 1). Workflows-Recht ist ohne Wirkung nicht prüfbar: im Token-Dialog nachsehen" ;;
   esac
+  grep -qsE '^/?\.claude/state/?$|^\.claude/?$' "$APP/.gitignore" && ok ".claude/state in .gitignore" || warn ".claude/state fehlt in .gitignore (Eskalationszähler, Migrations-Sperre nicht committen)"
 fi
 
 echo "═══ ✅ $OK / ⚠️  $WARN / ❌ $ERR ═══"
