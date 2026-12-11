@@ -67,14 +67,14 @@ pruefen() {
   dateien >/dev/null   # Pfade einmal direkt prüfen (ein Abbruch in $(…) ginge verloren)
   KLASSE=doku   # 4. Pfadklasse: Doku-Texte → Sonnet; alles andere Code; Tor und Steuerdateien → Freigabe
   [ -n "$(dateien | grep -vE '^(docs/|templates/|README\.md|CHANGELOG\.md|DECISIONS\.md|plugins/work-convention/evals/)')" ] && KLASSE=code
-  [ -n "$(dateien | grep -E '^(\.github/|\.claude/|\.claude-plugin/marketplace\.json$|\.mcp\.json$|\.gitleaks|CLAUDE\.md$|docs/MERGE_TOR\.md$|plugins/work-convention/hooks/tests/|plugins/work-convention/agents/(abnahme|security-reviewer)\.md$)')" ] && KLASSE=tor
+  [ -n "$(dateien | grep -E '^(\.github/|\.claude/|\.claude-plugin/marketplace\.json$|\.mcp\.json$|\.gitleaks|CLAUDE\.md$|docs/MERGE_TOR\.md$|plugins/work-convention/hooks/(uebergang/)?tests/|plugins/work-convention/agents/(abnahme|security-reviewer)\.md$)')" ] && KLASSE=tor
   # Scharfschalten deterministisch (der Prüfer darf nur verschärfen): Migrationen und destruktives SQL
   if [ "$TESTS_ROT" = ja ]; then   # Tests aus main rot: nur zulässig, wenn der PR die Tests selbst ändert – dann Mensch
-    [ -n "$(dateien | grep -E '^(plugins/work-convention/hooks/tests/|\.github/abnahme/)')" ] || fehler "Tests aus main sind rot, der PR ändert die Tests nicht"
+    [ -n "$(dateien | grep -E '^(plugins/work-convention/hooks/(uebergang/)?tests/|\.github/abnahme/)')" ] || fehler "Tests aus main sind rot, der PR ändert die Tests nicht"
     KLASSE=tor; echo "⚠ Tests aus main rot, PR ändert die Tests → Klasse tor (Freigabe des Menschen)"
   fi
   SCHARF=nein
-  [ -n "$(dateien | grep -E '(^|/)(migrations?|supabase/migrations)/|\.sql$')" ] && SCHARF=ja
+  [ -n "$(dateien | grep -iE '(^|/)(migrations?|supabase/migrations)/|\.sql$')" ] && SCHARF=ja   # -i: Migrations/, X.SQL
   case "$KLASSE" in
     doku) MODELL=sonnet; DENK=medium; TURNS=15; SEC=nein ;;
     *)    MODELL=opus;   DENK=high;   TURNS=30; SEC=ja ;;   # Security-Job immer Opus + xhigh

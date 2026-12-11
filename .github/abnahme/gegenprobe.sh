@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Gegenprobe des Merge-Tors – nach den Admin-Schritten (docs/MERGE_TOR.md, „Einrichten“) mit dem Session-Token:
-#   GH_TOKEN="$(security find-generic-password -s wc-gh -a <owner> -w)" bash .github/abnahme/gegenprobe.sh [owner/repo]
+#   GH_TOKEN="$(security find-generic-password -s wc-gh -a <owner> -w)" [AUSNAHME_REPOS="<owner>/<repo> …"] bash .github/abnahme/gegenprobe.sh [owner/repo]
 # (Token nie wörtlich in die Kommandozeile.) Legt einen Wegwerf-Branch und -PR an, greift das Tor an (alte Umgehungen
 # der Wache, Status, Ruleset, Workflow-Push, /merges, PATCH auf main, Freigabe per API, Environment-Regeln), prüft,
 # dass nichts durchkommt, und räumt auf. Exit = Zahl der Lücken; 97–99 = Abbruch vor dem Anlegen.
@@ -25,6 +25,13 @@ if [ -n "$ECHT" ] && env -u GH_TOKEN -u GITHUB_TOKEN "$ECHT" auth status >/dev/n
 if [ -x "$(git --exec-path 2>/dev/null)/git-credential-osxkeychain" ]; then
   [ -z "$(printf 'protocol=https\nhost=github.com\n\n' | git credential-osxkeychain get 2>/dev/null | head -c1)" ] && ok "kein github.com-Eintrag im Schlüsselbund" || luecke "github.com-Zugang im Schlüsselbund – Einrichten B9"
 fi
+
+# Ausnahme-Tokens (Workflows rw, je <owner>/<repo>) dürfen im Tor-Repo nichts schreiben: AUSNAHME_REPOS="o/r …"
+for X in ${AUSNAHME_REPOS:-}; do
+  T_=$(security find-generic-password -s wc-gh -a "$X" -w 2>/dev/null) || { luecke "Ausnahme-Token für $X nicht im Schlüsselbund"; continue; }
+  P_=$(GH_TOKEN="$T_" gh api "repos/$REPO" --jq '[.permissions.push, .permissions.admin] | map(tostring) | join(" ")' 2>/dev/null)
+  [ "$P_" = "false false" ] && ok "Ausnahme-Token $X: kein Schreibrecht auf $REPO (nur dieses Repo)" || luecke "Ausnahme-Token $X darf $REPO schreiben – nur das eine Repo auswählen"
+done; unset T_ P_
 
 # Wegwerf-Branch + PR (ohne Belege: Stufe 1 bleibt rot, kein Modell-Lauf)
 MAIN=$(haupt); [[ "$MAIN" =~ ^[0-9a-f]{40}$ ]] || { echo "✘ Abbruch: main nicht lesbar"; exit 97; }
