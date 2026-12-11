@@ -498,7 +498,8 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
 #    die Umleitungen >/dev/null 2>/dev/null 1>/dev/null 2>&1 und genau <<'WORT'.
 #  - Kein ( ) $ ` { } [ ] < > # \ * ? ~ ! ^ & & außerhalb davon, kein CR, keine Steuerzeichen.
 #  - Kommentar nur als ganze Zeile (# am Zeilenanfang), ohne ; & | < > ( ) $ ` \ ' " { } [ ] * ? ~ ! ^.
-#  - Jeder Befehl beginnt mit einem Wort der Datenbefehl-Liste, Optionen nur aus festen Listen.
+#  - Jeder Befehl beginnt mit einem Wort der Datenbefehl-Liste, Optionen nur aus festen Listen;
+#    `--` beendet diese Prüfung nicht.
 # Alles andere mit Erwähnung blockt wie vor PLUGIN-029.
 function pv_endw() { if (PV_IN) { PV_N++; PW[PV_N] = PV_T; PQ[PV_N] = PV_Q; PV_IN = 0; PV_T = ""; PV_Q = 0 } }
 function pv_add(t, quoted) { PV_IN = 1; PV_T = PV_T t; if (quoted) PV_Q = 1 }
@@ -508,7 +509,8 @@ function pv_opt(w) { return w ~ /^-/ }
 function pv_cmd(   t, k, w, sub1, act, wert) {
   t = PW[1]
   # printf fehlt bewusst: zsh wertet %d-Argumente als Rechenausdruck aus ('a[$(…)]' läuft).
-  if (PQ[1] || t !~ /^(echo|cat|head|tail|wc|grep|egrep|fgrep|rg|cd|pwd|true|git|gh)$/) return 0
+  # rg fehlt bewusst: mehrere Programmstarter (--pre, --hostname-bin, -z, RIPGREP_CONFIG_PATH).
+  if (PQ[1] || t !~ /^(echo|cat|head|tail|wc|grep|egrep|fgrep|cd|pwd|true|git|gh)$/) return 0
   if (t == "echo") { return 1 }
   if (t == "pwd" || t == "true") return (PV_N == 1)
   if (t == "cat") { for (k = 2; k <= PV_N; k++) if (pv_opt(PW[k])) return 0; return 1 }
@@ -521,9 +523,10 @@ function pv_cmd(   t, k, w, sub1, act, wert) {
     }
     return 1
   }
-  if (t ~ /^(grep|egrep|fgrep|rg)$/) {
+  if (t ~ /^(grep|egrep|fgrep)$/) {
     for (k = 2; k <= PV_N; k++) {
-      if (PW[k] == "--") return 1
+      # `--` beendet die Prüfung nicht: es kann der Wert von -e sein (grep -e -- --pre …).
+      if (PW[k] == "--") continue
       if (pv_opt(PW[k]) && PW[k] !~ /^-[cEFhHilLnoqrRsvwxe]+$/) return 0
     }
     return 1

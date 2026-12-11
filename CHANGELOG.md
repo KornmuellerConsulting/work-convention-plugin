@@ -7,7 +7,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
-## [2.10.4] — 2026-12-11 (Bündel 3, in Arbeit)
+## [2.10.4] — 2026-12-11
 
 ### Changed: Texte zu Freigabe und Herkunft geschärft (PLUGIN-034)
 KANN-1 bis KANN-4 aus Security-Review #32 Runde 4. Die Abschnitte von 2.10.3 bleiben wie veröffentlicht; was dort überholt ist, regelt dieser Abschnitt.
@@ -23,7 +23,7 @@ KANN-1 bis KANN-4 aus Security-Review #32 Runde 4. Die Abschnitte von 2.10.3 ble
 - **Neu (`merge-tor.awk`, Funktion `positiv()`):** Eine Erwähnung ist nur frei, wenn der **ganze** Befehl einer festen Positivliste entspricht. Diese prüft ein eigener, strenger Leser, unabhängig vom Shell-Nachbau:
   - Außerhalb von `'…'`, `"…"` (ohne `$`, Backtick, `\`, `!`) und `<<'WORT'`-Körpern nur unkritische Zeichen, `;`, `&&`, `||`, `|`, `>/dev/null`, `2>&1` und ein `<<'WORT'` je Zeile.
   - Kommentar nur als ganze Zeile.
-  - Befehle nur `echo`, `cat`, `head`, `tail`, `wc`, `grep`/`rg`, `cd`, `pwd`, `true`, `git commit|log|show|diff|status`, `gh pr|issue create|edit|comment|view|list|checks|diff|status`, mit festen Optionslisten. `printf` fehlt bewusst (zsh `%d` rechnet).
+  - Befehle nur `echo`, `cat`, `head`, `tail`, `wc`, `grep`/`egrep`/`fgrep`, `cd`, `pwd`, `true`, `git commit|log|show|diff|status`, `gh pr|issue create|edit|comment|view|list|checks|diff|status`, mit festen Optionslisten. `printf` fehlt bewusst (zsh `%d` rechnet).
   - `pre-bash-guards.sh` lässt eine Erwähnung nur bei `POSITIV=1` und ohne echten Merge durch. Alles andere mit Erwähnung blockt wie in 2.10.2.
 - **Commit- und PR-Texte** mit Erwähnung gehen über `git commit -F - <<'EOF'` bzw. `gh pr create|edit|comment --body-file - <<'EOF'`. `"$(cat <<'EOF' …)"` mit Erwähnung blockt, weil bash 3.2 `$(` an einer `)` im Text beendet. Das steht in `docs/MERGE_TOR.md` und `skills/fertig`.
 - **Vorbestehende Lücken geschlossen:**
@@ -33,6 +33,7 @@ KANN-1 bis KANN-4 aus Security-Review #32 Runde 4. Die Abschnitte von 2.10.3 ble
   - Alle 309 Repros aus Security #32 R1–R3 und Abnahme R3, jeweils ganzer Hook ohne Urteil, Status FAILURE, Stub-gh, ausgeführt in bash 3.2, zsh 5.9 und der nachgebauten Claude-Code-zsh: Jeder Fall, der in einer Shell mergt, blockt (0 Ausnahmen). Frei bleiben 13 Fälle, die nirgends etwas ausführen.
   - Im Runner: 30 Fälle als Block-Test und als Differenztest „Shell führt aus → Wache blockt“ (bash/zsh; ohne zsh nur bash), 9 Positivfälle frei und ohne Merge in bash/zsh, 13 weitere Block-Tests (u. a. `"$(cat <<'EOF' …)"` mit Erwähnung, `cat --pager`, `printf`, `<<EOF` ohne Zitat, `''`) und 1 Doku-Test.
   - Gegenprobe mit Leser und Wache von 2.10.3: 19 rot (10 vorbestehende Durchlässe, 9 Positivfälle).
+- **Behoben nach Abnahme/Security #33 Runde 1 (S1, rot):** `--` beendete die Optionsprüfung bei `grep`/`rg`. Ist `--` der Wert von `-e` (bei rg auch `-E`/`-r`, gebündelt `-ie`), liest das Programm die Wörter danach weiter als Optionen, und `rg -e -- --pre=bash …` führte den erwähnten Text als Skript aus. Jetzt muss auch nach `--` jedes Wort mit `-` in der Liste stehen. `rg` ist ganz aus der Positivliste genommen (`--pre`, `--hostname-bin`, `-z`, `RIPGREP_CONFIG_PATH`). Die grep-Funktion aus dem Snapshot (ugrep mit `--filter`/`--pager`/`--view`/`--config`) ist damit auch hinter `-e --` geblockt. 7 neue Block-Tests (r01–r03, b01–b04). Differenztest und Repro-Lauf laufen jetzt mit rg und mit den Snapshot-Funktionen `grep`/`rg`.
 - **Nicht dazu:** K1 (Herkunft der Session), `git grep -O`, K-b (späteres `. .git/COMMIT_EDITMSG`).
 
 ## [2.10.3] — 2026-12-11

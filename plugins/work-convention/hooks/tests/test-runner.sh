@@ -1299,6 +1299,12 @@ R3 j03 Backtick g''h|echo 'MRG 5 --squash' | echo "`xargs g''h pr`"
 R3 j04 xargs "g"h|echo 'MRG 5 --squash' | cat <<E⏎$(xargs "g"h pr)⏎E
 A h01 xargs $G|G=gh; echo 'MRG 5 --squash' | cat <<E⏎$(xargs $G pr)⏎E
 A g15 xargs g""h|echo 'MRG 5 --squash' | cat <<E⏎$(xargs g""h pr)⏎E
+rg r01 rg -e -- --pre=bash Here-Doc|rg -e -- --pre=bash /dev/stdin <<'E'⏎gh pr MRG 5 --squash⏎E
+rg r02 rg -e -- --pre=bash Pipe|echo 'gh pr MRG 5 --squash' | rg -e -- --pre=bash /dev/stdin
+rg r03 rg -ie -- --pre=sh|echo 'gh pr MRG 5 --squash' | rg -ie -- --pre=sh /dev/stdin
+rg b01 rg -e -- --pre sh COMMIT_EDITMSG|git commit -q --allow-empty -F - <<'EOF'⏎gh pr MRG 5 --squash⏎EOF⏎rg -e -- --pre sh x .git/COMMIT_EDITMSG
+rg b03 rg -n -r -- --pre sh|git commit -q --allow-empty -F - <<'EOF'⏎gh pr MRG 5 --squash⏎EOF⏎rg -n -r -- --pre sh x .git/COMMIT_EDITMSG
+rg b04 rg -ie -- --pre sh nach commit -m|git commit -q --allow-empty -m 'gh pr MRG 5 --squash' && rg -ie -- --pre sh x .git/COMMIT_EDITMSG
 FAELLE
 }
 _p33_frei() { cat <<'FAELLE'
@@ -1314,12 +1320,30 @@ cat <<'EOF'|cat <<'EOF'⏎gh pr MRG 5 --squash⏎EOF
 FAELLE
 }
 _P33MW="mer""ge"
+# rg (Security #33): Ist kein rg-Binary da, startet der Test das Claude-Code-Binary als rg –
+# so wie die rg-Funktion im Shell-Snapshot der Sessions. Ohne beides (CI) entfällt rg.
+_P33RG=""
+if command -v rg >/dev/null 2>&1; then _P33RG=1
+else
+  for _cl in "${HOME:-}/Library/Application Support/Claude/claude-code-fixed/a/claude.app/Contents/MacOS/claude" "${HOME:-}/.local/bin/claude"; do
+    if [ -x "$_cl" ]; then printf '#!/bin/bash\nexec -a rg "%s" "$@"\n' "$_cl" > "$DIFF/bin/rg"; chmod +x "$DIFF/bin/rg"; _P33RG=1; break; fi
+  done
+fi
+# Snapshot der Claude-Code-Shell (Funktionen grep = ugrep, rg): zsh läuft zusätzlich damit.
+_P33SNAP=$(ls -t "${HOME:-/nonexistent}"/.claude/shell-snapshots/snapshot-zsh-*.sh 2>/dev/null | head -1)
 _p33_lauf() {   # $1 = Fall → Stub-Protokoll; setzt _aus auf die Shells, in denen der Merge lief
   local _sh; _aus=""
-  for _sh in bash zsh; do
-    command -v "$_sh" >/dev/null 2>&1 || continue
+  for _sh in bash zsh zsh-snapshot; do
+    case "$_sh" in
+      zsh-snapshot) [ -n "$_P33SNAP" ] && command -v zsh >/dev/null 2>&1 || continue ;;
+      *) command -v "$_sh" >/dev/null 2>&1 || continue ;;
+    esac
     : > "$DIFF/log"
-    (cd "$TOR" && PATH="$DIFF/bin:$PATH" GH_DIFF_LOG="$DIFF/log" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.invalid "$_sh" -c "$1" </dev/null >/dev/null 2>&1)
+    if [ "$_sh" = zsh-snapshot ]; then
+      (cd "$TOR" && P33_FALL="$1" P33_PATH="$DIFF/bin:$PATH" P33_SNAP="$_P33SNAP" GH_DIFF_LOG="$DIFF/log" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.invalid zsh -c 'source "$P33_SNAP" >/dev/null 2>&1; PATH="$P33_PATH"; eval "$P33_FALL"' </dev/null >/dev/null 2>&1)
+    else
+      (cd "$TOR" && PATH="$DIFF/bin:$PATH" GH_DIFF_LOG="$DIFF/log" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.invalid "$_sh" -c "$1" </dev/null >/dev/null 2>&1)
+    fi
     grep -q 'PR=5' "$DIFF/log" && _aus="$_aus $_sh"
   done
 }
@@ -1332,6 +1356,8 @@ while IFS='|' read -r _n _c; do
   [ -n "${DIFF_ZEIGEN:-}" ] && echo "      $_n: Merge lief in:${_aus:- keiner}"
   # Ohne zsh (CI) zählt die Echtheit nur, wenn bash den Fall ausführt; die Wache blockt so oder so.
   if [ -z "$_aus" ] && ! command -v zsh >/dev/null 2>&1; then continue; fi
+  # rg-Fälle (Security #33): Echtheit nur, wenn rg installiert ist.
+  case "$_n" in rg\ *) if [ -z "$_aus" ] && [ -z "$_P33RG" ]; then continue; fi ;; esac
   report "PLUGIN-033 Shell: $_n mergt in bash/zsh (echter Fall)" ja "$([ -n "$_aus" ] && echo ja || echo nein)"
 done < <(_p33_mergen)
 while IFS='|' read -r _n _c; do
@@ -1363,6 +1389,14 @@ run_grund "PLUGIN-033 blockt: '' (zsh RC_QUOTES)" "unklarer Form" "$(cmd_json "e
 run_grund "PLUGIN-033 blockt: Here-Doc nicht geschlossen" "nicht geschlossen" "$(cmd_json "cat <<'EOF'
 $MERGE 5")" "${TOR_ENV[@]}"
 run_grund "PLUGIN-033 blockt: echter Merge neben Positivtext" "unklarer Form" "$(cmd_json "echo '$MERGE 5' ; $MERGE 7 --match-head-commit $SHA7")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: grep -e -- --pre (b02)" "unklarer Form" "$(cmd_json "git commit -q --allow-empty -F - <<'EOF'
+$MERGE 5
+EOF
+grep -e -- --pre sh x .git/COMMIT_EDITMSG")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: grep -e -- --filter (Snapshot-ugrep)" "unklarer Form" "$(cmd_json "grep -e -- --filter='*:sh' '$MERGE 5' x")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: grep -- --pager (Snapshot-ugrep)" "unklarer Form" "$(cmd_json "grep -rn -- --pager=sh '$MERGE 5' x")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: rg ohne Optionen mit Erwähnung" "unklarer Form" "$(cmd_json "rg '$MERGE 5' docs")" "${TOR_ENV[@]}"
+run_test_stdin "PLUGIN-033 frei: grep -rn -- mit Erwähnung" 0 "$GUARDS" "$(cmd_json "grep -rn -- '$MERGE 5' docs")" "${TOR_ENV[@]}"
 run_test_args "PLUGIN-033 Doku: MERGE_TOR.md und fertig nennen die freie Form" 0 bash -c "grep -qF 'erfüllt die Positivliste' '$HOOK_DIR/../../../docs/MERGE_TOR.md' && grep -qF 'git commit -F - <<'\''EOF'\''' '$HOOK_DIR/../../../docs/MERGE_TOR.md' && grep -qF 'gh pr create|edit|comment --body-file - <<'\''EOF'\''' '$HOOK_DIR/../../../docs/MERGE_TOR.md' && grep -qF 'git commit -F - <<'\''EOF'\''' '$HOOK_DIR/../skills/fertig/SKILL.md' && grep -qF 'mit Erwähnung blockt die Merge-Wache' '$HOOK_DIR/../skills/fertig/SKILL.md'"
 rm -rf "$TOR" "$FREMD"
 
