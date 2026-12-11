@@ -76,6 +76,24 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
     - schreibgeschützter Ordner → exit 0, kein Push
     - nicht abräumbar → höchstens 1 Push, Prüfer beendet
     - Startfehler → 1
+- **Nachbesserung nach Abnahme #36, Runde 3 (Doppel-Push):**
+  - **Erst übernehmen, dann pushen:** Jeder fällige Eintrag wird per `mv` übernommen (`ids/<id>` → `.gemeldet`, `notif` → Claim-Datei). Gepusht wird nur, wenn mindestens ein `mv` geklappt hat. Von zwei Prüfern bekommt jeden Eintrag nur einer.
+  - **Sperre noch meine?** Am Schleifenanfang prüft der Prüfer, ob `lock/pid` noch seine PID ist, sonst endet er. Das deckt den Fall ab, dass er nach einem Ruhezustand weiterläuft, obwohl ein anderer übernommen hat.
+  - **Verwaiste Sperre:** Übernehmen darf nur, wer die Übernahme-Sperre `lock.uebernahme` per `mkdir` bekommt; darin wird erneut geprüft.
+  - **Repro der Abnahme** (tote PID + 8 parallele Ereignisse): alter Stand 3–5 Pushes je Lauf, neuer Stand 5 von 5 Läufen mit genau 1.
+  - **Kein Kreisen ohne Pause:** Hauptschleife und Neustart-Prüfung stufen gleich ein, was aktiv ist. Fremde Dateien in `ids/` und ungültige Zeiten werden aufgeräumt. Ein erledigter, aber nicht löschbarer Eintrag gilt als inaktiv. Ein erneutes Holen der Sperre und ein gescheitertes Übernehmen zählen als Fehler (1 s Pause, nach 3 Ende).
+  - `touch` nur auf einen bestehenden Sperr-Ordner.
+  - IDs und `agent_id` dürfen höchstens 200 Zeichen lang sein.
+  - „seit N min“ wird abgerundet.
+  - **Ohne stderr:** Umleitungen auf `lock/pid` und Tmp-Dateien sind geklammert, sonst meldet bash den Fehler, bevor `2>/dev/null` greift. Das betraf Fälle, in denen der Prüfer schon vor dem PID-Schreiben fertig war.
+  - Zustands-Ordner anderer Sessions ohne Einträge, die älter als 24 h sind, entfernt das nächste Ereignis.
+  - **Tests:**
+    - verwaiste Sperre + 8 parallele Ereignisse (5 Sessions) → je 1 Push
+    - Prüfer per SIGSTOP angehalten, Herzschlag veraltet, neues Ereignis → 1 Push; der alte Prüfer endet
+    - drei Kreisel-Fälle (fremde Datei, ungültige Zeit, nicht löschbar) → kein Push, kein Prüfer mehr
+    - ID mit 250 Zeichen → kein Eintrag
+    - Aufräumen alter Ordner
+    - „MCP hängt, danach Rückfrage“ jetzt mit `permission_prompt`
 - **Keine Cron-Wache in der HQ:** Der Hook deckt den Fall deterministisch und ohne Tokens ab. Eine Wache alle 2 min hätte je Lauf einen Turn der HQ verbraucht.
 - **Tests:** Trockenlauf mit einem Stub für `notify.sh`, 16 Fälle:
   - Notification: genau ein Push, wenn die Session noch wartet; keiner, wenn vorher freigegeben wurde; ein Push bei doppeltem Ereignis.

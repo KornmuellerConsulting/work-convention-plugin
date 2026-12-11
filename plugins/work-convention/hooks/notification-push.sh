@@ -62,32 +62,53 @@ _zeile() { sed -n "${2}p" "$1" 2>/dev/null; }
 _schreib() { # <ziel> <zeilen…>: atomar (Tmp-Datei mit Punkt davor, dann mv)
   local ziel="$1" tmp; shift
   tmp="$(dirname "$ziel")/.$(basename "$ziel").$$"
-  printf '%s\n' "$@" > "$tmp" 2>/dev/null && mv -f "$tmp" "$ziel" 2>/dev/null && return 0
+  { printf '%s\n' "$@" > "$tmp"; } 2>/dev/null && mv -f "$tmp" "$ziel" 2>/dev/null && return 0
   rm -f "$tmp" 2>/dev/null; return 1
 }
 
 # --- Prüfer (abgekoppelt, hält lock/) ---------------------------------------------
+_id_ok() { case "$1" in ""|*[!A-Za-z0-9_-]*) return 1 ;; esac; [ "${#1}" -le 200 ]; }
 if [ "${1:-}" = "--pruefen" ]; then
-  D="$2"; LOCK="$D/lock"; FEHLER=0
-  printf '%s\n' "$$" > "$LOCK/pid" 2>/dev/null || exit 0
-  _frei() { [ "$(head -1 "$LOCK/pid" 2>/dev/null)" = "$$" ] && rm -rf "$LOCK"; }
+  D="$2"; LOCK="$D/lock"; FEHLER=0; FERTIG=" "; NOTIF_TOT=""
+  { printf '%s\n' "$$" > "$LOCK/pid"; } 2>/dev/null || exit 0
+  _meins() { [ "$(head -1 "$LOCK/pid" 2>/dev/null)" = "$$" ]; }
+  _frei() { _meins && rm -rf "$LOCK"; }
   _fehler() { FEHLER=$((FEHLER + 1)); [ "$FEHLER" -ge 3 ] && exit 0; sleep 1; }
-  _neues_da() { # Rückfrage oder nicht gemeldete ID vorhanden?
-    [ -f "$D/notif" ] && return 0
-    local f; for f in "$D"/ids/*; do [ -f "$f" ] && case "$f" in *.gemeldet) ;; *) return 0 ;; esac; done
+  # Eine Einstufung für Hauptschleife und Neustart-Prüfung: aktiv ist eine
+  # Rückfrage mit gültiger Zeit, die nicht schon als erledigt galt, und eine
+  # ID-Datei mit gültigem Namen und gültiger Zeit, ohne Ergebnis, nicht gemeldet.
+  _aktiv() {
+    local f="$1" n t
+    [ -f "$f" ] || return 1
+    t="$(_zeile "$f" 1)"; case "$t" in ''|*[!0-9]*) return 1 ;; esac
+    if [ "$f" = "$D/notif" ]; then [ "$t" != "$NOTIF_TOT" ]; return; fi
+    n="$(basename "$f")"
+    case "$n" in *.gemeldet) return 1 ;; esac
+    _id_ok "$n" || return 1
+    case "$FERTIG" in *" $n "*) return 1 ;; esac
+    return 0
+  }
+  _neues_da() {
+    _aktiv "$D/notif" && return 0
+    local f; for f in "$D"/ids/*; do _aktiv "$f" && return 0; done
     return 1
   }
   trap _frei EXIT
   while :; do
-    touch "$LOCK" 2>/dev/null || { _fehler; continue; }        # Herzschlag
+    # Gehört die Sperre noch uns? (Nach Ruhezustand > 90 s kann ein anderer übernommen haben.)
+    _meins || { trap - EXIT; exit 0; }
+    if [ -d "$LOCK" ]; then touch "$LOCK" 2>/dev/null || { _fehler; continue; }   # Herzschlag
+    else trap - EXIT; exit 0; fi
     TR="$(head -1 "$D/transkript" 2>/dev/null)"
     JETZT=$(date +%s)
-    # Alle ID-Dateien (offen und gemeldet) mit Ergebnis finden: ein awk-Lauf.
+    # Fremdes aufräumen; alle gültigen IDs (offen und gemeldet) mit Ergebnis suchen: ein awk-Lauf.
     IDS=""; AGS=""
     for f in "$D"/ids/*; do
-      [ -f "$f" ] || continue
-      n="$(basename "$f")"; n="${n%.gemeldet}"; IDS="$IDS $n"
-      ag="$(_zeile "$f" 2)"; [ -n "$ag" ] && AGS="$AGS $ag"
+      [ -e "$f" ] || continue
+      n="$(basename "$f")"; n="${n%.gemeldet}"
+      if [ ! -f "$f" ] || ! _id_ok "$n"; then rm -rf "$f" 2>/dev/null; continue; fi
+      IDS="$IDS $n"
+      ag="$(_zeile "$f" 2)"; _id_ok "$ag" && AGS="$AGS $ag"
     done
     FERTIG=" "
     if [ -n "$IDS" ] && [ -f "$TR" ]; then
@@ -98,33 +119,42 @@ if [ "${1:-}" = "--pruefen" ]; then
       FERTIG=" $(awk -v ids="$IDS" 'BEGIN { n = split(ids, a, " ") }
         index($0, "\"type\":\"tool_result\"") { for (i = 1; i <= n; i++) if (!(a[i] in f) && index($0, "\"tool_use_id\":\"" a[i] "\"")) { f[a[i]] = 1; print a[i] } }' "$@" 2>/dev/null | tr '\n' ' ')"
     fi
-    # Aktive Einträge: Rückfrage ohne neue Transkript-Zeilen, IDs ohne Ergebnis.
-    FRUEH=""; TITEL=""; MSG=""; AKTIV=()
+    # Rückfrage erledigt, wenn das Transkript nach ihr weitergeschrieben wurde.
     if [ -f "$D/notif" ]; then
-      T0="$(_zeile "$D/notif" 1)"; case "$T0" in ''|*[!0-9]*) T0=0 ;; esac
-      if [ "$T0" -eq 0 ] || { [ -f "$TR" ] && [ "$(_mtime "$TR")" -gt $(( T0 + GNADE )) ]; }; then
-        rm -f "$D/notif" 2>/dev/null          # erledigt (scheitert rm, bleibt sie inaktiv)
-      else
-        AKTIV+=("$D/notif"); FRUEH="$T0"; TITEL="$(_zeile "$D/notif" 2)"; MSG="$(_zeile "$D/notif" 3)"
-      fi
+      T0="$(_zeile "$D/notif" 1)"
+      case "$T0" in
+        ''|*[!0-9]*) rm -f "$D/notif" 2>/dev/null ;;
+        *) if [ -f "$TR" ] && [ "$(_mtime "$TR")" -gt $(( T0 + GNADE )) ]; then
+             NOTIF_TOT="$T0"; rm -f "$D/notif" 2>/dev/null
+           fi ;;
+      esac
     fi
+    # Erledigte IDs und ungültige Zeiten aufräumen (scheitert rm, stuft _aktiv sie trotzdem als inaktiv ein).
     for f in "$D"/ids/*; do
       [ -f "$f" ] || continue
       n="$(basename "$f")"
       case "$FERTIG" in *" ${n%.gemeldet} "*) rm -f "$f" 2>/dev/null; continue ;; esac
       case "$n" in *.gemeldet) continue ;; esac
-      T0="$(_zeile "$f" 1)"; case "$T0" in ''|*[!0-9]*) continue ;; esac
-      AKTIV+=("$f")
+      case "$(_zeile "$f" 1)" in ''|*[!0-9]*) rm -f "$f" 2>/dev/null ;; esac
+    done
+    # Aktive Einträge sammeln, frühesten Zeitpunkt merken.
+    FRUEH=""; TITEL=""; MSG=""; AKTIV=()
+    for f in "$D/notif" "$D"/ids/*; do
+      _aktiv "$f" || continue
+      AKTIV+=("$f"); T0="$(_zeile "$f" 1)"
       if [ -z "$FRUEH" ] || [ "$T0" -lt "$FRUEH" ]; then
-        FRUEH="$T0"; TITEL="$(_zeile "$f" 3)"; MSG="$(_zeile "$f" 4)"
+        FRUEH="$T0"
+        if [ "$f" = "$D/notif" ]; then TITEL="$(_zeile "$f" 2)"; MSG="$(_zeile "$f" 3)"
+        else TITEL="$(_zeile "$f" 3)"; MSG="$(_zeile "$f" 4)"; fi
       fi
     done
     if [ "${#AKTIV[@]}" -eq 0 ]; then
       _frei
-      # Kam beim Freigeben noch ein Ereignis, das uns für lebend hielt? Dann weiter.
+      # Kam beim Freigeben noch ein Ereignis, das uns für lebend hielt? Dann weiter –
+      # aber gezählt, damit nichts ohne Pause kreist.
       if _neues_da && mkdir "$LOCK" 2>/dev/null; then
-        printf '%s\n' "$$" > "$LOCK/pid" 2>/dev/null || exit 0
-        continue
+        { printf '%s\n' "$$" > "$LOCK/pid"; } 2>/dev/null || exit 0
+        _fehler; continue
       fi
       trap - EXIT; exit 0
     fi
@@ -133,15 +163,22 @@ if [ "${1:-}" = "--pruefen" ]; then
       [ "$REST" -gt "$HERZ" ] && REST=$HERZ
       sleep "$REST"; continue
     fi
-    # Fällig: ein Push für die ganze Wartephase, dann alles Offene als gemeldet.
-    MIN=$(( (JETZT - FRUEH + 59) / 60 ))
-    bash "$SCRIPTS/notify.sh" warten "Claude wartet seit $MIN min: $TITEL" "$MSG" --no-rate-limit >/dev/null 2>&1 || true
+    # Fällig. Erst übernehmen (mv ist atomar: von zwei Prüfern bekommt jeden
+    # Eintrag nur einer), dann pushen – und nur, wenn wir etwas bekommen haben.
+    GEHOLT=0; KLEMMT=0
     for f in "${AKTIV[@]}"; do
-      if [ "$f" = "$D/notif" ]; then rm -f "$f" 2>/dev/null || exit 0
-      else mv -f "$f" "$f.gemeldet" 2>/dev/null || exit 0; fi
-      [ -e "$f" ] && exit 0                  # nicht abräumbar: lieber enden als doppelt pushen
+      if [ "$f" = "$D/notif" ]; then
+        if mv "$f" "$D/.notif.claim.$$" 2>/dev/null; then GEHOLT=1; rm -f "$D/.notif.claim.$$"; fi
+      else
+        mv "$f" "$f.gemeldet" 2>/dev/null && GEHOLT=1
+      fi
+      [ -e "$f" ] && [ "$f" != "$D/notif" ] && KLEMMT=1   # ID ließ sich nicht übernehmen
     done
-    FEHLER=0
+    if [ "$GEHOLT" -eq 1 ]; then
+      MIN=$(( (JETZT - FRUEH) / 60 ))
+      bash "$SCRIPTS/notify.sh" warten "Claude wartet seit $MIN min: $TITEL" "$MSG" --no-rate-limit >/dev/null 2>&1 || true
+    fi
+    if [ "$KLEMMT" -eq 1 ] || [ "$GEHOLT" -eq 0 ]; then _fehler; else FEHLER=0; fi
   done
 fi
 
@@ -166,8 +203,8 @@ JETZT=$(date +%s)
 if [ "$EVENT" = "PreToolUse" ]; then
   case "$TOOL" in mcp__*|AskUserQuestion) ;; *) exit 0 ;; esac
   case "$TOOL" in *__build) exit 0 ;; esac
-  case "$ID" in ""|*[!A-Za-z0-9_-]*) exit 0 ;; esac
-  case "$AGENT" in *[!A-Za-z0-9_-]*) AGENT="" ;; esac
+  _id_ok "$ID" || exit 0                        # nur [A-Za-z0-9_-], höchstens 200 Zeichen
+  _id_ok "$AGENT" || AGENT=""
   if [ "$TOOL" = "AskUserQuestion" ]; then MSG="AskUserQuestion wartet auf deine Antwort"
   else MSG="${TOOL#mcp__} läuft ohne Ergebnis – Freigabe in der App nötig?"; fi
   mkdir -p "$D/ids" 2>/dev/null || exit 0
@@ -186,18 +223,42 @@ else
 fi
 _schreib "$D/transkript" "$TR" || exit 0
 find "$D/ids" -name '*.gemeldet' -mmin +1440 -delete 2>/dev/null
+# Zustands-Ordner anderer Sessions ohne Einträge und älter als 24 h entfernen.
+for _alt in "$PROJECT_DIR"/.claude/state/warten-*; do
+  [ -d "$_alt" ] && [ "$_alt" != "$D" ] || continue
+  [ $(( JETZT - $(_mtime "$_alt") )) -gt 86400 ] || continue
+  find "$_alt/ids" -name '*.gemeldet' -mmin +1440 -delete 2>/dev/null
+  [ -e "$_alt/notif" ] || [ -e "$_alt/lock" ] && continue
+  [ -z "$(ls -A "$_alt/ids" 2>/dev/null)" ] && rm -rf "$_alt"
+done
 
 # Prüfer nur mit der Sperre starten. Lebt ihr Halter (PID läuft, Herzschlag
 # jünger als 90 s; ohne PID: im Aufbau, 5 s), übernimmt er die neuen Einträge.
-LOCK="$D/lock"
-if ! mkdir "$LOCK" 2>/dev/null; then
-  PID="$(head -1 "$LOCK/pid" 2>/dev/null)"; ALT=$(( JETZT - $(_mtime "$LOCK") ))
-  case "$PID" in
-    ''|*[!0-9]*) [ "$ALT" -lt 5 ] && exit 0 ;;
-    *) kill -0 "$PID" 2>/dev/null && [ "$ALT" -lt "$VERWAIST" ] && exit 0 ;;
+LOCK="$D/lock"; UEB="$D/lock.uebernahme"
+_lebt() { # Halter der Sperre lebt? (PID läuft und Herzschlag < 90 s; ohne PID: 5 s im Aufbau)
+  local pid alt
+  pid="$(head -1 "$LOCK/pid" 2>/dev/null)"; alt=$(( $(date +%s) - $(_mtime "$LOCK") ))
+  case "$pid" in
+    ''|*[!0-9]*) [ "$alt" -lt 5 ] ;;
+    *) kill -0 "$pid" 2>/dev/null && [ "$alt" -lt "$VERWAIST" ] ;;
   esac
-  mv "$LOCK" "$LOCK.alt.$$" 2>/dev/null && rm -rf "$LOCK.alt.$$"
-  mkdir "$LOCK" 2>/dev/null || exit 0
+}
+if ! mkdir "$LOCK" 2>/dev/null; then
+  _lebt && exit 0
+  # Verwaist: übernehmen darf nur, wer die Übernahme-Sperre bekommt (mkdir, atomar).
+  # Eine liegengebliebene Übernahme-Sperre (> 10 s) wird zuerst beiseite geräumt.
+  if ! mkdir "$UEB" 2>/dev/null; then
+    [ $(( JETZT - $(_mtime "$UEB") )) -gt 10 ] || exit 0
+    mv "$UEB" "$UEB.alt.$$" 2>/dev/null && rm -rf "$UEB.alt.$$"
+    mkdir "$UEB" 2>/dev/null || exit 0
+  fi
+  trap 'rmdir "$UEB" 2>/dev/null' EXIT
+  # Unter der Übernahme-Sperre neu prüfen: Hat ein anderer schon übernommen?
+  if ! mkdir "$LOCK" 2>/dev/null; then
+    _lebt && exit 0
+    mv "$LOCK" "$LOCK.alt.$$" 2>/dev/null && rm -rf "$LOCK.alt.$$"
+    mkdir "$LOCK" 2>/dev/null || exit 0
+  fi
 fi
 
 # Abkoppeln: eigene Sitzung/Prozessgruppe (perl setsid, macOS und Linux), damit
@@ -212,5 +273,6 @@ if [ -z "$P" ] || ! kill -0 "$P" 2>/dev/null; then
   nohup bash "$SELBST" --pruefen "$D" </dev/null >/dev/null 2>&1 &
   P=$!
 fi
-[ -f "$LOCK/pid" ] || printf '%s\n' "$P" > "$LOCK/pid" 2>/dev/null
+# Klammer: bash meldet den Fehler von „> datei“ sonst, bevor 2>/dev/null greift.
+[ -f "$LOCK/pid" ] || { printf '%s\n' "$P" > "$LOCK/pid"; } 2>/dev/null
 exit 0

@@ -838,6 +838,36 @@ _w39r zwei toolu_Z2
 # Verwaiste Sperre mit wiederverwendeter PID (lebt, ist aber kein Prüfer): startet trotzdem
 mkdir -p "$W39/verwaist/.claude/state/warten-s-verwaist/lock"; echo $$ > "$W39/verwaist/.claude/state/warten-s-verwaist/lock/pid"; touch -t 202001010000 "$W39/verwaist/.claude/state/warten-s-verwaist/lock"
 _w39t verwaist mcp__Claude_Browser__preview_start toolu_V1
+# Runde 3, MUSS (a)+(c): verwaiste Sperre (tote PID) + 8 parallele Ereignisse -> genau 1 Push (5 Sessions)
+sh -c 'exit 0' & _w39tot=$!; wait "$_w39tot" 2>/dev/null
+for _s in 1 2 3 4 5; do
+  mkdir -p "$W39/tot$_s/.claude/state/warten-s-tot$_s/lock"; echo "$_w39tot" > "$W39/tot$_s/.claude/state/warten-s-tot$_s/lock/pid"
+  : > "$W39/tot$_s/t.jsonl"
+  for _i in 1 2 3 4 5 6 7 8; do _w39t "tot$_s" mcp__Claude_Browser__preview_start "toolu_T${_s}x$_i" & done
+done; wait
+# Runde 3, MUSS (a)+(b): Prüfer angehalten (Ruhezustand), Herzschlag veraltet, neues Ereignis -> genau 1 Push
+_w39t herz mcp__Claude_Browser__preview_start toolu_H1
+perl -e 'select(undef,undef,undef,0.5)'
+_w39pa="$(head -1 "$W39/herz/.claude/state/warten-s-herz/lock/pid" 2>/dev/null)"
+kill -STOP "$_w39pa" 2>/dev/null; touch -t 202001010000 "$W39/herz/.claude/state/warten-s-herz/lock"
+_w39t herz mcp__Claude_Browser__preview_start toolu_H2
+kill -CONT "$_w39pa" 2>/dev/null
+# Runde 3, Punkt 2: nichts darf ohne Pause kreisen – fremde Datei, ungültige Zeit, erledigt aber nicht löschbar
+for _f in fremd zeit klemmt; do mkdir -p "$W39/endlos-$_f/.claude/state/warten-s-endlos-$_f/ids"; : > "$W39/endlos-$_f/t.jsonl"; done
+: > "$W39/endlos-fremd/.claude/state/warten-s-endlos-fremd/ids/fremd.txt"
+printf 'abc\n\n\n\n' > "$W39/endlos-zeit/.claude/state/warten-s-endlos-zeit/ids/toolu_ZEIT"
+_w39t endlos-fremd mcp__x__y toolu_EF1; _w39r endlos-fremd toolu_EF1
+_w39t endlos-zeit mcp__x__y toolu_EZ1; _w39r endlos-zeit toolu_EZ1
+_w39t endlos-klemmt mcp__x__y toolu_EK1; _w39r endlos-klemmt toolu_EK1
+chmod a-w "$W39/endlos-klemmt/.claude/state/warten-s-endlos-klemmt/ids"
+# Punkt 4: ID mit 250 Zeichen -> kein Eintrag
+_w39lang="toolu_$(printf 'a%.0s' $(seq 1 244))"
+_w39t lang mcp__x__y "$_w39lang"
+# Punkt 7: alter leerer Zustands-Ordner einer anderen Session wird entfernt, einer mit Rückfrage bleibt
+mkdir -p "$W39/putz/.claude/state/warten-s-alt/ids" "$W39/putz/.claude/state/warten-s-altnotif/ids"
+: > "$W39/putz/.claude/state/warten-s-altnotif/notif"
+touch -t 202001010000 "$W39/putz/.claude/state/warten-s-alt" "$W39/putz/.claude/state/warten-s-altnotif"
+_w39t putz mcp__x__y toolu_P1; _w39r putz toolu_P1
 # Ohne jq, fremdes Ereignis, leere/kaputte Eingabe: exit 0, kein Marker
 mkdir -p "$W39/ohnejq" "$W39/fremd" "$W39/leer"
 printf '{"hook_event_name":"PreToolUse","session_id":"s-ohnejq","tool_name":"mcp__x__y","tool_use_id":"toolu_J1"}' \
@@ -847,6 +877,10 @@ _w39 leer 'kein json'; _w39_le=$?
 printf '{"hook_event_name":"Notification","session_id":"s-aus","notification_type":"permission_prompt"}' | env CLAUDE_PROJECT_DIR="$W39/aus" CLAUDE_PLUGIN_ROOT="$W39/root" \
   W39_LOG="$W39/aus.log" WC_WARTEN_SEK=1 CLAUDE_PLUGIN_OPTION_PUSH_WENN_WARTET=false bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
 run_test_args "v2.10.5 notification-push: kein Sofort-Push" 1 test -s "$W39/offen/push.log"
+# Hook schreibt nie auf stderr, auch wenn der Prüfer vor dem PID-Schreiben schon fertig ist
+mkdir -p "$W39/still"; printf '{"type":"user","message":{"content":[{"tool_use_id":"toolu_ST1","type":"tool_result"}]}}\n' > "$W39/still/t.jsonl"
+_w39_err="$(printf '{"hook_event_name":"PreToolUse","session_id":"s-still","transcript_path":"%s","tool_name":"mcp__x__y","tool_use_id":"toolu_ST1"}' "$W39/still/t.jsonl" | env CLAUDE_PROJECT_DIR="$W39/still" CLAUDE_PLUGIN_ROOT="$W39/root" W39_LOG="$W39/still/push.log" WC_WARTEN_SEK=0 bash "$HOOK_DIR/notification-push.sh" 2>&1 >/dev/null)"
+run_test_args "Runde 3: Hook schreibt nichts auf stderr (Prüfer schon fertig vor dem PID-Schreiben)" 0 test -z "$_w39_err"
 run_test_args "PLUGIN-041 push_nach_minuten=0: Rückfrage sofort, 1 Push, kein Prüfer" 0 bash -c "test \"\$(wc -l < '$W39/sofort/push.log' | tr -d ' ')\" = 1 && grep -q '^warten|Claude wartet: wt-sofort (permission_prompt)|Claude needs your permission$' '$W39/sofort/push.log' && ! test -e '$W39/sofort/.claude/state/warten-s-sofort'"
 _w39w() { env -u WC_WARTEN_SEK CLAUDE_PLUGIN_OPTION_PUSH_NACH_MINUTEN="$1" bash "$HOOK_DIR/notification-push.sh" --wartezeit 2>/dev/null; }
 run_test_args "PLUGIN-041 push_nach_minuten leer -> Standard 5 min (300 s)" 0 test "$(_w39w '')" = "300 0"
@@ -868,7 +902,7 @@ _w39r neu toolu_E1; _w39t neu mcp__Claude_Browser__preview_start toolu_E2   # 1.
 perl -e 'select(undef,undef,undef,11)'
 _w39z() { wc -l < "$W39/$1/push.log" 2>/dev/null | tr -d ' '; }
 run_test_args "v2.10.5 notification-push: wartet noch nach Wartezeit -> genau ein Push" 0 test "$(_w39z offen)" = 1
-run_test_args "v2.10.5 notification-push: Push-Text nennt Worktree, Typ und Wartezeit" 0 grep -q '^warten|Claude wartet seit [0-9]* min: wt-offen (permission_prompt)|Claude needs your permission$' "$W39/offen/push.log"
+run_test_args "v2.10.5 notification-push: Push-Text nennt Worktree, Typ und Wartezeit" 0 grep -q '^warten|Claude wartet seit 0 min: wt-offen (permission_prompt)|Claude needs your permission$' "$W39/offen/push.log"
 run_test_args "v2.10.5 notification-push: zweites Ereignis -> trotzdem genau ein Push" 0 test "$(_w39z doppelt)" = 1
 run_test_args "v2.10.5 notification-push: Freigabe vorher erteilt -> kein Push" 1 test -s "$W39/erteilt/push.log"
 run_test_args "v2.10.5 notification-push: MCP-Aufruf ohne Ergebnis (App-Freigabe) -> genau ein Push" 0 test "$(_w39z mcpoffen)" = 1
@@ -882,6 +916,18 @@ run_test_args "v2.10.5 notification-push: Subagent-MCP ohne Ergebnis -> genau ei
 run_test_args "v2.10.5 notification-push: 6 parallele Ereignisse -> genau ein Push" 0 test "$(_w39z parallel)" = 1
 run_test_args "v2.10.5 notification-push: zwei Aufrufe, der erste hängt -> genau ein Push" 0 test "$(_w39z zwei)" = 1
 run_test_args "v2.10.5 notification-push: verwaiste Sperre (lebende fremde PID, Herzschlag alt) -> Prüfer startet, ein Push" 0 test "$(_w39z verwaist)" = 1
+_w39tot_ok=0; for _s in 1 2 3 4 5; do [ "$(_w39z "tot$_s")" = 1 ] && _w39tot_ok=$((_w39tot_ok + 1)); done
+run_test_args "Runde 3: verwaiste Sperre (tote PID) + 8 parallele Ereignisse -> genau 1 Push (5 von 5 Sessions)" 0 test "$_w39tot_ok" = 5
+run_test_args "Runde 3: Prüfer angehalten, Herzschlag veraltet, neues Ereignis -> genau 1 Push" 0 test "$(_w39z herz)" = 1
+run_test_args "Runde 3: angehaltener Prüfer endet nach dem Fortsetzen (Sperre gehört ihm nicht mehr)" 1 kill -0 "$_w39pa"
+for _f in fremd zeit klemmt; do
+  run_test_args "Runde 3: kein Kreisen ($_f) -> kein Push, kein Prüfer mehr" 0 bash -c "! test -s '$W39/endlos-$_f/push.log' && ! pgrep -f -- '--pruefe[n] $W39/endlos-$_f/' >/dev/null"
+done
+run_test_args "Runde 3: fremde Datei in ids/ aufgeräumt" 1 test -e "$W39/endlos-fremd/.claude/state/warten-s-endlos-fremd/ids/fremd.txt"
+run_test_args "Runde 3: ID mit 250 Zeichen -> kein Eintrag" 1 bash -c "ls '$W39/lang/.claude/state/warten-s-lang/ids/' 2>/dev/null | grep -q ."
+run_test_args "Runde 3: alter leerer Zustands-Ordner entfernt" 1 test -e "$W39/putz/.claude/state/warten-s-alt"
+run_test_args "Runde 3: alter Ordner mit Rückfrage bleibt" 0 test -e "$W39/putz/.claude/state/warten-s-altnotif/notif"
+chmod u+w "$W39/endlos-klemmt/.claude/state/warten-s-endlos-klemmt/ids" 2>/dev/null
 run_test_args "v2.10.5 notification-push: ohne jq -> exit 0, kein Marker" 0 bash -c "[ '$_w39_jq' = 0 ] && ! ls '$W39/ohnejq/.claude/state/' 2>/dev/null | grep -q warten"
 run_test_args "v2.10.5 notification-push: fremdes Ereignis -> exit 0, kein Marker" 0 bash -c "[ '$_w39_fr' = 0 ] && ! ls '$W39/fremd/.claude/state/' 2>/dev/null | grep -q warten"
 run_test_args "v2.10.5 notification-push: kaputte Eingabe -> exit 0, kein Marker" 0 bash -c "[ '$_w39_le' = 0 ] && ! ls '$W39/leer/.claude/state/' 2>/dev/null | grep -q warten"
@@ -889,7 +935,7 @@ run_test_args "v2.10.5 notification-push: 1. MCP fertig, 2. hängt -> genau ein 
 run_test_args "v2.10.5 notification-push: auth_success -> kein Push, kein Marker" 1 test -e "$W39/auth/.claude/state/warten-s-auth"
 run_test_args "v2.10.5 notification-push: abgeschaltet -> kein Push" 1 test -e "$W39/aus.log"
 run_test_args "v2.10.5 hooks.json: PreToolUse mcp__.*|AskUserQuestion -> notification-push.sh || true" 0 bash -c "jq -e '.hooks.PreToolUse[] | select(.matcher==\"mcp__.*|AskUserQuestion\") | .hooks[0].command | test(\"starter.sh. notification-push.sh [|][|] true\$\")' '$HOOK_DIR/hooks.json' >/dev/null"
-run_test_args "v2.10.5 notification-push: danach keine Sperre, keine Rückfrage, keine offene ID mehr (nur .gemeldet)" 1 bash -c "{ ls -d '$W39'/*/.claude/state/warten-*/lock '$W39'/*/.claude/state/warten-*/notif 2>/dev/null; find '$W39' -path '*/ids/*' ! -name '*.gemeldet' 2>/dev/null; } | grep -q ."
+run_test_args "v2.10.5 notification-push: danach keine Sperre, keine Rückfrage, keine offene ID mehr (nur .gemeldet)" 1 bash -c "{ ls -d '$W39'/*/.claude/state/warten-*/lock '$W39'/*/.claude/state/warten-*/notif 2>/dev/null; find '$W39' -path '*/ids/*' ! -name '*.gemeldet' 2>/dev/null; } | grep -v -e '/putz/' -e '/endlos-klemmt/' | grep -q ."
 # Phase 2: Nachstellungen aus Abnahme/Security #36 Runde 2 (eigene Wartezeit, damit der
 # lange Aufbau die Zeitfenster von Phase 1 nicht verschiebt)
 _W39_SEK=4
@@ -905,7 +951,7 @@ _w39s mix mcp__claude_ai_Docs__read_resource toolu_M1 sub9
 mkdir -p "$W39/mix/t/subagents"; printf '{"type":"user","message":{"content":[{"tool_use_id":"toolu_M1","type":"tool_result","content":"ok"}]}}\n' > "$W39/mix/t/subagents/agent-sub9.jsonl"
 # Umgekehrt: MCP hängt, danach kommt eine Rückfrage -> die ID bleibt, 1 Push
 _w39t umgekehrt mcp__Claude_Browser__preview_start toolu_U1
-_w39n umgekehrt idle_prompt
+_w39n umgekehrt permission_prompt
 # Punkt 3: Umlaut-Pfad (kein ps-Abgleich mehr), 10 Ereignisse -> 1 Prüfer, 1 Push
 for _i in $(seq 1 10); do _w39t "Kornmüller-umlaut" mcp__Claude_Browser__preview_start "toolu_K$_i"; done
 # Punkt 4: schreibgeschützter Zustands-Ordner -> exit 0, kein Hänger, kein Push
@@ -927,7 +973,7 @@ run_test_args "v2.10.5 notification-push: Rückfrage offen + Subagent-MCP mit Er
 run_test_args "v2.10.5 notification-push: MCP hängt, danach Rückfrage -> genau 1 Push" 0 test "$(_w39z umgekehrt)" = 1
 run_test_args "v2.10.5 notification-push: Umlaut-Pfad, 10 Ereignisse -> genau 1 Push" 0 test "$(_w39z Kornmüller-umlaut)" = 1
 run_test_args "v2.10.5 notification-push: schreibgeschützter Ordner -> exit 0, kein Push" 0 bash -c "[ '$_w39_nl' = 0 ] && ! test -s '$W39/nurlesen/push.log'"
-run_test_args "v2.10.5 notification-push: nicht abräumbar -> höchstens 1 Push, Prüfer beendet" 0 bash -c "[ \"\$(wc -l < '$W39/festgefroren/push.log' 2>/dev/null | tr -d ' ')\" -le 1 ] && ! pgrep -f -- '--pruefe[n] $W39/festgefroren/' >/dev/null"
+run_test_args "v2.10.5 notification-push: nicht abräumbar -> höchstens 1 Push, Prüfer beendet" 0 bash -c "[ \"\$(cat '$W39/festgefroren/push.log' 2>/dev/null | wc -l | tr -d ' ')\" -le 1 ] && ! pgrep -f -- '--pruefe[n] $W39/festgefroren/' >/dev/null"
 run_test_args "v2.10.5 notification-push: Startfehler (perl kaputt) -> zweiter Start, genau 1 Push" 0 test "$(_w39z startfehler)" = 1
 chmod u+w "$W39/nurlesen/.claude" "$W39/festgefroren/.claude/state/warten-s-festgefroren/ids" 2>/dev/null; rm -rf "$W39P"
 # Ein reiner Melde-Hook darf nie blocken: abgeschnittene Datei -> bash exit 2, „|| true“ fängt das ab (Abnahme #36, Punkt 3)
