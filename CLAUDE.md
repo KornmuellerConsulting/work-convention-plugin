@@ -15,7 +15,7 @@ Public Plugin-Repo (dieses, MIT) + privates Apps-Repo, beide bei `KornmuellerCon
 .github/abnahme/                       stufe1.sh, urteil.sh, angriffstest.sh, test-tor.sh, gegenprobe.sh
 plugins/work-convention/
   .claude-plugin/plugin.json           Manifest + userConfig
-  hooks/hooks.json                     10 Registrierungen auf 6 Ereignissen
+  hooks/hooks.json                     8 Registrierungen auf 6 Ereignissen
   hooks/*.sh                           session-start, guards, merge-komfort, post-tool-state, git-hook, usage-meldung, notification-push
   agents/*.md                          9 Subagents, alle mit Modell-Pin (docs/MODEL_ROUTING.md)
   skills/<name>/SKILL.md               10 Skills

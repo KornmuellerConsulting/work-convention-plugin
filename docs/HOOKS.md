@@ -2,7 +2,7 @@
 
 Lean Core: Ein Hook ist eine deterministische Wache (blockt bei Verstoß, schweigt sonst) oder er existiert nicht. Ausnahmen sind bewusst klein: Regelblock und HQ-Anker beim Sessionstart.
 
-## Claude-Code-Hooks (`hooks/hooks.json`, 10 Registrierungen auf 6 Ereignissen)
+## Claude-Code-Hooks (`hooks/hooks.json`, 8 Registrierungen auf 6 Ereignissen)
 
 | Ereignis | Skript | Was | Bei Fehler |
 |---|---|---|---|
@@ -10,7 +10,7 @@ Lean Core: Ein Hook ist eine deterministische Wache (blockt bei Verstoß, schwei
 | SessionStart (`async: true`) | `scripts/usage-bericht.sh auto` | Verbrauchsbericht je Version (PLUGIN-042), höchstens alle 6 h, ohne Modell-Tokens, Zustand in `${CLAUDE_PLUGIN_DATA}` | still |
 | UserPromptSubmit | `usage-meldung.sh` | Stellt Verbrauchsberichte aus dem Postausgang genau einmal der HQ Work-Plugin zu (Kopfzeile von HQ.md); in jeder anderen Session sofort still | still |
 | PreToolUse `Bash` | `guards.sh bash` | Geheimnisse (Muster + gitleaks), destruktiv mit Prod-Bezug (`prod_kennungen`), Migrations-Slot zwischen Operatoren, Eskalations-Block ab 4 Fehlern | `onFailure: "block"` |
-| PreToolUse `Bash`, `if: Bash(gh pr merge *)` und `if: Bash(gh api *)` | `merge-komfort.sh` | PR-Nummer, `--match-head-commit`, kein `--admin`, kein Fork-PR, Check `abnahme` grün; jeder Merge per API gesperrt. Hart ist GitHub ([MERGE_TOR.md](MERGE_TOR.md)); in Repos ohne Tor-Workflow ist dies die Übergangssperre | fail-open, wenn GitHub nicht erreichbar |
+| (aus `guards.sh bash`, bei jedem Befehl mit „merge“ oder `gh … $VAR`) | `merge-komfort.sh` | Repos **ohne** `abnahme.yml` (Übergang): Sperre, fail-closed – jede unklare Form mit gh und merge (`eval`, `sh -c`, `xargs`, `command`, Pfad, Variable, Text), jeder API-Merge, Fork-PRs, kein grüner Status, GitHub nicht erreichbar. Repos **mit** Tor-Workflow: Erinnerung (PR-Nummer, `--match-head-commit`, kein `--admin`), GitHub entscheidet | Übergang: blockt; Tor-Repo: fail-open |
 | PreToolUse `Edit\|Write` | `guards.sh edit` | Plugin-Dateien in Apps, `enabledPlugins`/`extraKnownMarketplaces`, Cross-App-Edits, Geheimnisse im Inhalt | `onFailure: "block"` |
 | PostToolUse, PostToolUseFailure | `post-tool-state.sh` | Fehlerzähler; ab 3 Hinweis in Claudes Kontext (`additionalContext`) | still |
 | Notification (async) | `notification-push.sh` | Push aufs Handy, wenn eine Session auf den Menschen wartet (ntfy) | still |

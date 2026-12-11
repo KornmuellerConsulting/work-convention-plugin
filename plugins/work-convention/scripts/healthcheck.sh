@@ -27,6 +27,10 @@ AU=$(jq -r '."kornmueller-empire".autoUpdate // false' "$HOME/.claude/plugins/kn
 [ "$AU" = true ] && ok "Auto-Update des Marketplace an" || warn "Auto-Update aus: /plugin → Marketplaces → kornmueller-empire → Enable auto-update"
 
 echo "═══ Rechner ═══"
+GHH=$(cat "${CLAUDE_PLUGIN_DATA:-$HOME/.claude/work-convention}/gh-im-hook" 2>/dev/null)
+if [ -x "$HOME/.local/bin/gh" ]; then
+  [ "$GHH" = "$HOME/.local/bin/gh" ] && ok "Hooks finden den gh-Wrapper" || warn "Hooks sehen gh unter '${GHH:-?}', nicht den Wrapper ~/.local/bin/gh – PATH in ~/.zshrc prüfen, App neu starten"
+fi
 US="$HOME/.claude/settings.json"
 case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in opus*|claude-opus*) ok "Modell Opus" ;; *) warn "Modell nicht Opus (vereinbart: \"model\": \"opus\" in $US)" ;; esac
 [ "$(jq -r '.effortLevel // empty' "$US" 2>/dev/null)" = high ] && ok "Aufwand high" || warn "Aufwand nicht high (\"effortLevel\": \"high\" in $US)"

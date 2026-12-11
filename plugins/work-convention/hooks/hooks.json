@@ -33,16 +33,6 @@
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guards.sh\" bash",
             "onFailure": "block"
-          },
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/merge-komfort.sh\"",
-            "if": "Bash(gh pr merge *)"
-          },
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/merge-komfort.sh\"",
-            "if": "Bash(gh api *)"
           }
         ]
       },

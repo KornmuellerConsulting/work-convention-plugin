@@ -61,4 +61,6 @@ if grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*migrate' <<<"$C
   H=$(cat "$L" 2>/dev/null); [ -n "$H" ] && [ "$H" != "$OP" ] && block "Migrations-Slot belegt von $H. Nur wenn er sicher nicht migriert: rm $L"
   mkdir -p "$S" && echo "$OP" > "$L"
 fi
+# 5. Merge-Tor (Übergangs-Sperre bzw. Erinnerung) – bei jedem Befehl mit „merge“, ohne if-Filter, damit eval & Co. nicht vorbeigehen
+grep -qiE 'merge|(^|[^[:alnum:]_.-])gh[[:space:]]+(pr[[:space:]]+)?[$`]' <<<"$CMD" && { printf '%s' "$IN" | bash "$(dirname "${BASH_SOURCE[0]}")/merge-komfort.sh"; exit $?; }
 exit 0

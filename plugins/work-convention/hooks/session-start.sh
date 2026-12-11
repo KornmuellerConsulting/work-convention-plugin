@@ -48,6 +48,7 @@ fi
 # 5. Verbrauchsbericht (PLUGIN-042): Messen läuft als eigener async-Hook. Wer keine HQ Work-Plugin hat (jeder
 #    außer Justin, z. B. Patrick), sieht den Postausgang hier als eine Zeile; Justin nur in der HQ (usage-meldung.sh).
 U="${USAGE_DATEN:-${CLAUDE_PLUGIN_DATA:-$HOME/.claude/work-convention}}/usage"
+command -v gh > "$(dirname "$U")/gh-im-hook" 2>/dev/null   # für den Healthcheck: welches gh sehen die Hooks?
 OPX=$(printf '%s' "${CLAUDE_PLUGIN_OPTION_OPERATOR:-$(envwert CURRENT_OPERATOR)}" | tr '[:upper:]' '[:lower:]')
 if [ "$OPX" != justin ]; then
   for f in "$U/postausgang/"*.md; do [ -f "$f" ] || continue
