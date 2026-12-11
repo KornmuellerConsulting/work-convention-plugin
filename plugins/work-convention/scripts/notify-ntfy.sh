@@ -32,10 +32,11 @@ for person in JUSTIN PATRICK; do
   [ -z "$topic" ] && continue
   auth=()
   case "${NTFY_TOKEN:-}" in tk_*) auth=(-H "Authorization: Bearer $NTFY_TOKEN") ;; esac
-  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 \
+  # Text über stdin (@-): ein führendes „@“ im Text liest sonst eine lokale Datei (PLUGIN-039).
+  code=$(printf '%s' "$TEXT" | curl -s -o /dev/null -w '%{http_code}' --max-time 15 \
     -H "Title: $TITEL" -H "Priority: $PRIO" -H "Tags: robot" \
     ${auth[@]+"${auth[@]}"} \
-    --data-binary "$TEXT" "$BASE/$topic" 2>/dev/null || echo 000)
+    --data-binary @- "$BASE/$topic" 2>/dev/null || echo 000)
   [ "$code" = "200" ] && ok=1
 done
 

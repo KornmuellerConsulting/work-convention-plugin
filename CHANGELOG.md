@@ -33,6 +33,16 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - `stat -c` vor `stat -f`, weil `stat -f` unter Linux das Dateisystem abfragt.
   - Für Tests: `WC_WARTEN_SEK`, `WC_WARTEN_GNADE`.
 - **`hooks.json`:** neue Registrierung `PreToolUse` `mcp__.*|AskUserQuestion`, jetzt 15. Die neue Registrierung braucht einen Neustart bzw. `/reload-plugins`.
+- **Nachbesserung nach Abnahme #36:**
+  - **MUSS 1, Subagenten:** PreToolUse im Subagenten meldet den Haupt-`transcript_path`, das `tool_result` steht aber in `<transkript>/subagents/agent-<agent_id>.jsonl`. Ohne Fix kam ein Fehl-Push für längst fertige Aufrufe. Jetzt merkt sich der Marker `agent_id` und sucht dort mit.
+  - **MUSS 2, gleichzeitige Ereignisse:** Vorher ergaben 6 parallele Ereignisse 2 Prüfer und 2 Pushes. Jetzt startet ein Prüfer nur mit der Sperre `warten-<session>.lock` (`mkdir`, atomar). Gepusht wird nur nach einem erfolgreichen `mv` des Markers. Der Prüfer gibt nur die eigene Sperre frei.
+  - **Verwaiste Sperre:** Sie zählt nur, wenn die PID lebt **und** ihre Kommandozeile der Prüfer für genau diesen Marker ist. Eine wiederverwendete PID blockt nicht mehr.
+  - **Parallele MCP-Aufrufe:** Der Marker führt bis zu 20 offene `tool_use_id`s. Hängt ein früherer Aufruf, kommt der Push trotzdem.
+  - **`hooks.json`:** Der Befehl endet auf `|| true`. Ein Syntaxfehler oder eine abgeschnittene Datei (bash exit 2) blockt so nie die MCP-Aufrufe. `async: true` ist für PreToolUse nicht belegt und wird deshalb nicht genutzt.
+  - **Ohne jq oder bei fremdem Ereignis:** exit 0, kein Marker, kein Push. Die Eingabe liest ein einziger jq-Lauf statt sechs.
+  - **AskUserQuestion-Text:** „AskUserQuestion wartet auf deine Antwort“.
+  - **`scripts/notify-ntfy.sh`:** Der Text geht per `printf '%s' | curl --data-binary @-`, damit ein führendes `@` keine Datei liest. Das Problem bestand schon vorher.
+  - **Test-Runner:** „ohne Topics“ entfernt `NTFY_TOPIC_*` und `CLAUDE_PLUGIN_OPTION_NTFY_TOPIC_*`. Neue Tests: Subagent (mit und ohne Ergebnis), 6 parallele Ereignisse, zwei Aufrufe mit hängendem ersten, verwaiste Sperre, ohne jq, fremdes Ereignis, kaputte Eingabe, abgeschnittene Datei, `@`-Text.
 - **Keine Cron-Wache in der HQ:** Der Hook deckt den Fall deterministisch und ohne Tokens ab. Eine Wache alle 2 min hätte je Lauf einen Turn der HQ verbraucht.
 - **Tests:** Trockenlauf mit einem Stub für `notify.sh`, 16 Fälle:
   - Notification: genau ein Push, wenn die Session noch wartet; keiner, wenn vorher freigegeben wurde; ein Push bei doppeltem Ereignis.

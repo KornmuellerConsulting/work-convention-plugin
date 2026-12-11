@@ -787,7 +787,7 @@ run_test_args "v2.2 post-tool-state: PostToolUseFailure setzt nach 3x das Flag" 
 # ntfy ohne Topic -> exit 1 (kein Netz noetig); Notification-Hook blockt nie
 run_test_args "v2.2 notify-ntfy: ohne Topic kein Versand (exit 1)" 1 env -u NTFY_TOPIC_JUSTIN -u NTFY_TOPIC_PATRICK bash "$PLUGIN_DIR/scripts/notify-ntfy.sh" 3 t b
 run_test_stdin "v2.2 notification-push: abgeschaltet -> exit 0" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x"}' CLAUDE_PLUGIN_OPTION_PUSH_WENN_WARTET=false CLAUDE_PROJECT_DIR="$V22"
-run_test_stdin "v2.2 notification-push: ohne Topics -> exit 0 (blockt nie)" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x","notification_type":"permission_prompt"}' CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" WC_WARTEN_SEK=0
+run_test_stdin "v2.2 notification-push: ohne Topics -> exit 0 (blockt nie)" 0 "$HOOK_DIR/notification-push.sh" '{"hook_event_name":"Notification","message":"x","notification_type":"permission_prompt"}' -u NTFY_TOPIC_JUSTIN -u NTFY_TOPIC_PATRICK -u CLAUDE_PLUGIN_OPTION_NTFY_TOPIC_JUSTIN -u CLAUDE_PLUGIN_OPTION_NTFY_TOPIC_PATRICK CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" WC_WARTEN_SEK=0
 # v2.10.5 (PLUGIN-039): Push erst, wenn die Session nach der Wartezeit noch wartet.
 # Trockenlauf: notify.sh ist ein Stub, der nur mitschreibt (kein Versand).
 W39="$(mktemp -d)"; mkdir -p "$W39/root/scripts"
@@ -815,6 +815,30 @@ _w39t frage AskUserQuestion toolu_F1
 _w39t bash Bash toolu_C1
 _w39t build mcp__Claude_Code_iOS_Simulator__build toolu_D1
 _w39t neu mcp__ccd_session_mgmt__list_sessions toolu_E1
+# Subagent: Ergebnis steht nur in <transkript>/subagents/agent-<id>.jsonl (Abnahme #36, MUSS 1)
+_w39s() { # PreToolUse im Subagenten: Haupt-transcript_path, agent_id gesetzt
+  mkdir -p "$W39/$1"; : >> "$W39/$1/t.jsonl"
+  _w39 "$1" "$(printf '{"hook_event_name":"PreToolUse","session_id":"s-%s","cwd":"/x/wt-%s","transcript_path":"%s","tool_name":"%s","tool_use_id":"%s","agent_id":"%s","tool_input":{}}' "$1" "$1" "$W39/$1/t.jsonl" "$2" "$3" "$4")"
+}
+_w39s subfertig mcp__claude_ai_Docs__read_resource toolu_S1 a1b2c3
+mkdir -p "$W39/subfertig/t/subagents"; printf '{"type":"user","message":{"content":[{"tool_use_id":"toolu_S1","type":"tool_result","content":"ok"}]}}\n' > "$W39/subfertig/t/subagents/agent-a1b2c3.jsonl"
+_w39s suboffen mcp__claude_ai_Docs__read_resource toolu_S2 a1b2c3
+# 6 parallele Ereignisse einer Session (MUSS 2): eine Sperre, ein Prüfer, ein Push
+mkdir -p "$W39/parallel"; : > "$W39/parallel/t.jsonl"
+for _i in 1 2 3 4 5 6; do _w39t parallel mcp__Claude_Browser__preview_start "toolu_P$_i" & done; wait
+# Zwei parallele Aufrufe: der erste hängt, der zweite wird fertig -> trotzdem Push
+_w39t zwei mcp__Claude_Browser__preview_start toolu_Z1
+_w39t zwei mcp__ccd_session_mgmt__list_sessions toolu_Z2
+_w39r zwei toolu_Z2
+# Verwaiste Sperre mit wiederverwendeter PID (lebt, ist aber kein Prüfer): startet trotzdem
+mkdir -p "$W39/verwaist/.claude/state/warten-s-verwaist.lock"; echo $$ > "$W39/verwaist/.claude/state/warten-s-verwaist.lock/pid"
+_w39t verwaist mcp__Claude_Browser__preview_start toolu_V1
+# Ohne jq, fremdes Ereignis, leere/kaputte Eingabe: exit 0, kein Marker
+mkdir -p "$W39/ohnejq" "$W39/fremd" "$W39/leer"
+printf '{"hook_event_name":"PreToolUse","session_id":"s-ohnejq","tool_name":"mcp__x__y","tool_use_id":"toolu_J1"}' \
+  | env PATH=/nonexistent CLAUDE_PROJECT_DIR="$W39/ohnejq" CLAUDE_PLUGIN_ROOT="$W39/root" /bin/bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1; _w39_jq=$?
+_w39 fremd '{"hook_event_name":"PostToolUse","session_id":"s-fremd","tool_name":"mcp__x__y","tool_use_id":"toolu_F9"}'; _w39_fr=$?
+_w39 leer 'kein json'; _w39_le=$?
 printf '{"hook_event_name":"Notification","session_id":"s-aus","notification_type":"permission_prompt"}' | env CLAUDE_PROJECT_DIR="$W39/aus" CLAUDE_PLUGIN_ROOT="$W39/root" \
   W39_LOG="$W39/aus.log" WC_WARTEN_SEK=1 CLAUDE_PLUGIN_OPTION_PUSH_WENN_WARTET=false bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
 run_test_args "v2.10.5 notification-push: kein Sofort-Push" 1 test -s "$W39/offen/push.log"
@@ -837,11 +861,31 @@ run_test_args "v2.10.5 notification-push: MCP-Aufruf ohne Ergebnis (App-Freigabe
 run_test_args "v2.10.5 notification-push: Push-Text nennt das MCP-Werkzeug" 0 grep -q '^warten|Claude wartet: wt-mcpoffen|Claude_Browser__preview_start läuft ohne Ergebnis' "$W39/mcpoffen/push.log"
 run_test_args "v2.10.5 notification-push: MCP-Ergebnis vor der Wartezeit -> kein Push" 1 test -s "$W39/mcperledigt/push.log"
 run_test_args "v2.10.5 notification-push: AskUserQuestion ohne Antwort -> genau ein Push" 0 test "$(_w39z frage)" = 1
+run_test_args "v2.10.5 notification-push: AskUserQuestion-Text „wartet auf deine Antwort“" 0 grep -q '^warten|Claude wartet: wt-frage|AskUserQuestion wartet auf deine Antwort (seit' "$W39/frage/push.log"
+run_test_args "v2.10.5 notification-push: Subagent-MCP mit Ergebnis im Subagent-Transkript -> kein Push" 1 test -s "$W39/subfertig/push.log"
+run_test_args "v2.10.5 notification-push: Subagent-MCP ohne Ergebnis -> genau ein Push" 0 test "$(_w39z suboffen)" = 1
+run_test_args "v2.10.5 notification-push: 6 parallele Ereignisse -> genau ein Push" 0 test "$(_w39z parallel)" = 1
+run_test_args "v2.10.5 notification-push: zwei Aufrufe, der erste hängt -> genau ein Push" 0 test "$(_w39z zwei)" = 1
+run_test_args "v2.10.5 notification-push: verwaiste Sperre (fremde PID) -> Prüfer startet trotzdem, ein Push" 0 test "$(_w39z verwaist)" = 1
+run_test_args "v2.10.5 notification-push: ohne jq -> exit 0, kein Marker" 0 bash -c "[ '$_w39_jq' = 0 ] && ! ls '$W39/ohnejq/.claude/state/' 2>/dev/null | grep -q warten"
+run_test_args "v2.10.5 notification-push: fremdes Ereignis -> exit 0, kein Marker" 0 bash -c "[ '$_w39_fr' = 0 ] && ! ls '$W39/fremd/.claude/state/' 2>/dev/null | grep -q warten"
+run_test_args "v2.10.5 notification-push: kaputte Eingabe -> exit 0, kein Marker" 0 bash -c "[ '$_w39_le' = 0 ] && ! ls '$W39/leer/.claude/state/' 2>/dev/null | grep -q warten"
 run_test_args "v2.10.5 notification-push: 1. MCP fertig, 2. hängt -> genau ein Push für den zweiten" 0 bash -c "test \"\$(wc -l < '$W39/neu/push.log' | tr -d ' ')\" = 1 && grep -q 'preview_start' '$W39/neu/push.log'"
 run_test_args "v2.10.5 notification-push: auth_success -> kein Push, kein Marker" 1 test -e "$W39/auth/.claude/state/warten-s-auth"
 run_test_args "v2.10.5 notification-push: abgeschaltet -> kein Push" 1 test -e "$W39/aus.log"
-run_test_args "v2.10.5 hooks.json: PreToolUse mcp__.*|AskUserQuestion -> notification-push.sh" 0 bash -c "jq -e '.hooks.PreToolUse[] | select(.matcher==\"mcp__.*|AskUserQuestion\") | .hooks[0].command | test(\"starter.sh. notification-push.sh\$\")' '$HOOK_DIR/hooks.json' >/dev/null"
-run_test_args "v2.10.5 notification-push: Marker und PID-Datei nach dem Prüfen weg" 1 bash -c "ls '$W39'/*/.claude/state/warten-* 2>/dev/null | grep -q ."
+run_test_args "v2.10.5 hooks.json: PreToolUse mcp__.*|AskUserQuestion -> notification-push.sh || true" 0 bash -c "jq -e '.hooks.PreToolUse[] | select(.matcher==\"mcp__.*|AskUserQuestion\") | .hooks[0].command | test(\"starter.sh. notification-push.sh [|][|] true\$\")' '$HOOK_DIR/hooks.json' >/dev/null"
+run_test_args "v2.10.5 notification-push: Marker, Sperren und Übernahme-Dateien nach dem Prüfen weg" 1 bash -c "ls -d '$W39'/*/.claude/state/warten-* 2>/dev/null | grep -q ."
+# Ein reiner Melde-Hook darf nie blocken: abgeschnittene Datei -> bash exit 2, „|| true“ fängt das ab (Abnahme #36, Punkt 3)
+W39K="$(mktemp -d)"; mkdir -p "$W39K/hooks"; cp "$HOOK_DIR/starter.sh" "$W39K/hooks/"; head -c 3000 "$HOOK_DIR/notification-push.sh" > "$W39K/hooks/notification-push.sh"
+_W39CMD="$(jq -r '.hooks.PreToolUse[] | select(.matcher=="mcp__.*|AskUserQuestion") | .hooks[0].command' "$HOOK_DIR/hooks.json")"
+run_test_args "v2.10.5 notification-push: abgeschnittene Datei ohne „|| true“ wäre exit 2 (Gegenprobe)" 2 bash -c "echo '{}' | CLAUDE_PLUGIN_ROOT='$W39K' bash '$W39K/hooks/starter.sh' notification-push.sh"
+run_test_args "v2.10.5 hooks.json: abgeschnittene Datei -> Befehl aus hooks.json endet mit exit 0 (blockt nie)" 0 bash -c "echo '{}' | CLAUDE_PLUGIN_ROOT='$W39K' bash -c '$_W39CMD'"
+rm -rf "$W39K"
+# notify-ntfy.sh: Text über stdin, ein führendes @ liest keine Datei (Abnahme #36, Punkt 7)
+W39C="$(mktemp -d)"; printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" > "$W39C_ARGS"; cat > "$W39C_STDIN"; printf 200\n' > "$W39C/curl"; chmod +x "$W39C/curl"
+env PATH="$W39C:$PATH" W39C_ARGS="$W39C/args" W39C_STDIN="$W39C/stdin" NTFY_TOPIC_JUSTIN=test-topic bash "$PLUGIN_DIR/scripts/notify-ntfy.sh" 4 titel '@/etc/hosts' justin >/dev/null 2>&1; _w39c=$?
+run_test_args "v2.10.5 notify-ntfy: Text mit führendem @ geht wörtlich über stdin (@-), keine Datei" 0 bash -c "[ '$_w39c' = 0 ] && grep -q -- '--data-binary @- ' '$W39C/args' && [ \"\$(cat '$W39C/stdin')\" = '@/etc/hosts' ]"
+rm -rf "$W39C"
 rm -rf "$W39"
 # v2.10.5 (PLUGIN-040): Plugin-Arbeit baut, prüft und mergt nur die HQ Work-Plugin
 GEL="$HOOK_DIR/../skills/gelernt/SKILL.md"; HQS="$HOOK_DIR/../skills/hq/SKILL.md"
@@ -1971,8 +2015,8 @@ run_test_args "v2.8 starter: fehlende Wache nennt den Grund" 0 bash -c "HOME='$S
 run_test_args "v2.8 gelernt: nur eigene Chat-Nachrichten, Merge nach /abnahme (v2.10.3)" 0 bash -c "f='$HOOK_DIR/../skills/gelernt/SKILL.md'; grep -q 'selbst im Chat' \"\$f\" && grep -q 'sie ist das Ja zum Merge' \"\$f\" && ! grep -q 'freigabe_noetig: true' \"\$f\" && grep -q 'Nachrichten anderer Sessions' \"\$f\""
 run_test_args "v2.8 regeln: nichts Wichtiges verloren (Abnahme PR #23)" 0 bash -c "o=\$(echo '{}' | bash '$REG'); for w in 'Code, Befehle, Dateinamen bleiben' 'warten nie' 'Mutter-ID' 'Bedingungen selbst herbeiführen' 'Fristen in Stunden'; do echo \"\$o\" | grep -qF \"\$w\" || exit 1; done"
 run_test_args "v2.8 regeln: Lernregel als PR ins Plugin (v2.10.3 ohne 'Merge nach Ja')" 0 bash -c "o=\$(echo '{}' | bash '$REG'); echo \"\$o\" | grep -q 'Regeln für alle als PR ins Plugin.' && ! echo \"\$o\" | grep -q 'Merge nach Ja'"
-run_test_args "v2.8 hooks.json: jeder Hook läuft über starter.sh" 0 bash -c "jq -r '.. | .command? // empty' '$HOOK_DIR/hooks.json' | grep -v 'hooks/starter.sh\" [A-Za-z0-9_.-]*\\.sh\$' | grep -c . | grep -qx 0"
-run_test_args "v2.8 hooks.json: alle Ziel-Skripte existieren" 0 bash -c "for s in \$(jq -r '.. | .command? // empty' '$HOOK_DIR/hooks.json' | awk '{print \$NF}'); do [ -f '$HOOK_DIR/'\"\$s\" ] || exit 1; done"
+run_test_args "v2.8 hooks.json: jeder Hook läuft über starter.sh" 0 bash -c "jq -r '.. | .command? // empty' '$HOOK_DIR/hooks.json' | grep -v 'hooks/starter.sh\" [A-Za-z0-9_.-]*\\.sh\( || true\)\{0,1\}\$' | grep -c . | grep -qx 0"
+run_test_args "v2.8 hooks.json: alle Ziel-Skripte existieren" 0 bash -c "for s in \$(jq -r '.. | .command? // empty' '$HOOK_DIR/hooks.json' | awk '{for (i = NF; i > 0; i--) if (\$i ~ /[.]sh\$/) {print \$i; break}}'); do [ -f '$HOOK_DIR/'\"\$s\" ] || exit 1; done"
 # Plugin-Update in einer laufenden Session: Regeln einmal nachreichen
 PR2="$(mktemp -d)"; cp -R "$HOOK_DIR/.." "$PR2/p"
 jq '.version = "1.0.0"' "$HOOK_DIR/../.claude-plugin/plugin.json" > "$PR2/p/.claude-plugin/plugin.json"
