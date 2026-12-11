@@ -1,9 +1,9 @@
 ---
 name: reviewer
 description: Drift-Detection auf Abruf. Nutze bei langen Sessions oder vor dem Commit-Zeitpunkt, um zu prüfen ob die Session vom Ticket abweicht, Decision-Blocks fehlen oder Anti-Patterns auftauchen.
-tools: Read, Bash, Grep, Glob
+tools: Read, Grep, Glob
 model: sonnet
-effort: medium
+maxTurns: 20
 color: purple
 ---
 

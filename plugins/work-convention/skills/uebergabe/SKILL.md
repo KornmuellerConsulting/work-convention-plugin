@@ -2,6 +2,7 @@
 name: uebergabe
 description: "Übergabe schreiben: an den anderen Co-Founder (Justin bzw. Patrick) über den im Projekt vereinbarten Kanal (z. B. Übergabe-Issue oder Slack) oder an eine andere Session per send_message mit vollständigem Brief. Nutzen bei „Übergabe“, „übergib an Patrick“, „übergib an Justin“, „gib das an Session X ab“, „Patrick soll weitermachen“, „Justin soll weitermachen“, „ich höre hier auf“."
 argument-hint: "<partner | session-name/-id> [thema]"
+disable-model-invocation: true
 ---
 
 # Übergabe

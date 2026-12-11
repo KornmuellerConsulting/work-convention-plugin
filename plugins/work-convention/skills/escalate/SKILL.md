@@ -2,6 +2,7 @@
 name: escalate
 description: "Manuelle Eskalation. Argument bestimmt den Layer: 2 = Solver-Subagent, 3 = beide Co-Founder pingen (ntfy + Slack), reset = Zähler und Flags löschen. Nutzen bei „eskalieren“, „Solver aktivieren“, „Layer 3“, oder wenn der Solver nach 3 Hypothesen scheitert."
 argument-hint: "<2|3|reset> [grund]"
+disable-model-invocation: true
 ---
 
 # /escalate $ARGUMENTS

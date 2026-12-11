@@ -2,6 +2,7 @@
 name: hq
 description: "HQ-Session für ein Projekt einrichten, fortsetzen oder an eine frische HQ übergeben (/hq <projekt> [wechsel]). Legt HQ.md im HQ-Worktree an oder liest sie, setzt den Session-Namen (Anzeigename wie „HQ Vetting und Plattformen“) und die Sprachrohr-Regeln. NICHT von selbst aufrufen – nur wenn der Mensch /hq tippt oder in eigenen Worten um einen HQ-Wechsel bittet („wir switchen“, „neue HQ“), wenn der Hook hq-kontext einen HQ-Wechsel anstößt (dann mit `<projekt> wechsel`) oder wenn ein HQ-Wechsel-Brief es ausdrücklich verlangt."
 argument-hint: "<projekt> [wechsel]"
+disable-model-invocation: true
 ---
 
 # /hq $ARGUMENTS

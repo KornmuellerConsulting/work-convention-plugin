@@ -1,6 +1,7 @@
 ---
 name: aufraeumen
 description: "Claude-Sessions und Seitenleiste aufräumen: Bestand aufnehmen (lokale Sessions, Konto-Kopien auf claude.ai/code, geplante Aufgaben), Lagebild zeigen, Plan in Gruppen vorlegen, nur nach Ja je Gruppe archivieren/löschen. Nutzen bei „Seitenleiste ist voll“, „Sessions aufräumen“, „Claude ordnen“, „ich hab keinen Überblick mehr über meine Sessions“."
+disable-model-invocation: true
 ---
 
 # Sessions und Seitenleiste aufräumen
