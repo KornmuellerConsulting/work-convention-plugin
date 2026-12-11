@@ -9,6 +9,27 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.5] — 2026-12-11
 
+### Behoben: Merge-Wache, Leser mit Tiefen- und Zeitgrenze, fail-closed (PLUGIN-036)
+- **Befund (Security #34):** Verschachteltes `$( … )` machte den Leser stark überlinear langsam: D=1000 15 s, D=3000 354 s, ein direkter Merge mit 5 KB Zusatz 65 s (bei uns gemessen 92 s). Ab etwa 4000 Ebenen stürzte awk ab. `hooks.json` setzte kein `timeout`.
+- **Gemessen, was Claude Code bei einem Hook-Timeout tut** (2.1.332, Wegwerf-Plugin, Hook blockt erst nach 8 s, `timeout: 2`): Das Debug-Log meldet „timed out after 2000ms … cancelled“, und **der Befehl lief**. Ein Timeout ist also fail-open. Die Kontrolle ohne Verzögerung blockte.
+- **Leser:**
+  - Über 16 Ebenen `$( … )` bricht er ab (`GRENZE=1`) und gibt sofort aus, ohne weitere Auswertung.
+  - Zwei quadratische Muster auf langen Wörtern sind entschärft: `base()` mit `sub(/.*\//)` ohne `/` und `ghtok()` mit `sub(/^.*…/)`. Eine 60-KB-Erwähnung brauchte vorher 5,6 s, jetzt 0,15 s.
+- **Wache:**
+  - Der Leser läuft mit harter Zeitgrenze (`perl -e alarm`, Standard 5 s, `WORK_CONVENTION_LESER_SEKUNDEN`).
+  - Fällt er aus (über 64 KB, Absturz, Zeitgrenze, zu tief), blockt die Wache, sobald ein gh-artiges Wort (auch angeklebt), das Merge-Wort oder `git … -O/--op` im Befehl steht (fail-closed).
+  - Ein Test aus v2.5 („>64 KB mit merge unberührt“) erwartet deshalb jetzt einen Block.
+- **`hooks.json`:** `"timeout": 30` für den Bash-PreToolUse-Hook. Das Feld ist gültig: Mit dem Repo-Plugin meldet Claude Code dieselbe Zahl registrierter Hooks (27 aus 18 Plugins, das Repo überlagert die installierte 2.10.4) und keinen Ladefehler.
+- **Getestet:**
+  - 12 Zeittests im Runner, alle Block-Fälle unter 1 s:
+    - D=1000, D=1700 mit direktem Merge, D=5000 (Absturz-Fall), D=20000, D=60 mit 50 KB;
+    - 16 300 git-Wörter, über 64 KB mit `-Ogh`;
+    - frei bleiben eine 60-KB-Erwähnung, D=3000 ohne gh und `git status`;
+    - ein hängender Leser (awk schläft) wird nach 2 s beendet: blockt mit gh/merge, frei ohne.
+  - Gegenprobe gegen 39ad526: nest-1000 16,96 s → 0,10 s; D=1700 mit Merge 91,90 s → 0,11 s; 60-KB-Erwähnung 5,64 s → 0,15 s.
+  - Repro-Lauf über 1872 Fälle: unverändert, 0 Fehlalarme.
+- Version bleibt 2.10.5 (Reparatur im selben PR wie PLUGIN-035).
+
 ### Behoben: Merge-Wache, `git grep -O` und andere git-Programmstarter (PLUGIN-035)
 - **Befund (Security #33, Runde 2):** `git grep -O'gh pr merge 7' x` war in 2.10.3 und 2.10.4 frei und startete den Merge in bash, zsh und der Claude-Code-zsh: `git grep` öffnet die Trefferdateien mit dem Programm aus `-O`. Der Leser sah `-Ogh` als ein Wort, also weder `gh` noch eine Erwähnung. Nur die Form über `sh -c` blockte.
 - **Regel A, blockt immer (auch ohne Erwähnung):** `git grep` mit `-O`, `-O<cmd>`, gebündelt (`-iO…`), `--open-files-in-pager[=…]` und Abkürzungen (`--op=…`). Das gilt auch hinter `git -C`/`-c`/`--no-pager`, hinter `env`/`command`/`xargs`, bei einem Alias aus `-c alias.*` und bei einem Unterbefehl als Variable. Dafür liest die Wache jetzt jeden Befehl mit dem Wort `git`, nicht mehr nur Befehle mit `gh` oder `merge`.

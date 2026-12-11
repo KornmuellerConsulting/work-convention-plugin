@@ -9,6 +9,7 @@
 # ; & && || | ( ) und Zeilenumbrüche als Trenner.
 #
 # Ausgabe (KEY=wert je Zeile), immer mit OK=1 am Ende:
+#   GRENZE   1 = Leser hat abgebrochen (über 16 Ebenen $( … ), PLUGIN-036) – fail-closed
 #   UNTERM   1 = Anführungszeichen/Klammer/Here-Doc nicht geschlossen
 #   MERGES   Zahl der Teilbefehle der Form  gh [Flags] pr [Flags] merge …
 #   MENTION  1 = Merge in anderer Form (eval, bash -c, env, xargs, sudo,
@@ -46,6 +47,8 @@ END {
   RECHEN_T = 0                     # Rechenauswertung, vom Leser gesehen (nicht in '…'/<<'E')
   NEULESEN_T = 0                   # zsh ${(e)…}
   tok(1, 0, 0, 0)
+  # PLUGIN-036: abgebrochen (zu tief) – keine Auswertung mehr, die Wache blockt fail-closed.
+  if (GRENZE) { print "GRENZE=1"; print "UNTERM=1"; print "OK=1"; exit }
   analyse()
 }
 
@@ -133,6 +136,10 @@ function subst(i, L,   nx, j, d, e, lvl, end) {
 }
 # Liest ab i; stop = 1: bis zur schließenden ) einer $( … ). Liefert die Position danach.
 function tok(i, L, depth, stop,    ch, nx, d, e, closed, op) {
+  # PLUGIN-036: Tiefengrenze. Verschachteltes $( … ) wuchs stark überlinear (9 KB: 354 s) und
+  # ließ awk ab ~4000 Ebenen abstürzen. Über 16 Ebenen bricht der Leser ab (GRENZE=1); die
+  # Wache blockt dann bei gh/merge (fail-closed).
+  if (L > 16 || depth > 256) { GRENZE = 1; UNTERM = 1; return N + 1 }
   Win[L] = 0; Cc[L] = 0; Sep[L] = "^"; Rd[L] = 0; HDn[L] = 0; Dp[L] = depth
   while (i <= N) {
     ch = substr(S, i, 1)
@@ -225,7 +232,8 @@ function tok(i, L, depth, stop,    ch, nx, d, e, closed, op) {
 }
 
 # ---------- Auswertung ------------------------------------------------------
-function base(t) { sub(/.*\//, "", t); return t }
+# PLUGIN-036: sub(/.*…/) ohne Treffer ist in BWK-awk quadratisch – nur bei vorhandenem Zeichen
+function base(t) { if (index(t, "/")) sub(/.*\//, "", t); return t }
 function isassign(t) { return t ~ /^[A-Za-z_][A-Za-z0-9_]*=/ }
 function nassign(c,   k) { k = 0; while (k < C_nw[c] && isassign(CW[c, k + 1])) k++; return k }
 function isgh(c, k) { return k <= C_nw[c] && CF[c, k] !~ /[$g]/ && base(CW[c, k]) == "gh" }
@@ -292,7 +300,8 @@ function befehlswort(c, w0,   k, t, hulle) {
 function isfalse(v) { return v ~ /^(0|f|F|false|FALSE|False)$/ }
 # gh-artiges Token in freiem Text: "/usr/bin/gh", "=gh", "(gh", "gh;" …
 function ghtok(t) {
-  sub(/[^A-Za-z0-9_.-]+$/, "", t); sub(/^.*[^A-Za-z0-9_.-]/, "", t)
+  if (t !~ /gh/) return 0          # PLUGIN-036: schnell, sub(/^.*…/) ist auf langen Wörtern quadratisch
+  sub(/[^A-Za-z0-9_.-]+$/, "", t); if (t ~ /[^A-Za-z0-9_.-]/) sub(/^.*[^A-Za-z0-9_.-]/, "", t)
   return t == "gh" || t ~ /^-[A-Za-z0-9]*gh$/   # PLUGIN-035: -Ogh, -xgh, -ugh
 }
 function clean(t) { sub(/[^A-Za-z0-9_.=\/-]+$/, "", t); return t }
@@ -444,6 +453,7 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
   if (HASMERGE && NEULESEN && HASGH) MENTION = 1
   # PLUGIN-033 (R3-3): offene Umleitung bzw. zsh-Zahlenbereich <a-b> + gh/Merge-Wort
   if ((RD_OFFEN || S ~ /<[0-9]*-[0-9]*>/) && (HASMERGE || HASGH)) MENTION = 1
+  print "GRENZE=" (GRENZE ? 1 : 0)
   print "UNTERM=" UNTERM; print "MERGES=" MERGES; print "MENTION=" MENTION
   print "POSITIV=" positiv()
   # PLUGIN-035 (Security #34 M1): Text, den eine Shell neu liest oder ausführt (bash -c, eval,

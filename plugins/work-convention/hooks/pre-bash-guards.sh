@@ -227,6 +227,12 @@ if grep -qiE 'merge|(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)|(^|[^[:alnum:]_.-])
        && grep -qE '(^|[^[:alnum:]_-])merge([^[:alnum:]_-]|$)' <<<"$NACKT"; then
       GH_NAH=1
     fi
+    # PLUGIN-036: fail-closed, wenn der Leser ausfällt (über 64 KB, Absturz, Zeitgrenze, zu tief):
+    # blocken, sobald ein gh-artiges Wort (auch angeklebt), das Merge-Wort oder git … -O/--op steht.
+    FC=""
+    if grep -qiE '(^|[^[:alnum:]_.-])(-[[:alnum:]]*)?gh([^[:alnum:]_.-]|$)|(^|[^[:alnum:]_-])merge([^[:alnum:]_-]|$)' <<<"$NACKT"; then FC=1
+    elif grep -qE '(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|-)' <<<"$NACKT" && grep -qE '(^|[^[:alnum:]_.-])(-[[:alnum:]]*O|--op)' <<<"$NACKT"; then FC=1
+    fi
     if grep -qE 'pulls/[^/[:space:]]+/merge([^[:alnum:]_-]|$)|pulls/[^/[:space:]]+/[^[:space:]]*[$`]|mergePullRequest|enablePullRequestAutoMerge|enqueuePullRequest' <<<"$NACKT"; then
       GRUND="Merge über die GitHub-API (…/pulls/<nr>/merge, mergePullRequest, enqueuePullRequest) ist gesperrt – nur gh pr merge mit Abnahme."
     elif grep -qE '(^|[^[:alnum:]_])function[[:space:]]+gh([^[:alnum:]_.-]|$)|(^|[^[:alnum:]_.-])gh[[:space:]]*\([[:space:]]*\)' <<<"$NACKT"; then
@@ -235,21 +241,26 @@ if grep -qiE 'merge|(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)|(^|[^[:alnum:]_.-])
       # Roher JSON-Input: \n/\t zerstören Wortgrenzen -> ohne Grenzen prüfen.
       [ -n "$GH_ROH" ] && GRUND="jq fehlt – das Merge-Tor kann nicht prüfen und blockt (brew install jq bzw. apt-get install jq)."
     elif [ "${#CMD}" -gt 65536 ]; then
-      # Sehr lange Befehle liest der Leser zu langsam (Hook-Timeout = offen).
-      [ -n "$GH_NAH" ] && GRUND="Befehl über 64 KB mit gh und merge – Merge als eigenen, kurzen Befehl ausführen."
+      # Sehr lange Befehle liest der Leser zu langsam (Hook-Timeout = offen) – fail-closed.
+      [ -n "$FC" ] && GRUND="Befehl über 64 KB mit gh, merge oder git … -O – Merge-Tor blockt sicherheitshalber (PLUGIN-036). Als eigenen, kurzen Befehl ausführen."
     else
       PRUEFEN=1
     fi
 
-    OK=""; UNTERM=0; MERGES=0; MENTION=0; POSITIV=0; GITEXEC=0; M_DEPTH=0; UNSAFE=0; GLOB=0; FDR=0; ASSIGN_OTHER=0
+    OK=""; GRENZE=0; UNTERM=0; MERGES=0; MENTION=0; POSITIV=0; GITEXEC=0; M_DEPTH=0; UNSAFE=0; GLOB=0; FDR=0; ASSIGN_OTHER=0
     GHREPO=""; GHREPO_F=""; PR_NR=""; PR_F=""; REPO=""; REPO_F=""; MATCH=""; MATCH_F=""
     AUTO=0; ADMIN=0; DISABLE_AUTO=0; ERW=0; STRENG=0; CDS=""
     if [ -n "$PRUEFEN" ]; then
       AWK_PROG="$(dirname "${BASH_SOURCE[0]}")/merge-tor.awk"
+      # PLUGIN-036: harte Zeitgrenze um den Leser (macOS hat kein timeout). Läuft sie ab,
+      # fehlt OK=1 und der Notfallweg blockt bei gh/merge (fail-closed).
+      _SEK="${WORK_CONVENTION_LESER_SEKUNDEN:-5}"; case "$_SEK" in ''|*[!0-9]*) _SEK=5 ;; esac
+      _ZEIT=""; command -v perl >/dev/null 2>&1 && _ZEIT="perl -e alarm($_SEK);exec(@ARGV) --"
       while IFS= read -r _z; do
         _w="${_z#*=}"
         case "$_z" in
           OK=*) OK="$_w" ;;              UNTERM=*) UNTERM="$_w" ;;
+          GRENZE=*) GRENZE="$_w" ;;
           MERGES=*) MERGES="$_w" ;;      MENTION=*) MENTION="$_w" ;;
           POSITIV=*) POSITIV="$_w" ;;     GITEXEC=*) GITEXEC="$_w" ;;
           M_DEPTH=*) M_DEPTH="$_w" ;;    UNSAFE=*) UNSAFE="$_w" ;;
@@ -265,13 +276,15 @@ if grep -qiE 'merge|(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)|(^|[^[:alnum:]_.-])
           CD=*) CDS="$CDS
 $_w" ;;
         esac
-      done < <(printf '%s' "$CMD" | LC_ALL=C awk -f "$AWK_PROG" 2>/dev/null)
+      done < <(printf '%s' "$CMD" | LC_ALL=C $_ZEIT awk -f "$AWK_PROG" 2>/dev/null)
       PLATZHALTER=""
       [ "$GLOB" = 1 ] && PLATZHALTER=1
       case "$PR_F$REPO_F$MATCH_F$GHREPO_F" in *'~'*) PLATZHALTER=1 ;; esac
       if [ "$OK" != 1 ]; then
         PRUEFEN=""
-        [ -n "$GH_NAH" ] && GRUND="Befehl nicht lesbar (merge-tor.awk fehlt oder scheitert) – Merge-Tor blockt sicherheitshalber."
+        [ -n "$FC" ] && GRUND="Befehl nicht lesbar (merge-tor.awk fehlt, scheitert oder braucht über ${_SEK:-5} s) – Merge-Tor blockt sicherheitshalber (PLUGIN-036)."
+      elif [ "$GRENZE" = 1 ] && [ -n "$FC" ]; then
+        GRUND="Befehl zu tief verschachtelt (über 16 Ebenen \$( … )) – der Leser bricht ab, Merge-Tor blockt sicherheitshalber (PLUGIN-036)."
       elif [ "$UNTERM" = 1 ] && [ -n "$GH_NAH" ]; then
         GRUND="Anführungszeichen, Klammer oder Here-Doc nicht geschlossen – Merge-Befehl nicht eindeutig."
       elif [ "$GITEXEC" = 1 ]; then

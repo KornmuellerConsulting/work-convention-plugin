@@ -1037,7 +1037,7 @@ run_test_stdin "v2.5 review N1: brew install gh unberuehrt" 0 "$GUARDS" "$(cmd_j
 run_test_stdin "v2.5 review N1: Schleife mit gh pr view \$p unberuehrt" 0 "$GUARDS" "$(cmd_json 'for p in 1 2; do gh pr view $p --json state; done')" "${TOR_ENV[@]}"
 run_test_stdin "v2.5 review N2: gh api pulls/\$N lesen unberuehrt" 0 "$GUARDS" "$(cmd_json 'gh api repos/Acme/Widget/pulls/$N --jq .mergeable_state')" "${TOR_ENV[@]}"
 LANG_TEXT="$(printf 'x%.0s' $(seq 1 70000))"
-run_test_stdin "v2.5 review: >64 KB mit 'github' + merge im Text unberuehrt" 0 "$GUARDS" "$(cmd_json "echo github $LANG_TEXT; git ""merge main")" "${TOR_ENV[@]}"
+run_test_stdin "v2.5 review: >64 KB mit merge-Wort blockt seit PLUGIN-036 (fail-closed)" 2 "$GUARDS" "$(cmd_json "echo github $LANG_TEXT; git ""merge main")" "${TOR_ENV[@]}"
 run_grund "v2.5 review: >64 KB mit gh+merge blockt" "64 KB" "$(cmd_json "echo $LANG_TEXT; $MERGE_OK 42")" "${TOR_ENV[@]}"
 run_test_stdin "v2.5 review: >64 KB ohne gh-Merge unberuehrt" 0 "$GUARDS" "$(cmd_json "echo $LANG_TEXT")" "${TOR_ENV[@]}"
 # Parser = Shell: Was die Wache an gh pr view gibt, muss zu dem passen, was
@@ -1739,6 +1739,39 @@ for _c in "git fetch && git rebase origin/main && gh pr checks 34" "git clean -f
 done
 # Grenze: mehr als 20 git-Wörter
 run_grund "PLUGIN-035 blockt: mehr als 20 git-Wörter" "Mehr als 20 git-Wörter" "$(cmd_json "git status; : $(printf 'git %.0s' $(seq 1 25))")" "${TOR_ENV[@]}"
+# ---------- PLUGIN-036: Leser mit Tiefen- und Zeitgrenze, fail-closed ----------
+echo ""
+echo "═══ PLUGIN-036 Merge-Wache: Tiefen- und Zeitgrenze ═══"
+_p36_zeit() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
+_p36() {   # $1 Name, $2 erwarteter Exit, $3 Befehl, $4 Höchstzeit (s), weitere: env
+  local name="$1" want="$2" c="$3" max="$4" t0 t1 rc dt; shift 4
+  skip "PLUGIN-036: $name" && return 0
+  t0=$(_p36_zeit); cmd_json "$c" | env "${TOR_ENV[@]}" "$@" bash "$GUARDS" >/dev/null 2>&1; rc=$?; t1=$(_p36_zeit)
+  dt=$(perl -e "printf '%.2f', $t1 - $t0")
+  if [ "$rc" = "$want" ] && perl -e "exit(!($dt < $max))"; then report "PLUGIN-036: $name (exit $rc, ${dt} s < ${max} s)" ok ok
+  else report "PLUGIN-036: $name" "exit $want unter $max s" "exit $rc nach $dt s"; fi
+}
+_p36_nest() { local i o="" z=""; for ((i = 0; i < $1; i++)); do o="$o\$("; z="$z)"; done; printf '%s' "$o$2$z"; }
+# DoS-Fälle aus Security #34 (exp/dos): verschachteltes $( … ) – vorher 15–354 s bzw. Absturz
+_p36 "D=1000 nach git grep -O" 2 "git grep -O'gh pr $_P33MW 7' x; : $(_p36_nest 1000 a)" 10
+_p36 "D=1700 + direkter Merge (vorher 65 s)" 2 "$MERGE 7; : $(_p36_nest 1700 a)" 10
+_p36 "D=5000 Absturz-Fall, Merge im toten Zweig" 2 "git grep -O'gh pr $_P33MW 7' x; if false; then : $(_p36_nest 5000 a); fi" 10
+_p36 "D=20000 (60 KB)" 2 "$MERGE 7; : $(_p36_nest 20000 a)" 10
+_p36 "D=60 mit 50 KB Text und gh" 2 "$MERGE 7; : $(_p36_nest 60 "$(head -c 50000 /dev/zero | tr '\0' a)")" 10
+_p36 "D=3000 ohne gh/merge bleibt frei" 0 ": $(_p36_nest 3000 a)" 10
+# M3 und Länge: 16 300 git-Wörter (vorher 78 s), 66 KB mit gh
+_p36 "16 300 git-Wörter (65 KB)" 2 "$(printf "git grep -O'gh pr %s 7' x; : %s" "$_P33MW" "$(printf 'git %.0s' $(seq 1 16300))" | head -c 65000)" 10
+_p36 "über 64 KB mit angeklebtem gh" 2 "git grep -O'gh pr $_P33MW 7' x #$(head -c 66000 /dev/zero | tr '\0' a)" 10
+_p36 "60 KB Erwähnung bleibt frei und schnell" 0 "echo 'gh pr $_P33MW 7 $(head -c 60000 /dev/zero | tr '\0' b)'" 3
+_p36 "normaler Befehl" 0 "git status" 2
+# Zeitgrenze: ein hängender Leser (awk schläft) wird nach WORK_CONVENTION_LESER_SEKUNDEN beendet
+P36A="$(mktemp -d)"; printf '#!/bin/bash\nexec sleep 30\n' > "$P36A/awk"; chmod +x "$P36A/awk"
+if command -v perl >/dev/null 2>&1; then
+  _p36 "hängender Leser + gh/merge blockt nach Zeitgrenze" 2 "$MERGE 7" 6 PATH="$P36A:$TOR_PATH" WORK_CONVENTION_LESER_SEKUNDEN=2
+  _p36 "hängender Leser ohne gh/merge bleibt frei" 0 "git status" 6 PATH="$P36A:$TOR_PATH" WORK_CONVENTION_LESER_SEKUNDEN=2
+fi
+rm -rf "$P36A"
+run_test_args "PLUGIN-036: hooks.json setzt timeout für die Bash-Wache (über der Lesergrenze)" 0 bash -c "jq -e '[.hooks.PreToolUse[] | select(.matcher == \"Bash\") | .hooks[] | select(.command | test(\"pre-bash-guards\")) | .timeout] | .[0] >= 20' '$HOOK_DIR/hooks.json' >/dev/null"
 rm -rf "$P35"
 rm -rf "$TOR" "$FREMD"
 

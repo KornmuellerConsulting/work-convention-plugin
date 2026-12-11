@@ -70,7 +70,7 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.10.5** (2026-12-11) — Merge-Wache: `git grep -O…`/`--open-files-in-pager` blockt immer (startet ein beliebiges Programm), git mit Programmstartern (`-c`, `-x`, `--exec`, difftool, rebase, bisect …) blockt zusammen mit „gh … pr“ (PLUGIN-035, Reparatur einer live offenen Lücke).
+**v2.10.5** (2026-12-11) — Merge-Wache: `git grep -O…`/`--open-files-in-pager` blockt immer (startet ein beliebiges Programm), git mit Programmstartern (`-c`, `-x`, `--exec`, difftool, rebase, bisect …) blockt zusammen mit „gh … pr“ (PLUGIN-035, Reparatur einer live offenen Lücke). Leser mit Tiefengrenze (16 Ebenen) und harter Zeitgrenze (5 s, perl alarm), fail-closed bei gh/merge; `hooks.json` setzt `timeout: 30` – ein Hook-Timeout lässt in Claude Code durch (gemessen) (PLUGIN-036).
 
 Davor **v2.10.4** (2026-12-11) — Merge-Wache mit Positivliste statt Shell-Nachbau (PLUGIN-033): Eine Erwähnung des PR-Merge-Befehls ist nur frei, wenn der ganze Befehl einer festen Form entspricht (Datenbefehle, `'…'`, `<<'EOF'`, Kommentarzeilen, keine Sonderzeichen sonst). Commit- und PR-Texte mit Erwähnung über `git commit -F - <<'EOF'` bzw. `--body-file - <<'EOF'`. Dazu geschlossen: zsh `<0-1>`, maskiertes gh und `$G` in ausgeführtem Text. Texte zu Freigabe und Herkunft geschärft (PLUGIN-034): Regelblock nennt beide Ja-Fälle, Abnahme nimmt „Merge = Scharfschalten“ im Zweifel an, Security meldet destruktive Migrationen immer, „im Zweifel mit HQ“.
 

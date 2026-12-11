@@ -55,7 +55,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" pre-bash-guards.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" pre-bash-guards.sh",
+            "timeout": 30
           }
         ]
       },
