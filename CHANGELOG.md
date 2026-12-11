@@ -7,6 +7,15 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.11.0] — 2026-12-11
+
+### Changed: „Claude wartet“ erst nach 5 Minuten, ntfy an Patrick nur noch dafür (PLUGIN-041)
+Patrick 11.12.2026 (ntfy-App voller Spam): „Hau alles raus, außer irgendwo ein Button, dass ich meine Länderprüfung machen kann, und wenn irgendeine Session länger als 5 Minuten auf mich wartet, dann möchte ich eine Notification haben.“ Gegenstück im apps-Repo: KCHQ-104 (Erlaubt-Liste je Person in `apps/kchq/kchq/push_filter.py`).
+- **`hooks/notification-push.sh`:** neue Einstellung `push_nach_minuten` (0–120). Ohne Einstellung gilt für Operator `patrick` 5, für alle anderen 0 (sofort, wie bisher; Justin unverändert). Mit Verzögerung zählen nur echte Wartestellen (`permission_prompt`, `elicitation_dialog`, `elicitation_url_dialog`, `agent_needs_input`), nicht `idle_prompt` am Turn-Ende. Der async-Hook schläft die Zeit ab (Claude Code erzwingt bei laufenden async-Hooks kein `timeout`) und pusht nur, wenn das Transkript der Session in der Zeit nicht gewachsen ist; 15 s Anlaufzeit zählen nicht. Titel „Claude wartet seit 5 min: <Projekt> (<Typ>)“.
+- **`scripts/notify-ntfy.sh`:** fünfter Parameter `art`. Personen in `NTFY_NUR_WARTEN` (Standard `patrick`, leer = niemand) bekommen nur noch `claude-wartet`. Blocker, Bestätigungen und Layer-3-Eskalation gehen an Patrick nur noch über Slack; Justin unverändert. `scripts/notify.sh` gibt die Art mit (`warten` → `claude-wartet`, sonst die Stufe).
+- `hooks.json` unverändert: wirkt ohne Neustart über `starter.sh`.
+- Tests: Block „v2.11 Warten nach 5 min“ im Test-Runner (Attrappen für notify.sh und curl).
+
 ## [2.10.4] — 2026-12-11
 
 ### Changed: Texte zu Freigabe und Herkunft geschärft (PLUGIN-034)

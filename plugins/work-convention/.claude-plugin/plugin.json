@@ -1,7 +1,7 @@
 {
   "name": "work-convention",
   "description": "Lean-Core Arbeitskonventionen für Kornmueller Consulting: model-gepinnte Subagents, selbstinstallierende git-Hooks, Secret/Prod-Guards, 3-Layer-Eskalation — bewusst ohne Idle-Kontext-Kosten.",
-  "version": "2.10.4",
+  "version": "2.11.0",
   "author": {
     "name": "Kornmueller Consulting",
     "email": "patrick@kornmueller-consulting.de"
@@ -76,6 +76,11 @@
       "title": "Push, wenn eine Session wartet",
       "description": "Push aufs Handy, sobald eine Session auf dich wartet (Rückfrage, Freigabe).",
       "default": true
+    },
+    "push_nach_minuten": {
+      "type": "string",
+      "title": "Push erst nach Minuten Warten",
+      "description": "Ganze Zahl 0–120: Push erst, wenn eine Session so viele Minuten auf dich wartet (Rechte-Abfrage, Rückfrage) und es in der Zeit nicht weitergeht. 0 = sofort. Leer: Patrick 5, alle anderen 0 (PLUGIN-041)."
     },
     "regeln_laden": {
       "type": "boolean",
