@@ -32,6 +32,6 @@ Danach den Subagent `solver` mit dem Problem starten. Er arbeitet diagnose-orien
 ## Reset
 ```bash
 S="${CLAUDE_PROJECT_DIR:-$(pwd)}/.claude/state"
-rm -f "$S/escalation-3fail.flag" "$S/solver-activated.flag" "$S/escalation-counter.state"
+rm -rf "$S/eskalation"; rm -f "$S/solver-activated.flag" "$S/escalation-3fail.flag" "$S/escalation-counter.state"
 ```
 Danach melden, dass Zähler und Flags zurückgesetzt sind.

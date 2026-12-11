@@ -39,7 +39,8 @@ fi
 
 CMD=$(j .tool_input.command); [ -n "$CMD" ] || exit 0
 # 1. Eskalation: ab 4 Fehlern in Folge erst den Solver-Subagent
-N=$(cat "$S/escalation-counter.state" 2>/dev/null); case "$N" in ''|*[!0-9]*) N=0 ;; esac
+SID=$(j .session_id); case "$SID" in ''|*[!A-Za-z0-9_-]*) SID=ohne-id ;; esac   # Zähler je Session, nicht je Projekt
+N=$(cat "$S/eskalation/$SID.zaehler" 2>/dev/null); case "$N" in ''|*[!0-9]*) N=0 ;; esac
 [ "$N" -ge 4 ] && [ ! -f "$S/solver-activated.flag" ] && block "$N Fehler in Folge – erst den Solver-Subagent aktivieren (Reset nur bewusst: /escalate reset)."
 # 2. Geheimnisse im Befehl (dazu Schlüsseldateien, Twilio-SID, Stripe pk_; gitleaks als zweite Stufe)
 geheim "$GEHEIM|pk_(live|test)_[A-Za-z0-9]{24,}|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|AC[a-f0-9]{32}" "$CMD" "Bash-Befehl"

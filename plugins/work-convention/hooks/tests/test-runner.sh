@@ -23,9 +23,11 @@ bash_in "echo '$KEY' > k";                   erwarte "Private Key blockt"       
 bash_in "psql prod -c 'DROP TABLE users'";   erwarte "DROP TABLE mit prod blockt"     2 "$(lauf guards.sh bash)"
 bash_in "psql -c 'DROP TABLE tmp'";          erwarte "DROP TABLE ohne prod frei"      0 "$(lauf guards.sh bash)"
 bash_in "rm -rf /data/abcref123";            erwarte "rm -rf mit Prod-Kennung blockt" 2 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_PROD_KENNUNGEN=x1,abcref123)"
-mkdir -p "$APP/.claude/state"; echo 4 > "$APP/.claude/state/escalation-counter.state"
-bash_in "ls";                                erwarte "4 Fehler ohne Solver blockt"    2 "$(lauf guards.sh bash)"
+mkdir -p "$APP/.claude/state/eskalation"; echo 4 > "$APP/.claude/state/eskalation/s-a.zaehler"
+EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-a"}');                                erwarte "4 Fehler ohne Solver blockt"    2 "$(lauf guards.sh bash)"
 touch "$APP/.claude/state/solver-activated.flag"; erwarte "mit Solver frei" 0 "$(lauf guards.sh bash)"
+rm -f "$APP/.claude/state/solver-activated.flag"; EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-b"}')
+erwarte "andere Session nicht gesperrt" 0 "$(lauf guards.sh bash)"
 rm -f "$APP/.claude/state/"*
 bash_in "supabase db push";                  erwarte "Migration nimmt Slot"           0 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_OPERATOR=justin)"
 erwarte "Slot gehört justin" justin "$(cat "$APP/.claude/state/migration.lock")"
@@ -83,14 +85,16 @@ TB "$G 5 --match-head-commit $A40";          erwarte "Tor-Repo: GitHub weg → G
 TB "$G 5 --admin";                           erwarte "Tor-Repo: --admin blockt weiter"  2 "$(MG)"
 
 echo "— post-tool-state.sh"
-EIN='{"hook_event_name":"PostToolUseFailure","tool_name":"Bash"}'
+rm -rf "$APP/.claude/state/eskalation"; EIN='{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","session_id":"s-a"}'
 lauf post-tool-state.sh >/dev/null; lauf post-tool-state.sh >/dev/null
 erwarte "zwei Fehler, still" "" "$(cat "$TMP/out")"
 lauf post-tool-state.sh >/dev/null
 enthaelt "dritter Fehler → Hinweis im Kontext" '"additionalContext"' "$(cat "$TMP/out")"
-erwarte "Zähler 3" 3 "$(cat "$APP/.claude/state/escalation-counter.state")"
-EIN='{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_response":{"stdout":"ok"}}'; lauf post-tool-state.sh >/dev/null
-erwarte "Erfolg setzt zurück" nein "$([ -f "$APP/.claude/state/escalation-counter.state" ] && echo ja || echo nein)"
+erwarte "Zähler 3" 3 "$(cat "$APP/.claude/state/eskalation/s-a.zaehler")"
+EIN='{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_response":{"stdout":"ok"},"session_id":"s-b"}'; lauf post-tool-state.sh >/dev/null
+erwarte "Erfolg in Session B lässt A bei 3" 3 "$(cat "$APP/.claude/state/eskalation/s-a.zaehler")"
+EIN='{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_response":{"stdout":"ok"},"session_id":"s-a"}'; lauf post-tool-state.sh >/dev/null
+erwarte "Erfolg in A setzt A zurück" nein "$([ -f "$APP/.claude/state/eskalation/s-a.zaehler" ] && echo ja || echo nein)"
 
 echo "— session-start.sh"
 EIN='{"source":"startup","cwd":"'"$APP"'"}'
@@ -199,7 +203,7 @@ install -m 755 "$ROOT/scripts/gh-je-owner.sh" "$TMP/wrap/gh"; echo "tok-kc" > "$
 git -C "$APP" remote add origin https://github.com/KornmuellerConsulting/x.git 2>/dev/null
 WG() { (cd "$APP" && env -u GH_TOKEN WC_GH_DIR="$TMP/tok" PATH="$TMP/wrap:$TMP/echt:/usr/bin:/bin" gh "$@"); }
 erwarte "Repo der Org → Token der Org" "TOKEN=tok-kc" "$(WG api user)"
-erwarte "-R anderer Besitzer → normales Login" "TOKEN=keins" "$(WG pr view 1 -R endoapp/y)"
+erwarte "-R anderer Besitzer → normales Login" "TOKEN=keins" "$(WG pr view 1 -R anderer-besitzer/y)"
 erwarte "Repo-Token gewinnt vor Owner-Token" "TOKEN=tok-apps" "$(WG pr view 1 -R KornmuellerConsulting/apps)"
 chmod 644 "$TMP/tok/KornmuellerConsulting"; erwarte "Token-Datei ohne Rechte 600 wird nicht genutzt" "TOKEN=keins" "$(WG api user 2>/dev/null)"; chmod 600 "$TMP/tok/KornmuellerConsulting"
 erwarte "git-Helfer liefert das Org-Token" "password=tok-kc" "$(printf 'protocol=https\n\n' | WC_GH_DIR="$TMP/tok" bash "$ROOT/scripts/gh-je-owner.sh" git-credential KornmuellerConsulting get | tail -1)"
