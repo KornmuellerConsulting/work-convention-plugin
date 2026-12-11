@@ -18,7 +18,7 @@ Justin, 11.12.2026: „Ja, verschieben“. Die Prüflogik soll nicht mit jeder R
   - Das Skript findet den alten Ordner selbst: genau ein Worktree außer Haupt-Checkout und eigenem, mit `HQ.alt.md` derselben Projektkennung und ohne `HQ.md`, dessen Zeile 2 genau diesen Pfad nennt. Die Suche zählt Treffer ausdrücklich, ohne vom Rückgabewert einer `while`-Schleife abzuhängen.
   - Dann verschiebt es den **ganzen Ordner** per `mv` nach `~/.claude/backups/<projekt>-hq-alt-<zeit>/ordner` (`mkdir -m 700` ohne `-p`, nur auf demselben Laufwerk). Vorher kopiert es den Verwaltungsordner `.git/worktrees/<name>` (Reflog, Index) mit und hält den HEAD-Commit per `refs/hq-alt/<projekt>-hq-alt-<zeit>` erreichbar. Danach folgt `git worktree prune`. Nie `git worktree remove`, `clean` oder `reset`.
   - Den Branch löscht es nur, wenn er der Branch des Worktrees war und vollständig auf einem Remote liegt, und nur mit `git branch -d`. Vorher läuft `git fetch --prune` mit `GIT_TERMINAL_PROMPT=0`; scheitert es, gelten die vorhandenen Remote-Stände. Bei detached HEAD bleibt jeder Branch stehen.
-  - Abbruch ohne jede Änderung, wenn der Kandidat fehlt oder doppelt ist, Zeile 2 einen anderen Pfad nennt, ein weiterer Worktree im alten Ordner liegt oder er gesperrt ist, die Kennung fehlt oder ungültig ist oder es den Sicherungsordner schon gibt.
+  - Abbruch ohne jede Änderung, wenn der Kandidat fehlt oder doppelt ist, Zeile 2 einen anderen Pfad nennt, ein weiterer Worktree im alten Ordner liegt oder er gesperrt ist, die Kennung fehlt oder ungültig ist.
 - **Security-Review zu 8418194 (gelb):**
   - MUSS: HEAD, der gestagte Stand (`git stash create`) und jeder Commit aus dem Reflog des alten Worktrees stehen unter `refs/hq-alt/<sicherung>/` (`head`, `index`, `reflog/<sha>`). Vorher waren Index und Reflog nur als Dateien gesichert, und `git gc` hätte gestagte Inhalte sowie Commits, die nur im Reflog stehen, verworfen. Getestet mit `gc --prune=now`.
   - KANN: Abbruch, wenn der alte Ordner ein Symlink ist oder der Haupt-Checkout bzw. das git-Verzeichnis darin liegt.
@@ -26,6 +26,12 @@ Justin, 11.12.2026: „Ja, verschieben“. Die Prüflogik soll nicht mit jeder R
   - KANN: Das Laufwerk wird per `stat` geprüft, ein leerer Wert gilt als Fehler. Scheitert `mv` und liegt schon etwas in `ordner/`, löscht das Skript nichts.
   - KANN: `info` wird geprüft geschrieben. Scheitert `prune`, endet das Skript mit Fehler, und der nächste Aufruf setzt fort, statt einen zweiten Sicherungsordner anzulegen.
   - KANN: Sicherungen liegen in einem eigenen Ordner `~/.claude/backups/hq-alt/` (700). `aufraeumen` liest `find -print0`, löscht nur absolute Pfade mit genauem Namensmuster und räumt auch den alten Ort auf.
+- **Security-Delta zu 569751b (gelb):**
+  - MUSS: `git stash create` scheitert still bei Merge-Konflikt oder liegengebliebenem `index.lock`, gestagte Inhalte gingen dann nach `gc` verloren. Jetzt liest das Skript die kopierte Index-Datei (`GIT_INDEX_FILE=<Sicherung>/git-worktree/index git ls-files -s`) und hält jeden gestagten Blob, der nicht schon im HEAD-Baum liegt, als `refs/hq-alt/<sicherung>/blob/<sha>` fest, Konfliktstufen 1–3 eingeschlossen. Ist die Index-Kopie nicht lesbar, bricht es ab, und der Ordner bleibt stehen. Getestet mit Konflikt plus `gc --prune=now` und `index.lock` plus `gc --prune=now`.
+  - KANN: Ein liegengebliebener Lauf wird nur fortgesetzt, wenn `ordner=` **und** `head=` der Sicherung passen. Danach läuft die normale Suche weiter, ein echter Kandidat wird also trotzdem verschoben (Fall G2).
+  - KANN: `git fetch` läuft mit `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, damit auch per ssh keine Rückfrage kommt.
+  - Dabei gefunden: Zwei Läufe in derselben Sekunde brachen mit „Sicherungsordner nicht anlegbar“ ab. Jetzt bekommt der zweite einen Zähler (`…-2` bis `…-9`). Ein vorhandener Ordner wird nie mitbenutzt.
+  - Getestet: 7 neue Tests. Gegenprobe gegen 569751b: 8 rot (die 7 neuen plus der angepasste fetch-Test).
 - **`aufraeumen`:** löscht Sicherungen dieses Projekts, die älter als 30 Tage sind, samt ihrer `refs/hq-alt/`-Refs, und meldet jede gelöschte Sicherung („Inhalt nicht geprüft“). Zurückgespielt wird nie automatisch.
 - **Schritt 9 der alten HQ entfällt:** Offene Änderungen bleiben im Ordner und wandern mit in die Sicherung. Die alte HQ bereitet nur HQ.alt.md vor und archiviert sich. Lehnt die App das Archivieren wegen offener Änderungen ab, archiviert die neue HQ sie in 3a.
 - **Projektkennung:** Sie steht in Zeile 2 von HQ.md (`· Projekt: <projekt>`, in Wechsel, Vorbereiten und Vorlage). Das Skript liest und prüft sie (`^[a-z0-9][a-z0-9-]*$` mit `LC_ALL=C tr`), in Befehle wird nichts eingesetzt. `cp '<Übergabedatei>'` steht in einfachen Anführungszeichen.
@@ -68,6 +74,7 @@ Befund 11.12.2026: Eine abgekoppelte Unter-Session bekam die neue HQ-ID nicht, i
 - `skills/hq` Schritt 7: **vor** dem Abkoppeln die Umleit-Liste bilden, aus der Tabelle „Unter-Sessions“ in HQ.md **und** `list_sessions` mit `linked: true` vereinigt, ohne die neue HQ und ohne archivierte Sessions. Schritt 8 schreibt jeder Session dieser Liste.
 - 3a (neue HQ): Jede nicht archivierte Unter-Session aus der Tabelle bekommt die eigene ID mit „Nur die ID tauschen, nicht weitermelden.“, auch wenn die Vorgängerin es schon getan hat.
 - An der Abkoppel-Logik selbst ändert sich nichts.
+- **Security-Delta zu 569751b:** Umgeleitet wird nur an eigene Unter-Sessions. Eine Zeile der Tabelle allein reicht nicht mehr. Per `get_session` geprüft: nicht archiviert, Titel beginnt **nicht** mit „HQ “, und `parentSessionId`, `startedBy` oder `nestedUnder` ist eine HQ dieses Projekts (eigene ID, Vorgänger-ID oder eine frühere HQ mit dem Titel <Titel> bzw. „<Titel> (alt)“). Frühere HQs zählen mit, weil abgekoppelte Unter-Sessions ihre ursprüngliche Mutter behalten (am 11.12.2026 geprüft: `parentSessionId` plus `detached: true`, Mutter ist die Vor-Vorgängerin). Übersprungene kommen unter „Offene Punkte“. Das gilt für Schritt 7/8 und für 3a. Getestet: 2 neue Text-Tests, einer angepasst. Gegenprobe gegen 2787304: 3 rot.
 - **Getestet:** 3 Text-Tests (Liste aus beiden Quellen ohne Archivierte, Liste steht in Schritt 7 vor `detach_session`, Umleiten in 3a vor Schritt 4). Gegenprobe gegen 8418194: 3 rot.
 - **Nicht getestet:** ein echter Wechsel mit echten Sessions (`list_sessions`, `send_message` und `get_session` gibt es in Tests nicht).
 
@@ -77,6 +84,10 @@ Befund 11.12.2026: Die App gab der neuen HQ Work-Plugin den alten Ordner `hq-tes
 - Fehlt Zeile 2, ist sie ein Platzhalter (`<branch>`) oder unlesbar, oder ist HEAD detached, lädt er wie bisher, ohne Fehlalarm in bestehenden HQs. Die Session-ID in Zeile 2 ist eine App-ID und mit der `session_id` der Hook-Eingabe nicht vergleichbar, deshalb bleibt sie außen vor.
 - Direkt nach einem Wechsel hat die neue HQ beim Start noch keine HQ.md (sie kopiert sie in Schritt 2 und setzt dann Zeile 2), der Anker ist also still. Nach einem `/compact` mit passender Zeile 2 lädt er wie bisher.
 - **Getestet:** 8 Tests: fremder Branch, passender Branch, compact, keine Zeile 2, Platzhalter, fremder Worktree bei gleichem Branch, noch keine HQ.md, Steuerzeichen in der Kopfzeile. Gegenprobe gegen f1872a3: 3 rot (fremder Branch, fremder Worktree, Steuerzeichen; die anderen fünf Fälle verhielten sich schon richtig).
+- **Security-Delta zu 569751b:**
+  - Passt der Branch, aber nicht der Ordner, kommt eine eigene Zeile: „⚠️ HQ.md hier nennt in Zeile 2 den Ordner …, diese Session liegt in … (Branch … passt). Nicht übernehmen, bis Zeile 2 geprüft und berichtigt ist …“
+  - Gekappt wird byte-genau auf 120 Bytes. Ein dabei zerschnittenes UTF-8-Zeichen verwirft `iconv -c`. Vorher zerschnitt `cut -c` unter `LC_ALL=C` bzw. mit GNU-`cut` ein Mehrbyte-Zeichen.
+  - Getestet: ein neuer Test, einer angepasst. Gegenprobe gegen 8193a4c: 2 rot.
 - **Nicht getestet:** in der App selbst, also eine echte Session in einem wiederverwendeten Ordner. Am Verhalten der App ändert sich nichts.
 
 ### Aus den früheren Runden von #30 weiterhin enthalten
