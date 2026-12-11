@@ -28,7 +28,7 @@ EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-a"}');  
 touch "$APP/.claude/state/solver-activated.flag"; erwarte "mit Solver frei" 0 "$(lauf guards.sh bash)"
 rm -f "$APP/.claude/state/solver-activated.flag"; EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-b"}')
 erwarte "andere Session nicht gesperrt" 0 "$(lauf guards.sh bash)"
-rm -f "$APP/.claude/state/"*
+rm -rf "$APP/.claude/state/"*
 bash_in "supabase db push";                  erwarte "Migration nimmt Slot"           0 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_OPERATOR=justin)"
 erwarte "Slot gehört justin" justin "$(cat "$APP/.claude/state/migration.lock")"
 erwarte "Patrick blockt bei belegtem Slot" 2 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_OPERATOR=patrick)"
