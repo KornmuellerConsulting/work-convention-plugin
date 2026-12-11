@@ -9,15 +9,15 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.2] — 2026-12-11
 
-> **Sammel-PR (PLUGIN-023 bis -027).** Drei Änderungen, ein Versionssprung, Merge ohne Squash: Jede bleibt als eigener Commit einzeln rücknehmbar.
+> **Sammel-PR (PLUGIN-023 bis -027).** Fünf Änderungen (PLUGIN-023, -024, -025, -026, -027), ein Versionssprung, Merge ohne Squash: Jede bleibt als eigener Commit einzeln rücknehmbar.
 
 ### PLUGIN-023: Alten HQ-Ordner verschieben statt prüfen und löschen
 Justin, 11.12.2026: „Ja, verschieben“. Die Prüflogik soll nicht mit jeder Review-Runde weiterwachsen, und kein Sonderfall darf mehr Daten kosten.
 - **Neues Skript `scripts/hq-alt.sh`** (`verschieben`, `aufraeumen`). Der hq-Skill ruft nur noch das Skript auf (`bash '<Plugin>/scripts/hq-alt.sh' …`; `<Plugin>` ist der Ordner zwei über der gerade gelesenen SKILL.md). Läuft mit bash 3.2 und neuer, ohne Perl.
 - **3a `verschieben`:**
   - Das Skript findet den alten Ordner selbst: genau ein Worktree außer Haupt-Checkout und eigenem, mit `HQ.alt.md` derselben Projektkennung und ohne `HQ.md`, dessen Zeile 2 genau diesen Pfad nennt. Die Suche zählt Treffer ausdrücklich, ohne vom Rückgabewert einer `while`-Schleife abzuhängen.
-  - Dann verschiebt es den **ganzen Ordner** per `mv` nach `~/.claude/backups/<projekt>-hq-alt-<zeit>/ordner` (`mkdir -m 700` ohne `-p`, nur auf demselben Laufwerk). Vorher kopiert es den Verwaltungsordner `.git/worktrees/<name>` (Reflog, Index) mit und hält den HEAD-Commit per `refs/hq-alt/<projekt>-hq-alt-<zeit>` erreichbar. Danach folgt `git worktree prune`. Nie `git worktree remove`, `clean` oder `reset`.
-  - Den Branch löscht es nur, wenn er der Branch des Worktrees war und vollständig auf einem Remote liegt, und nur mit `git branch -d`. Vorher läuft `git fetch --prune` mit `GIT_TERMINAL_PROMPT=0`; scheitert es, gelten die vorhandenen Remote-Stände. Bei detached HEAD bleibt jeder Branch stehen.
+  - Dann verschiebt es den **ganzen Ordner** per `mv` nach `~/.claude/backups/hq-alt/<projekt>-hq-alt-<zeit>/ordner` (Sicherungsordner `mkdir -m 700` ohne `-p`, bei gleicher Sekunde mit Zähler `-2` … `-9`, nur auf demselben Laufwerk). Vorher kopiert es den Verwaltungsordner `.git/worktrees/<name>` (Reflog, Index) nach `git-worktree/` und hält unter `refs/hq-alt/<sicherung>/` HEAD (`head`), jeden gestagten Blob (`blob/<sha>`), den Index-Stand, soweit `git stash create` geht (`index`), und jeden Reflog-Commit (`reflog/<sha>`) gc-fest. Stand nach allen Review-Runden; die Einzelheiten stehen unten. Danach folgt `git worktree prune`. Nie `git worktree remove`, `clean` oder `reset`.
+  - Den Branch löscht es nur, wenn er der Branch des Worktrees war und vollständig auf einem Remote liegt, und nur mit `git branch -d`. Vorher läuft `git fetch --prune` ohne Rückfragen (`GIT_TERMINAL_PROMPT=0`, ssh mit `BatchMode=yes`); scheitert es, gelten die vorhandenen Remote-Stände. Bei detached HEAD bleibt jeder Branch stehen.
   - Abbruch ohne jede Änderung, wenn der Kandidat fehlt oder doppelt ist, Zeile 2 einen anderen Pfad nennt, ein weiterer Worktree im alten Ordner liegt oder er gesperrt ist, die Kennung fehlt oder ungültig ist.
 - **Security-Review zu 8418194 (gelb):**
   - MUSS: HEAD, der gestagte Stand (`git stash create`) und jeder Commit aus dem Reflog des alten Worktrees stehen unter `refs/hq-alt/<sicherung>/` (`head`, `index`, `reflog/<sha>`). Vorher waren Index und Reflog nur als Dateien gesichert, und `git gc` hätte gestagte Inhalte sowie Commits, die nur im Reflog stehen, verworfen. Getestet mit `gc --prune=now`.
@@ -43,6 +43,7 @@ Justin, 11.12.2026: „Ja, verschieben“. Die Prüflogik soll nicht mit jeder R
   - `aufraeumen`.
   - Gegenprobe gegen 34393c1: 17 rot. Verhaltens-Gegenprobe: Die alte Löschkette lässt schon im Normalfall alles liegen, `hq-alt.sh` verschiebt alles in die Sicherung.
 - **Nicht getestet:** ein echter HQ-Wechsel mit dem Skript, Windows-Git-Bash, ein Ordner auf einem anderen Laufwerk (dann bricht das Skript ab) und ob die App das Archivieren bei offenen Änderungen wirklich ablehnt.
+- **Was gilt:** Per Ref gc-fest gesichert sind HEAD, jeder gestagte Blob, der Index-Stand (soweit `git stash create` geht) und jeder Commit aus dem Reflog des alten Worktrees. **Nicht** per Ref gesichert sind worktree-eigene Refs (`refs/bisect/*`, `refs/worktree/*`, `refs/rewritten/*` eines laufenden Rebase) und `MERGE_HEAD`/`ORIG_HEAD`: Ihre Dateien liegen in `git-worktree/`, die Objekte dahinter kann `git gc` aber verwerfen, wenn sie sonst nirgends erreichbar sind.
 
 ### PLUGIN-024: Wer baut, prüft nie sich selbst – die HQ (= Mutter-Session) nimmt ab
 Justin, 11.12.2026: Die HQ startet Abnahme + Security für ihre Unter-Sessions, sagt Ja oder Nein und fragt den Menschen selbst. Der Bauer prüft sich nie selbst. Nichts wird an eine andere HQ weitergereicht. Und: „eine HQ-Session [ist] genau das gleiche wie eine Mutter-Session. Mutter und HQ bedeutet das gleiche.“ (bisher PR #31)
@@ -88,6 +89,7 @@ Befund 11.12.2026: Die App gab der neuen HQ Work-Plugin den alten Ordner `hq-tes
   - Passt der Branch, aber nicht der Ordner, kommt eine eigene Zeile: „⚠️ HQ.md hier nennt in Zeile 2 den Ordner …, diese Session liegt in … (Branch … passt). Nicht übernehmen, bis Zeile 2 geprüft und berichtigt ist …“
   - Gekappt wird byte-genau auf 120 Bytes. Ein dabei zerschnittenes UTF-8-Zeichen verwirft `iconv -c`. Vorher zerschnitt `cut -c` unter `LC_ALL=C` bzw. mit GNU-`cut` ein Mehrbyte-Zeichen.
   - Getestet: ein neuer Test, einer angepasst. Gegenprobe gegen 8193a4c: 2 rot.
+- **Abnahme zu 569751b:** Detached HEAD mit fremdem Worktree warnt weiter, jetzt mit „detached HEAD, Branch nicht prüfbar“ statt „Branch HEAD passt“. 4 neue Tests: detached plus fremder Worktree (warnt), detached plus eigener Worktree (lädt), Zeile 2 mit Binärbytes ohne Felder (lädt), Zeile 2 mit leeren Feldern (lädt). Gegenprobe gegen 3d15421: 1 rot.
 - **Nicht getestet:** in der App selbst, also eine echte Session in einem wiederverwendeten Ordner. Am Verhalten der App ändert sich nichts.
 
 ### Aus den früheren Runden von #30 weiterhin enthalten
