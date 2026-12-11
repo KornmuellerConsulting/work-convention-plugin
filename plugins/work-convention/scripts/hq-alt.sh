@@ -90,6 +90,9 @@ EOF
   if worktrees | grep -qxF -- "$W"; then warn "git kennt $W noch (git worktree prune prüfen)"; fi
   # Branch nur löschen, wenn er der Branch des Worktrees war und ganz auf einem Remote liegt.
   if [ -n "$b" ]; then
+    # Remote-Stände auffrischen, ohne nach Zugangsdaten zu fragen; scheitert es, gelten die
+    # vorhandenen (der HEAD-Commit bleibt ohnehin per refs/hq-alt erreichbar).
+    GIT_TERMINAL_PROMPT=0 git fetch -q --prune </dev/null 2>/dev/null || :
     out="$(git log "refs/heads/$b" --not --remotes --oneline --)" || out="?"
     if [ -z "$out" ]; then
       git branch -d "$b" >/dev/null 2>&1 || warn "Branch $b bleibt stehen (git branch -d lehnt ab)"
@@ -107,6 +110,7 @@ aufraeumen() {
   [ -d "$HOME/.claude/backups" ] || return 0
   find "$HOME/.claude/backups" -maxdepth 1 -type d -name "$p-hq-alt-*" -mtime +30 | while IFS= read -r d; do
     chmod -R u+w "$d" 2>/dev/null; rm -rf "$d" || { warn "$d nicht gelöscht"; continue; }
+    printf 'hq-alt: Sicherung gelöscht (älter als 30 Tage, Inhalt nicht geprüft): %s\n' "$d"
     r="refs/hq-alt/${d##*/}"
     if git rev-parse -q --verify "$r" >/dev/null; then git update-ref -d "$r"; fi
   done
