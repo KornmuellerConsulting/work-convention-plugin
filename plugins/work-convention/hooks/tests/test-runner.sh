@@ -1573,11 +1573,13 @@ run_test_args "v2.10.2 (PLUGIN-027) hq-anker: keine Zeile 2 (alte HQ.md) -> laed
 _ha "Vorlage" "Session-ID: <id> · Worktree: <pfad> · Branch: <branch> · Repo: <org/repo> · Projekt: <projekt>"
 run_test_args "v2.10.2 (PLUGIN-027) hq-anker: Platzhalter in Zeile 2 -> laedt wie bisher" 0 bash -c "$(declare -f _ank); _ank startup | grep -q 'Stand-Vorlage'"
 _ha "Fremder Ordner" "Session-ID: x · Worktree: /ganz/anderer/ordner · Branch: claude/hq-work-plugin-5753df · Projekt: x"
-run_test_args "v2.10.2 (PLUGIN-027) hq-anker: gleicher Branch, fremder Worktree -> Warnzeile, kein Inhalt" 0 bash -c "$(declare -f _ank); o=\$(_ank resume); echo \"\$o\" | grep -q 'gehört zu HQ Fremder Ordner' && ! echo \"\$o\" | grep -q 'Stand-Fremder'"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: gleicher Branch, fremder Worktree -> eigene Pfad-Warnzeile, kein Inhalt" 0 bash -c "$(declare -f _ank); o=\$(_ank resume); echo \"\$o\" | grep -qF \"HQ.md hier nennt in Zeile 2 den Ordner /ganz/anderer/ordner, diese Session liegt in \$HA (Branch claude/hq-work-plugin-5753df passt). Nicht übernehmen, bis Zeile 2 geprüft und berichtigt ist\" && ! echo \"\$o\" | grep -q 'gehört zu' && ! echo \"\$o\" | grep -q 'Stand-Fremder' && ! echo \"\$o\" | grep -q 'Du bist diese HQ'"
 rm -f "$HA/HQ.md"
 run_test_args "v2.10.2 (PLUGIN-027) hq-anker: direkt nach dem Wechsel (noch keine HQ.md) -> still" 0 bash -c "$(declare -f _ank); test -z \"\$(_ank startup)\""
 printf '# HQ \033[31mrot\001x\nSession-ID: x · Worktree: %s · Branch: claude/fremd · Projekt: x\n' "$HA" > "$HA/HQ.md"
 run_test_args "v2.10.2 (PLUGIN-027) hq-anker: Steuerzeichen aus Kopfzeile der fremden HQ.md entfernt" 0 bash -c "$(declare -f _ank); o=\$(_ank startup); echo \"\$o\" | grep -q 'gehört zu HQ' && ! printf '%s' \"\$o\" | LC_ALL=C grep -q \$'\\033'"
+_ha "$(printf 'a%.0s' $(seq 116))äb" "Session-ID: x · Worktree: $HA · Branch: claude/fremd · Projekt: x"
+run_test_args "v2.10.2 (PLUGIN-027) hq-anker: Kappen bei 120 Bytes zerschneidet kein UTF-8-Zeichen (auch unter LC_ALL=C)" 0 bash -c "$(declare -f _ank); o=\$(LC_ALL=C _ank startup); echo \"\$o\" | grep -q 'gehört zu HQ aaaa' && printf '%s' \"\$o\" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 && ! echo \"\$o\" | grep -q 'äb'"
 rm -rf "$(dirname "$HA")" 2>/dev/null
 rm -rf "$HQU"
 

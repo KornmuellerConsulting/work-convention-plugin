@@ -35,24 +35,33 @@ esac
 # als eigener Stand geladen. Fehlt Zeile 2, ist sie ein Platzhalter oder unlesbar, oder ist HEAD
 # detached: wie bisher laden (kein Fehlalarm in bestehenden HQs). Die Session-ID in Zeile 2 ist
 # eine App-ID und mit der session_id der Hook-Eingabe nicht vergleichbar.
-_saeubern() { LC_ALL=C tr -d '\000-\037\177' | cut -c1-120; }
+# Steuerzeichen raus, auf 120 Bytes kappen; iconv -c verwirft ein dabei zerschnittenes
+# UTF-8-Zeichen (sonst stünde ein halbes Zeichen im Kontext).
+_saeubern() { LC_ALL=C tr -d '\000-\037\177' | LC_ALL=C cut -b1-120 \
+  | { if command -v iconv >/dev/null 2>&1; then iconv -f UTF-8 -t UTF-8 -c 2>/dev/null; else cat; fi; }; }
 _Z2="$(sed -n '2p' "$HQ_MD" 2>/dev/null | tr -d '\r')"
 _Z2_BRANCH="$(printf '%s' "$_Z2" | sed -n 's/.*Branch: \([^ ]*\).*/\1/p')"
 _Z2_WT="$(printf '%s' "$_Z2" | sed -n 's/.*Worktree: //p' | sed -e 's/ · .*//' -e 's/ (.*//')"
-_FREMD=""
+_FREMD_B=""; _FREMD_W=""; _IST=""
 case "$_Z2_BRANCH" in
   ''|'<'*|'('*) ;;
-  *) [ -n "$BRANCH" ] && [ "$BRANCH" != "HEAD" ] && [ "$_Z2_BRANCH" != "$BRANCH" ] && _FREMD=1 ;;
+  *) [ -n "$BRANCH" ] && [ "$BRANCH" != "HEAD" ] && [ "$_Z2_BRANCH" != "$BRANCH" ] && _FREMD_B=1 ;;
 esac
 case "$_Z2_WT" in
   ''|'<'*|'('*) ;;
   *) _IST="$(cd -P "$PROJECT_DIR" 2>/dev/null && pwd)"; _SOLL="$(cd -P "$_Z2_WT" 2>/dev/null && pwd)"
-     [ -n "$_IST" ] && [ "$_SOLL" != "$_IST" ] && _FREMD=1 ;;
+     [ -n "$_IST" ] && [ "$_SOLL" != "$_IST" ] && _FREMD_W=1 ;;
 esac
-if [ -n "$_FREMD" ]; then
+if [ -n "$_FREMD_B" ]; then
   _KOPF="$(head -n 1 "$HQ_MD" 2>/dev/null | sed 's/^# *//' | _saeubern)"
   printf '⚠️ HQ.md hier gehört zu %s (Branch %s), nicht zu dieser Session (Branch %s). Nicht übernehmen, außer ein Wechsel-Brief verlangt es.\n' \
     "${_KOPF:-?}" "$(printf '%s' "$_Z2_BRANCH" | _saeubern)" "$(printf '%s' "$BRANCH" | _saeubern)"
+  exit 0
+fi
+if [ -n "$_FREMD_W" ]; then
+  # Gleicher Branch, anderer Ordner: meist verschoben oder umbenannt – oder eine Kopie.
+  printf '⚠️ HQ.md hier nennt in Zeile 2 den Ordner %s, diese Session liegt in %s (Branch %s passt). Nicht übernehmen, bis Zeile 2 geprüft und berichtigt ist, außer ein Wechsel-Brief verlangt es.\n' \
+    "$(printf '%s' "$_Z2_WT" | _saeubern)" "$(printf '%s' "$_IST" | _saeubern)" "$(printf '%s' "$BRANCH" | _saeubern)"
   exit 0
 fi
 
