@@ -43,6 +43,16 @@ R=$(git -C "$APP" remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/]
 if [ -n "$R" ] && command -v gh >/dev/null; then
   N=$(gh api "repos/$R/rules/branches/main" --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[] | select(.context=="abnahme" and .integration_id==15368)] | length' 2>/dev/null)
   [ "${N:-0}" -ge 1 ] && ok "Merge-Tor: Ruleset verlangt abnahme von GitHub Actions" || warn "Merge-Tor in $R nicht hart (docs/MERGE_TOR.md, Abschnitt Für andere Repos)"
+  # Session-Token: darf es den Status setzen oder das Repo verwalten, kann eine Session das Tor umgehen.
+  SC=$(gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: *//p')
+  case ",$(printf '%s' "$SC" | tr -d ' ')," in
+    *,repo,*|*,repo:status,*|*,workflow,*|*,admin:*|*,delete_repo,*) warn "Session-Token hat Scopes '$SC' – damit kann eine Session Status setzen bzw. Regeln ändern. Fein granulares Token nehmen (docs/MERGE_TOR.md, Einrichten 1)" ;;
+    *) T1=$(gh api -i -X POST "repos/$R/statuses/0000000000000000000000000000000000000000" -f state=failure -f context=healthcheck 2>/dev/null | head -1 | awk '{print $2}')
+       T2=$(gh api -i "repos/$R/actions/permissions" 2>/dev/null | head -1 | awk '{print $2}')
+       if [ "$T1" = 422 ]; then warn "Session-Token darf Commit-Status setzen (Probe HTTP 422) – Recht 'Commit statuses' entziehen"
+       elif [ "$T2" = 200 ]; then warn "Session-Token hat Admin-Recht (Probe HTTP 200) – Recht 'Administration' entziehen"
+       else ok "Session-Token ohne Status- und Admin-Recht (Proben HTTP ${T1:-?}/${T2:-?})"; fi ;;
+  esac
 fi
 
 echo "═══ ✅ $OK / ⚠️  $WARN / ❌ $ERR ═══"
