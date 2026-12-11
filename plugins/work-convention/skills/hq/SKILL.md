@@ -21,7 +21,7 @@ Projekt = erstes Wort von `$ARGUMENTS` (Kennung, z. B. `vetting`). Fehlt es: ein
 ## Ablauf
 1. **Doppelte HQ ausschließen:** `list_sessions` → gibt es schon eine Session mit dem Titel <Titel>, die nicht diese ist? Ausgenommen sind Sessions mit „(alt)“ oder „(gescheitert)“ im Titel und die im eigenen Brief genannte Vorgänger-ID (Wechsel). Gibt es dann noch eine: stoppen und <Mensch> ID + letzte Aktivität nennen. Nichts anlegen.
 2. **Worktree finden:**
-   - **Nach einem Wechsel** (der Brief nennt Vorgänger-ID und Übergabedatei): Dein eigener Worktree ist der HQ-Worktree. `cp '<Übergabedatei>' ./HQ.md && cmp '<Übergabedatei>' ./HQ.md` (enthält der Pfad ein `'`, stoppen und <Mensch> eine Zeile schreiben). Danach Zeile 2 von HQ.md auf dich setzen: `Session-ID: <eigene ID aus get_session self> · Worktree: <git rev-parse --show-toplevel> · Branch: <git branch --show-current> · Projekt: <projekt>` (sonst scheitert beim nächsten Wechsel die Stimmigkeitsprüfung). Steht darin noch eine Zeile „HQ-Wechsel steht an“, sie sofort **löschen**, nicht abhaken oder durchstreichen (sonst stößt der Hook gleich den nächsten Wechsel an). Dann HQ.md **vollständig lesen** (der Hook `hq-anker` lief vor dem Kopieren und hat nichts geladen) und sofort mit 3. weitermachen, **ohne Meldung an <Mensch>**: kein Lagebericht, keine Begrüßung, kein „nichts Neues“. Die Vorgängerin entpinnt und archiviert sich im selben Zug, und die Unter-Sessions kennen deine ID. Nach 3 folgt Schritt 3a.
+   - **Nach einem Wechsel** (der Brief nennt Vorgänger-ID und Übergabedatei): Dein eigener Worktree ist der HQ-Worktree. `cp '<Übergabedatei>' ./HQ.md && cmp '<Übergabedatei>' ./HQ.md` (enthält der Pfad ein `'`, stoppen und <Mensch> eine Zeile schreiben). Danach Zeile 2 von HQ.md auf dich setzen: `Session-ID: <eigene ID aus get_session self> · Worktree: <git rev-parse --show-toplevel> · Branch: <git branch --show-current> · Projekt: <projekt>` (sonst scheitert beim nächsten Wechsel die Stimmigkeitsprüfung). Steht darin noch eine Zeile „HQ-Wechsel steht an“, sie sofort **löschen**, nicht abhaken oder durchstreichen (sonst stößt der Hook gleich den nächsten Wechsel an). Dann HQ.md **vollständig lesen** (der Hook `hq-anker` lief vor dem Kopieren und hat nichts geladen) und sofort mit 3. weitermachen, **ohne Meldung an <Mensch>**: kein Lagebericht, keine Begrüßung, kein „nichts Neues“. Die Vorgängerin entpinnt und archiviert sich im selben Zug, und die Unter-Sessions kennen deine ID. Nach 3 folgen die Schritte 3a und 3b.
      Scheitert die Kopie: eigenen Titel → „<Titel> (gescheitert)“ (<Titel> = dein Starttitel). **Erst warten, bis die Vorgängerin ihr Paket beendet hat**, sonst leitet sie danach noch auf dich um und archiviert sich: `get_session <Vorgänger-ID>`, solange nicht archiviert `sleep 20` (Bash) und erneut, höchstens 6-mal (ca. 2 Minuten). Ist sie dann immer noch nicht archiviert: nicht zurückbauen, <Mensch> eine Zeile mit beiden IDs und dem Fehler, sonst nichts tun. Ist sie archiviert, baust du selbst zurück, in dieser Reihenfolge: `unarchive_session <Vorgänger-ID>`. In ihrem Worktree `HQ.alt.md` zurück in `HQ.md` umbenennen, ihren Titel zurück auf <Titel> setzen. Den Pin zurück: `set_pinned` für die Vorgängerin auf `true` und für `self` auf `false`. Jeder Unter-Session aus HQ.alt.md, die die Regel „Nur eigene Unter-Sessions“ (Schritt 7) erfüllt, per `send_message` die Vorgänger-ID als HQ schicken („Nur die ID tauschen, nicht weitermelden.“). Der Vorgängerin per `send_message` „HQ-Wechsel gescheitert: <Fehler>. Du bist wieder HQ.“ schicken. Dann <Mensch> eine Zeile mit dem Fehler, sonst nichts weiter tun. Klappt ein Schritt davon nicht, nennt die Zeile an <Mensch> genau, was noch fehlt.
    - Sonst im Projekt-Repo `git worktree list | grep -i "hq-<projekt>"`. Bei mehreren Treffern zählt der mit HQ.md.
    - Diese Session ist schon dort → weiter.
@@ -39,6 +39,7 @@ Projekt = erstes Wort von `$ARGUMENTS` (Kennung, z. B. `vetting`). Fehlt es: ein
      - löscht den Branch nur, wenn er der Branch des Worktrees war und vollständig auf einem Remote liegt, und nur mit `git branch -d` (nicht `-D`). **Ohne `branch`-Zeile** (detached HEAD) bleibt jeder Branch stehen.
    - Scheitert es (der Grund steht auf stderr), den Ordner stehen lassen und in HQ.md unter „Offene Punkte“ eintragen: „Alter HQ-Ordner <Pfad> nicht verschoben: <Grund>“. Zurückholen: Dateien unter `<Sicherung>/ordner`, Stand und Branch in `<Sicherung>/info`, Commits unter `refs/hq-alt/<sicherung>/` (`head`, `index`, `blob/<sha>`, `reflog/<sha>`).
    - **Alte Sicherungen:** `bash '<Plugin>/scripts/hq-alt.sh' aufraeumen` löscht die Sicherungen dieses Projekts, die älter als 30 Tage sind (auch am alten Ort `~/.claude/backups/`), samt ihrer `refs/hq-alt/`-Refs, und meldet jede.
+3b. **Freigabe-Wache anlegen** (immer: beim Start, nach jedem Wechsel nach 3a und wenn der Hook `hq-anker` daran erinnert): `CronList`. Läuft schon ein Auftrag, dessen Prompt mit „Freigabe-Wache“ beginnt, nichts tun. Sonst `CronCreate` mit `cron: "*/2 * * * *"`, `recurring: true` und dem Prompt aus dem Abschnitt **Freigabe-Wache**, dann die Job-ID in HQ.md unter „Wachen“ eintragen. Nach einem Wechsel in der Wache-Datei die Liste `geerbt` auf die Unter-Sessions setzen, die 3a umgeleitet hat. Cron-Aufträge leben nur in dieser Session: Nach einem Neustart sind sie weg, nach 30 Tagen laufen sie aus. Dann neu anlegen.
 4. **HQ.md** im Worktree-Root:
    - Gibt es sie: Der Hook `hq-anker` hat sie beim Start schon geladen (nach einem Wechsel: in Schritt 2 gelesen) – nicht neu lesen, kein `/lagebild`, nicht das ganze Memory durchgehen. Nur prüfen, ob seit „Zuletzt aktualisiert“ neue PRs/Übergaben kamen (`gh pr list`, Nachrichten). Dann <Mensch> in höchstens 6 Zeilen: Lage, „Wartet auf <Mensch>“, nächster Schritt. **Nach einem Wechsel entfällt diese Meldung.** Gemeldet wird nur, was seit der Übergabe wirklich neu ist und nur <Mensch> kann.
    - Gibt es sie nicht: aus der Vorlage unten anlegen. Danach `echo HQ.md >> "$(git rev-parse --git-common-dir)/info/exclude"` (nur wenn noch nicht drin). Ziel bei <Mensch> erfragen, falls es nicht klar ist.
@@ -55,7 +56,7 @@ Projekt = erstes Wort von `$ARGUMENTS` (Kennung, z. B. `vetting`). Fehlt es: ein
 
 **Vorbereiten:**
 1. **HQ.md vollständig aktualisieren:** Lage, offene Punkte, „Wartet auf <Mensch>“, alle Unter-Sessions mit ID/Auftrag/Stand, laufende Abnahmen, nächste Schritte, Zeitstempel. Die neue HQ kennt nur HQ.md. Zeile 2 muss lauten: `Session-ID: <eigene ID> · Worktree: <git rev-parse --show-toplevel> · Branch: <git branch --show-current> · Projekt: <projekt>`. Eine Zeile „HQ-Wechsel steht an“ dabei **löschen**, sonst stößt der Hook bei der neuen HQ sofort wieder einen Wechsel an. `HQ.alt.md` und `HQ.gescheitert.md` in `"$(git rev-parse --git-common-dir)/info/exclude"` eintragen (nur was noch nicht drin ist).
-2. **Aufräumen:** Laufende Hintergrundaufgaben dieser Session beenden (`TaskStop`), denn sie blockieren das Archivieren. Laufende Abnahmen und Wachen (Cron) stehen in HQ.md, die neue HQ übernimmt sie. Eigene Wachen löschen (`CronDelete`), damit nichts doppelt läuft.
+2. **Aufräumen:** Laufende Hintergrundaufgaben dieser Session beenden (`TaskStop`), denn sie blockieren das Archivieren. Laufende Abnahmen und Wachen (Cron) stehen in HQ.md, die neue HQ übernimmt sie. Eigene Wachen löschen (`CronDelete`, auch die Freigabe-Wache), damit nichts doppelt läuft. Die Wache-Datei bleibt stehen. Die neue HQ legt die Wache in 3b neu an und übernimmt so „gemeldet“, ohne doppelt zu pushen.
 
 **Paket** (alles im selben Durchgang, ohne Turn-Ende):
 3. **Übergabedatei anlegen:** `grep -v 'HQ-Wechsel steht an' HQ.md > HQ.alt.md` (Kopie **ohne** Vormerkzeile). Noch ist diese Session die HQ.
@@ -73,6 +74,27 @@ Projekt = erstes Wort von `$ARGUMENTS` (Kennung, z. B. `vetting`). Fehlt es: ein
 Lässt sich in 7 eine Session nicht abkoppeln, 8 trotzdem ausführen, 11 aber nicht. Lehnt die App das Archivieren ab (etwa wegen offener Änderungen im Ordner), gibt es keinen zweiten Versuch. In beiden Fällen archiviert die neue HQ diese Session (Ablauf 3a, „Vorgängerin aufräumen“). Erst wenn auch das scheitert, bekommt <Mensch> eine Zeile.
 
 Sonst wird nichts automatisch archiviert. Die App-Einstellungen `auto_archive_*` bleiben aus, Unter-Sessions und gescheiterte HQs bleiben stehen.
+
+## Freigabe-Wache (<Mensch>, 11.12.2026)
+**Warum:** Wartet eine Unter-Session auf eine Freigabe oder Eingabe (`state: needs_input` in `list_sessions`), meldet sie sich nicht bei der HQ. Am 11.12.2026 hing MACP-007 deshalb eine Stunde unbemerkt. Kann die HQ nicht selbst antworten, bekommt <Mensch> **spätestens nach 5 Minuten** eine Push-Meldung.
+
+**Takt:** alle 2 Minuten (Schritt 3b). Die Wache sieht bis zu 2 Minuten zu spät hin. Sieht sie dieselbe Session im zweiten Lauf noch `needs_input` (`seit` ≥ 2 min), wartet die Session schon 2–4 Minuten. Dann handelt sie, und die Meldung kommt nach 4–5 Minuten. Arbeitet die HQ gerade an einem langen Turn, feuert die Wache erst danach (Cron läuft nur, wenn die Session frei ist).
+
+**Datei:** `~/.claude/work-convention/wache/<projekt>.json` (Ordner bei Bedarf anlegen), außerhalb des Worktrees, damit sie den Wechsel übersteht:
+`{"geerbt": ["<ID>"], "warten": {"<ID>": {"titel": "…", "seit": <epoch>, "geantwortet": null, "gemeldet": null, "erinnert": null}}}`. Zeiten per `date +%s` (Bash), nur wenn die Wache etwas eintragen muss.
+
+**Prompt des Cron-Auftrags** (so einsetzen, `<…>` ersetzt):
+```
+Freigabe-Wache <projekt> – still: keine Textausgabe, keine Rückfrage, kein HQ.md-Eintrag.
+1. list_sessions {linked: true}; dazu get_session je ID aus „geerbt“ in ~/.claude/work-convention/wache/<projekt>.json. Eigene Unter-Sessions: nicht archiviert, Titel beginnt nicht mit „HQ “, startedBy/nestedUnder/parentSessionId = <eigene ID> oder ID steht in „geerbt“. Archivierte aus „geerbt“ streichen.
+2. Keine eigene mit state needs_input und „warten“ leer → sofort enden.
+3. Neu needs_input → in „warten“ (seit = jetzt). Nicht mehr needs_input → Eintrag löschen.
+4. seit ≥ 2 min, gemeldet leer: list_events {limit: 10}. Ist es eine Frage, die die HQ nach ihren Regeln selbst entscheiden darf (nie Rechte, Modus oder eine Werkzeug-Freigabe), und geantwortet leer → send_message mit der Antwort, geantwortet = jetzt. Sonst (auch wenn geantwortet schon gesetzt ist) genau einmal PushNotification „<Projekt>: <Titel> wartet seit n min auf deine Freigabe“ (n = Minuten seit seit + 2), gemeldet = jetzt.
+5. gemeldet vor ≥ 30 min, noch needs_input, erinnert leer → einmal PushNotification „<Projekt>: <Titel> wartet immer noch (seit n min)“, erinnert = jetzt.
+6. Datei nur schreiben, wenn sich etwas geändert hat. Sonst nichts tun.
+```
+
+**Grenzen:** Die HQ erteilt nie selbst eine Freigabe und ändert nie Rechte oder Modus einer Unter-Session. Eine Nachricht an eine Session, die in einem Dialog hängt, wird nur eingereiht und beantwortet den Dialog nicht. Bleibt die Session deshalb `needs_input`, folgt im nächsten Lauf der Push. `PushNotification` erreicht das Handy nur bei verbundener Remote Control, sonst nur den Desktop. Unabhängig davon pusht der Hook `notification-push` der wartenden Session selbst nach 5 Minuten per ntfy, falls die App das Notification-Ereignis meldet.
 
 ## Regeln für die HQ (gelten die ganze Session)
 - **Sprachrohr:** Nur die HQ spricht für dieses Projekt mit <Mensch>. Unter-Sessions melden per `send_message` an die HQ, nie an <Mensch>.
@@ -106,6 +128,9 @@ Session-ID: <id> · Worktree: <pfad> · Branch: <branch> · Repo: <org/repo> · 
 ## Unter-Sessions
 | Name | ID | Auftrag | Stand |
 |---|---|---|---|
+
+## Wachen
+- Freigabe-Wache: Cron <job-id>, alle 2 min, Datei ~/.claude/work-convention/wache/<projekt>.json (beim Start und nach jedem Wechsel neu anlegen, Schritt 3b)
 
 ## Entscheidungen
 - <YYYY-MM-DD>: <Entscheidung> – <warum>

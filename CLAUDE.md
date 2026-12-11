@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.10.4** (2026-12-11) — Merge-Wache mit Positivliste statt Shell-Nachbau (PLUGIN-033): Eine Erwähnung des PR-Merge-Befehls ist nur frei, wenn der ganze Befehl einer festen Form entspricht (Datenbefehle, `'…'`, `<<'EOF'`, Kommentarzeilen, keine Sonderzeichen sonst). Commit- und PR-Texte mit Erwähnung über `git commit -F - <<'EOF'` bzw. `--body-file - <<'EOF'`. Dazu geschlossen: zsh `<0-1>`, maskiertes gh und `$G` in ausgeführtem Text. Texte zu Freigabe und Herkunft geschärft (PLUGIN-034): Regelblock nennt beide Ja-Fälle, Abnahme nimmt „Merge = Scharfschalten“ im Zweifel an, Security meldet destruktive Migrationen immer, „im Zweifel mit HQ“.
+**v2.10.6** (2026-12-11) — Freigabe-Wache (PLUGIN-039): Die HQ legt beim Start und nach jedem Wechsel eine Cron-Wache an (2 min). Hängt eine eigene Unter-Session in `needs_input`, antwortet die HQ selbst, wenn sie darf, sonst bekommt der Mensch nach 4–5 min genau einen Push, nach 30 min eine Erinnerung. `notification-push.sh` pusht erst nach 5 min und nur, wenn die Session noch wartet.
+
+Davor **v2.10.4** (2026-12-11) — Merge-Wache mit Positivliste statt Shell-Nachbau (PLUGIN-033): Eine Erwähnung des PR-Merge-Befehls ist nur frei, wenn der ganze Befehl einer festen Form entspricht (Datenbefehle, `'…'`, `<<'EOF'`, Kommentarzeilen, keine Sonderzeichen sonst). Commit- und PR-Texte mit Erwähnung über `git commit -F - <<'EOF'` bzw. `--body-file - <<'EOF'`. Dazu geschlossen: zsh `<0-1>`, maskiertes gh und `$G` in ausgeführtem Text. Texte zu Freigabe und Herkunft geschärft (PLUGIN-034): Regelblock nennt beide Ja-Fälle, Abnahme nimmt „Merge = Scharfschalten“ im Zweifel an, Security meldet destruktive Migrationen immer, „im Zweifel mit HQ“.
 
 Davor **v2.10.3** (2026-12-11) — Agents auf Stand (PLUGIN-028): `reviewer` von Haiku auf Sonnet (der 30-Minuten-Takt ist seit v2.0 weg, er läuft nur noch auf Abruf), `security-reviewer` auf Denkstufe `xhigh`. MODEL_ROUTING.md mit heutigem Prüfskript (9 Agents, prüft auch ungültige `effort:`-Werte), `scout` gestrichen. Roter Security-Befund vor dem Merge: beheben und neu prüfen statt Ja des Menschen (PLUGIN-030). Abnahme ohne HQ: Eine Einzelsession startet Abnahme und Security selbst als Subagenten mit frischem Kontext und mergt nach BESTANDEN (PLUGIN-031). Die bestandene Abnahme ist das Ja zum Merge, auch für Plugin- und Prod-Code; ein Ja des Menschen nur vorm Scharfschalten (erster Versand, Zahlungen/Trades, Daten löschende Prod-Migration), neues Feld `scharfschalten_ja` (PLUGIN-032). Bündel schließen bei 5, bei Dringendem oder wenn nichts mehr nachkommt, nie auf künftige Arbeit warten (Nachtrag PLUGIN-025).
 
@@ -188,7 +190,7 @@ Vor jedem Release:
    # → /exit
    grep -iE "registered.*hooks|hook.*load|sessionstart" /tmp/claude-debug.log
    ```
-   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.10.4). Wenn 0: invalid Event in hooks.json.
+   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.10.6). Wenn 0: invalid Event in hooks.json.
 
 ## Debugging
 

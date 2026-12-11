@@ -85,4 +85,6 @@ echo ""
 echo "----"
 [ "$GROESSE" -gt "$MAX" ] && echo "(HQ.md gekürzt: $GROESSE Bytes, angezeigt $MAX Bytes – vollständig mit Read lesen.)"
 echo "Du bist diese HQ. Arbeite vom obigen Stand aus weiter und halte HQ.md aktuell."
+# v2.10.6 (PLUGIN-039): Cron-Wachen leben nur in der Session – nach Neustart neu anlegen.
+echo "Wachen laut HQ.md (Abschnitt „Wachen“): CronList prüfen, fehlende sofort anlegen (HQ-Skill, Schritt 3b)."
 exit 0

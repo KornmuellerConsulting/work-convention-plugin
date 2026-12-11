@@ -32,7 +32,7 @@ abschaltbar), `userprompt-context-refresh.sh` (einmal nach einem Plugin-Update) 
 | `PostToolUseFailure` | – | `post-tool-state.sh` (v2.2: zählt immer als Fail) |
 | `SessionStart` | – | `hq-anker.sh` (v2.3: HQ.md in HQ-Sessions laden) |
 | `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ; seit v2.10 Anstoß zum HQ-Wechsel am Turn-Anfang ab `hq_wechsel_ab`, Standard 350000 Tokens, oder bei offener Checkbox `- [ ] HQ-Wechsel steht an`; seit v2.10.1 nur bei Nachrichten des Menschen, höchstens 3-mal je HQ) |
-| `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet) |
+| `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet; seit v2.10.6 erst nach 5 min und nur, wenn sie noch wartet) |
 
 Nur valide Events sind in `hooks.json` erlaubt zu benutzen (siehe
 Projekt-`CLAUDE.md` für die vollständige Liste valider Claude-Code-Events).

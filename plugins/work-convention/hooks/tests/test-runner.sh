@@ -787,7 +787,48 @@ run_test_args "v2.2 post-tool-state: PostToolUseFailure setzt nach 3x das Flag" 
 # ntfy ohne Topic -> exit 1 (kein Netz noetig); Notification-Hook blockt nie
 run_test_args "v2.2 notify-ntfy: ohne Topic kein Versand (exit 1)" 1 env -u NTFY_TOPIC_JUSTIN -u NTFY_TOPIC_PATRICK bash "$PLUGIN_DIR/scripts/notify-ntfy.sh" 3 t b
 run_test_stdin "v2.2 notification-push: abgeschaltet -> exit 0" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x"}' CLAUDE_PLUGIN_OPTION_PUSH_WENN_WARTET=false CLAUDE_PROJECT_DIR="$V22"
-run_test_stdin "v2.2 notification-push: ohne Topics -> exit 0 (blockt nie)" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x","notification_type":"permission_prompt"}' CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR"
+run_test_stdin "v2.2 notification-push: ohne Topics -> exit 0 (blockt nie)" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x","notification_type":"permission_prompt"}' CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" WC_WARTEN_SEK=0
+# v2.10.6 (PLUGIN-039): Push erst, wenn die Session nach der Wartezeit noch wartet.
+# Trockenlauf: notify.sh ist ein Stub, der nur mitschreibt (kein Versand).
+W39="$(mktemp -d)"; mkdir -p "$W39/root/scripts"
+printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s\\n" "$1" "$2" "$3" >> "$W39_LOG"\n' > "$W39/root/scripts/notify.sh"
+_w39() { # <fall> <json-typ> → startet den Hook für Projekt $W39/<fall>
+  mkdir -p "$W39/$1"; : > "$W39/$1/transkript.jsonl"; touch -t 202001010000 "$W39/$1/transkript.jsonl"
+  printf '{"session_id":"s-%s","transcript_path":"%s","notification_type":"%s","message":"Claude needs your permission"}' "$1" "$W39/$1/transkript.jsonl" "$2" \
+    | env CLAUDE_PROJECT_DIR="$W39/$1" CLAUDE_PLUGIN_ROOT="$W39/root" W39_LOG="$W39/$1/push.log" \
+          WC_WARTEN_SEK=3 WC_WARTEN_GNADE=1 bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
+}
+_w39 offen permission_prompt
+_w39 doppelt permission_prompt; _w39_t0=$(date +%s)
+_w39 erteilt permission_prompt
+_w39 auth auth_success
+printf '{"session_id":"s-aus","notification_type":"permission_prompt"}' | env CLAUDE_PROJECT_DIR="$W39/aus" CLAUDE_PLUGIN_ROOT="$W39/root" \
+  W39_LOG="$W39/aus.log" WC_WARTEN_SEK=1 CLAUDE_PLUGIN_OPTION_PUSH_WENN_WARTET=false bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
+run_test_args "v2.10.6 notification-push: kein Sofort-Push" 1 test -s "$W39/offen/push.log"
+run_test_args "v2.10.6 notification-push: Prüfer-Marker angelegt" 0 test -f "$W39/offen/.claude/state/warten-s-offen"
+# zweites Ereignis derselben Session, solange der Prüfer läuft: kein zweiter Prüfer
+printf '{"session_id":"s-doppelt","transcript_path":"%s","notification_type":"idle_prompt","message":"y"}' "$W39/doppelt/transkript.jsonl" \
+  | env CLAUDE_PROJECT_DIR="$W39/doppelt" CLAUDE_PLUGIN_ROOT="$W39/root" W39_LOG="$W39/doppelt/push.log" \
+        WC_WARTEN_SEK=3 WC_WARTEN_GNADE=1 bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
+# Freigabe nach 2 s erteilt: die Session schreibt weiter ins Transkript
+perl -e 'select(undef,undef,undef,2.2)'; echo '{"type":"tool_result"}' >> "$W39/erteilt/transkript.jsonl"
+perl -e 'select(undef,undef,undef,3.5)'
+run_test_args "v2.10.6 notification-push: wartet noch nach Wartezeit -> genau ein Push" 0 test "$(wc -l < "$W39/offen/push.log" 2>/dev/null | tr -d ' ')" = 1
+run_test_args "v2.10.6 notification-push: Push-Text nennt Projekt und Wartezeit" 0 grep -q '^warten|Claude wartet: offen (permission_prompt)|Claude needs your permission (seit 1 min)$' "$W39/offen/push.log"
+run_test_args "v2.10.6 notification-push: zweites Ereignis -> trotzdem genau ein Push" 0 test "$(wc -l < "$W39/doppelt/push.log" 2>/dev/null | tr -d ' ')" = 1
+run_test_args "v2.10.6 notification-push: Freigabe vorher erteilt -> kein Push" 1 test -s "$W39/erteilt/push.log"
+run_test_args "v2.10.6 notification-push: auth_success -> kein Push, kein Marker" 1 test -e "$W39/auth/.claude/state/warten-s-auth"
+run_test_args "v2.10.6 notification-push: abgeschaltet -> kein Push" 1 test -e "$W39/aus.log"
+run_test_args "v2.10.6 notification-push: Marker nach dem Prüfen weg" 1 test -e "$W39/offen/.claude/state/warten-s-offen"
+rm -rf "$W39"
+# v2.10.6 (PLUGIN-039): HQ-Skill, Vorlage und Anker beschreiben die Freigabe-Wache
+HQS="$HOOK_DIR/../skills/hq/SKILL.md"
+run_test_args "v2.10.6 hq-skill: Schritt 3b legt die Freigabe-Wache an (CronList, CronCreate, 2 min)" 0 bash -c "grep -q '^3b\. \*\*Freigabe-Wache anlegen\*\*' '$HQS' && grep -q 'CronList' '$HQS' && grep -qF 'cron: \"*/2 * * * *\"' '$HQS'"
+run_test_args "v2.10.6 hq-skill: Wechsel löscht die Wache, neue HQ legt sie in 3b an" 0 bash -c "grep -qF 'auch die Freigabe-Wache' '$HQS' && grep -qF 'Nach 3 folgen die Schritte 3a und 3b.' '$HQS'"
+run_test_args "v2.10.6 hq-skill: Wache – erst selbst antworten, sonst ein Push, Erinnerung nach 30 min, sonst still" 0 bash -c "grep -qF 'send_message mit der Antwort' '$HQS' && grep -qF 'genau einmal PushNotification' '$HQS' && grep -qF 'gemeldet vor ≥ 30 min' '$HQS' && grep -qF 'still: keine Textausgabe' '$HQS'"
+run_test_args "v2.10.6 hq-skill: Wache erteilt nie Freigaben" 0 grep -qF 'Die HQ erteilt nie selbst eine Freigabe' "$HQS"
+run_test_args "v2.10.6 hq-skill: Vorlage HQ.md hat Abschnitt Wachen" 0 bash -c "sed -n '/^## Vorlage HQ.md/,/^## Pflichtblock/p' '$HQS' | grep -q '^## Wachen'"
+run_test_args "v2.10.6 hq-anker: erinnert an die Wachen" 0 grep -qF 'Wachen laut HQ.md' "$HOOK_DIR/hq-anker.sh"
 # Agenten-Set v2.2
 run_test_args "v2.2 agents: scout entfernt" 1 test -f "$HOOK_DIR/../agents/scout.md"
 run_test_args "v2.2 agents: tester vorhanden" 0 test -f "$HOOK_DIR/../agents/tester.md"

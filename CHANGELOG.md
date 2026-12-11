@@ -7,6 +7,24 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.6] — 2026-12-11
+
+### Added: Freigabe-Wache – wartet eine Unter-Session, erfährt es der Mensch spätestens nach 5 Minuten (PLUGIN-039)
+- **Warum:** Wartet eine Unter-Session auf eine Freigabe oder Eingabe (`needs_input`), meldet sie sich nicht bei der HQ. Am 11.12.2026 hing MACP-007 so eine Stunde unbemerkt. Justin: „will ich nach max. 5 minuten eine meldung“.
+- **`skills/hq` (A):** Neuer Abschnitt „Freigabe-Wache“ und Schritt 3b. Die HQ legt beim Start, nach jedem Wechsel und nach einem Neustart eine Cron-Wache an (alle 2 min, vorher `CronList` gegen doppelte Wachen). Die Wache prüft nur eigene Unter-Sessions (`list_sessions` mit `linked`, dazu die nach einem Wechsel geerbten). Den Stand führt sie in `~/.claude/work-convention/wache/<projekt>.json` (`seit`, `geantwortet`, `gemeldet`, `erinnert`).
+  - Ab dem zweiten Lauf mit `needs_input`, also nach 2–4 min Warten, prüft sie per `list_events`. Ist es eine Frage, die die HQ selbst entscheiden darf, antwortet sie per `send_message`. Sonst geht genau einmal `PushNotification`. Nach 30 min ohne Änderung kommt eine Erinnerung, sonst bleibt die Wache still.
+  - Freigaben, Rechte und Modus fasst die Wache nie an.
+  - Wechsel-Schritt 2 löscht die Wache, die neue HQ legt sie in 3b neu an. Die Datei bleibt stehen, deshalb pusht nach einem Wechsel nichts doppelt.
+  - Die Vorlage für HQ.md hat den neuen Abschnitt „Wachen“.
+- **`hooks/hq-anker.sh`:** Eine Zeile erinnert daran, die Wachen aus HQ.md per `CronList` zu prüfen und neu anzulegen, weil Cron-Aufträge einen Neustart nicht überleben.
+- **`hooks/notification-push.sh` (B):** Der Push kommt nicht mehr sofort, sondern nach 5 min und nur, wenn die Session noch wartet.
+  - Ein abgekoppelter Prüfer (eigene Prozessgruppe, höchstens einer je Session) prüft dafür, ob das Transkript seit dem Ereignis noch gewachsen ist.
+  - Wurde vorher freigegeben oder geantwortet, geht kein Push. `auth_success` löst keinen Push aus.
+  - Wartezeit und Gnadenfrist lassen sich für Tests über `WC_WARTEN_SEK` und `WC_WARTEN_GNADE` setzen.
+- **Regelblock unverändert:** Die Regel gilt nur für HQs. Die HQ sieht sie über HQ.md und den HQ-Anker. Der Regelblock liegt schon bei 994 Zeichen (Justin) bzw. 1048 (neutral).
+- **Tests:** Ein Trockenlauf mit einem Stub für `notify.sh` belegt 11 Fälle, darunter: kein Sofort-Push, genau ein Push nach der Wartezeit, kein zweiter bei einem erneuten Ereignis, keiner nach erteilter Freigabe. Dazu kommen Texttests für Skill, Vorlage und Anker.
+- Nicht dazu: Änderungen an Rechten oder Modi und automatisches Erteilen von Freigaben.
+
 ## [2.10.4] — 2026-12-11
 
 ### Changed: Texte zu Freigabe und Herkunft geschärft (PLUGIN-034)
