@@ -14,7 +14,10 @@
 #
 # Was git-seitig gesichert wird (gc-fest, unter refs/hq-alt/<sicherung>/):
 #   head            HEAD-Commit des alten Worktrees
-#   index           `git stash create` (Index und Arbeitsstand der versionierten Dateien, ändert nichts)
+#   index           `git stash create` (Index und Arbeitsstand der versionierten Dateien, ändert nichts;
+#                   gelingt nicht bei Konflikten oder index.lock – dafür gibt es blob/)
+#   blob/<sha>      jeder gestagte Blob aus der kopierten Index-Datei, der nicht schon im HEAD-Baum
+#                   steckt (auch Konflikt-Stufen 1–3); scheitert das Lesen, wird nichts verschoben
 #   reflog/<sha>    jeder Commit aus dem HEAD-Reflog des alten Worktrees
 # Der Verwaltungsordner (.git/worktrees/<name>, mit Reflog und Index) liegt zusätzlich als Kopie bei.
 #
@@ -68,9 +71,21 @@ geraet() {
 }
 
 # Commits unter refs/hq-alt/<name>/ festhalten, damit git gc sie nie verwirft.
-refs_sichern() { # $1 = Sicherungsname, $2 = alter Ordner, $3 = HEAD-Commit
-  local n="$1" W="$2" h="$3" s c
+refs_sichern() { # $1 = Sicherungsname, $2 = alter Ordner, $3 = HEAD-Commit, $4 = Sicherungsordner
+  local n="$1" W="$2" h="$3" B="$4" s c
   git update-ref "refs/hq-alt/$n/head" "$h" || return 1
+  # Gestagte Blobs aus der KOPIE der Index-Datei (geht auch bei Konflikt und index.lock).
+  # Nur normale Dateien und Symlinks (keine Submodul-Commits), nur was nicht schon im HEAD-Baum steckt.
+  if [ -f "$B/git-worktree/index" ]; then
+    GIT_INDEX_FILE="$B/git-worktree/index" git ls-files -s > "$TMPD/idx" || { warn "Index-Kopie nicht lesbar"; return 1; }
+    git ls-tree -r "$h" > "$TMPD/kopf" || { warn "HEAD-Baum nicht lesbar"; return 1; }
+    awk '{ print $3 }' "$TMPD/kopf" | sort -u > "$TMPD/kopfblobs"
+    awk '$1 == "100644" || $1 == "100755" || $1 == "120000" { print $2 }' "$TMPD/idx" | sort -u | comm -23 - "$TMPD/kopfblobs" > "$TMPD/neublobs"
+    while IFS= read -r c; do
+      case "$c" in *[!0-9a-f]*|'') continue ;; esac
+      git update-ref "refs/hq-alt/$n/blob/$c" "$c" || { warn "gestagter Blob $c nicht festhaltbar"; return 1; }
+    done < "$TMPD/neublobs"
+  fi
   s="$(git -C "$W" stash create 2>/dev/null)" || s=""
   if [ -n "$s" ]; then git update-ref "refs/hq-alt/$n/index" "$s" || return 1; fi
   git -C "$W" log -g --format=%H HEAD 2>/dev/null | sort -u > "$TMPD/reflog" || :
@@ -90,7 +105,7 @@ nacharbeit() { # $1 = alter Ordner, $2 = Branch (leer bei detached), $3 = Sicher
   if [ -n "$b" ]; then
     # Remote-Stände auffrischen, ohne nach Zugangsdaten zu fragen; scheitert es, gelten die
     # vorhandenen (die Commits bleiben ohnehin per refs/hq-alt erreichbar).
-    GIT_TERMINAL_PROMPT=0 git fetch -q --prune </dev/null 2>/dev/null || :
+    GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes" git fetch -q --prune </dev/null 2>/dev/null || :
     out="$(git log "refs/heads/$b" --not --remotes --oneline --)" || out="?"
     if [ -z "$out" ]; then
       git branch -d "$b" >/dev/null 2>&1 || warn "Branch $b bleibt stehen (git branch -d lehnt ab)"
@@ -102,21 +117,25 @@ nacharbeit() { # $1 = alter Ordner, $2 = Branch (leer bei detached), $3 = Sicher
 }
 
 verschieben() {
-  local T p W d n h b G C M B z name info
+  local T p W d n h b G C M B z name info fort
   T="$(git rev-parse --show-toplevel)" || fail "kein git-Worktree"
   p="$(projekt "$T/HQ.md")" || fail "Zeile 2 der eigenen HQ.md hat keine gültige '· Projekt: <kennung>'"
   C="$(git rev-parse --path-format=absolute --git-common-dir)" || fail "git-common-dir nicht lesbar"
   wl_lesen
 
   # Fortsetzen: Ein früherer Lauf hat den Ordner schon verschoben, aber prune bzw. die
-  # Branch-Prüfung nicht mehr geschafft. Erkennbar an einer Sicherung mit ordner=<W>.
+  # Branch-Prüfung nicht mehr geschafft. Erkennbar an einem fehlenden Worktree, für den es eine
+  # Sicherung mit genau diesem ordner= UND genau diesem HEAD gibt. Danach geht die normale Suche
+  # weiter (ein echter Kandidat wird trotzdem verschoben).
+  fort=0
   if [ -d "$BR" ]; then
     while IFS= read -r d; do
       [ -n "$d" ] && [ ! -e "$d" ] || continue
+      h="$(wt_feld "$d" HEAD)"; [ -n "$h" ] || continue
       for info in "$BR/$p"-hq-alt-*/info; do
-        [ -f "$info" ] && grep -qxF -- "ordner=$d" "$info" && [ -d "${info%/info}/ordner" ] || continue
-        nacharbeit "$d" "$(sed -n 's/^branch=//p' "$info")" "${info%/info}"
-        return 0
+        [ -f "$info" ] && grep -qxF -- "ordner=$d" "$info" && grep -qxF -- "head=$h" "$info" && [ -d "${info%/info}/ordner" ] || continue
+        ( nacharbeit "$d" "$(sed -n 's/^branch=//p' "$info")" "${info%/info}" ) || exit 1
+        fort=1; wl_lesen; break
       done
     done <<EOF
 $(worktrees)
@@ -133,6 +152,7 @@ EOF
   done <<EOF
 $(worktrees)
 EOF
+  if [ "$n" -eq 0 ] && [ "$fort" -eq 1 ]; then return 0; fi
   [ "$n" -eq 1 ] || fail "nicht genau ein alter HQ-Ordner des Projekts $p gefunden ($n)"
   [ ! -L "$W" ] || fail "$W ist ein Symlink"
   [ "$(sed -n '2{s/.*Worktree: //;s/ · .*//;p;}' "$W/HQ.alt.md")" = "$W" ] || fail "Zeile 2 von $W/HQ.alt.md nennt einen anderen Pfad"
@@ -155,12 +175,17 @@ EOF
 
   mkdir -p "$BR" && chmod 700 "$BR" || fail "$BR nicht anlegbar"
   d="$(geraet "$W")" && [ "$d" = "$(geraet "$BR")" ] || fail "$W liegt auf einem anderen Laufwerk als $BR (oder Laufwerk nicht feststellbar)"
-  z="$(date +%Y%m%d-%H%M%S)"; name="$p-hq-alt-$z"; B="$BR/$name"
-  mkdir -m 700 "$B" || fail "Sicherungsordner $B nicht anlegbar (gibt es ihn schon?)"
+  # Eigener, neuer Sicherungsordner; gibt es den Namen schon (zwei Läufe in derselben Sekunde),
+  # mit Zähler. mkdir ohne -p: ein vorhandener Ordner wird nie mitbenutzt.
+  z="$(date +%Y%m%d-%H%M%S)"; name="$p-hq-alt-$z"; B="$BR/$name"; n=1
+  until mkdir -m 700 "$B" 2>/dev/null; do
+    n=$((n + 1)); [ "$n" -le 9 ] || fail "Sicherungsordner $BR/$p-hq-alt-$z nicht anlegbar"
+    name="$p-hq-alt-$z-$n"; B="$BR/$name"
+  done
   abbruch() { git for-each-ref --format='%(refname)' "refs/hq-alt/$name/" | while IFS= read -r r; do git update-ref -d "$r"; done
               rm -rf "$B"; fail "$1"; }
   cp -Rp "$G" "$B/git-worktree" || abbruch "Verwaltungsordner nicht kopierbar"
-  refs_sichern "$name" "$W" "$h" || abbruch "refs/hq-alt/$name nicht anlegbar"
+  refs_sichern "$name" "$W" "$h" "$B" || abbruch "refs/hq-alt/$name nicht anlegbar, nichts verschoben"
   printf 'ordner=%s\nhead=%s\nbranch=%s\nrefs=refs/hq-alt/%s/\nrepo=%s\n' "$W" "$h" "$b" "$name" "$C" > "$B/info" || abbruch "info nicht schreibbar"
   if ! mv "$W" "$B/ordner"; then
     # Gleiches Laufwerk: mv benennt nur um. Liegt trotzdem schon etwas in ordner/, nichts löschen.
