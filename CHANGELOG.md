@@ -42,6 +42,19 @@ Justin, 11.12.2026: Die HQ startet Abnahme + Security für ihre Unter-Sessions, 
   - Gegenprobe gegen 83c57bf: 6 rot.
 - **Nicht getestet:** ein echter Ablauf HQ → Unter-Session → Abnahme nach der Regel; die private `~/.claude/CLAUDE.md` enthält noch „In HQ-Projekten nimmt die HQ ab und mergt.“
 
+### PLUGIN-025: Änderungen gebündelt durchs Merge-Tor (Sammel-PR)
+Justin, 11.12.2026: „Ja, so einführen“.
+- **Regel:** Ein Commit je Ticket. 3–5 fertige, lokal grüne Änderungen, oder sobald eine davon dringend ist, gehen als ein Sammel-PR durch eine Abnahme, einen Merge ohne Squash (jede Änderung bleibt einzeln rücknehmbar) und einen Versionssprung. Einzeln laufen nur Reparaturen von Kaputtem und Änderungen mit Außenwirkung.
+- `agents/abnahme.md`, `skills/abnahme`: Beim Sammel-PR gibt es die Kriterien-Tabelle je Ticket (JSON-Feld `ticket`). Scope-Drift ist nur, was zu keinem Ticket im Bündel gehört.
+- `skills/fertig`, `skills/abnahme`, `docs/MERGE_TOR.md`: Ein Sammel-PR wird mit `gh pr merge <nr> --merge --delete-branch --match-head-commit <sha>` gemergt, ein Einzel-PR wie bisher. `fertig` und MERGE_TOR nennen knapp, wann gebündelt wird, und die Ausnahmen. `skills/hq`: Die HQ sammelt fertige Änderungen zu Bündeln.
+- `session-start-regeln.sh`: „gemergt erst nach /abnahme, gebündelt.“ (neutrale Ausgabe weiter unter 1000 Bytes).
+- **Merge-Wache:** unverändert. Sie lässt `--merge` mit bestandener Abnahme schon heute durch und blockt ohne.
+- **Getestet:**
+  - 8 Tests: zwei an der Merge-Wache (Sammel-PR mit `--merge --delete-branch` bei nicht bestandener Abnahme geblockt, bei bestandener erlaubt; kein echter Merge) und sechs Text-Tests in Agent, abnahme, fertig, MERGE_TOR, hq und Regeln.
+  - Der Längentest des Regelblocks bleibt grün.
+  - Gegenprobe gegen 43e3673: die sechs Text-Tests rot, die zwei Tests der Merge-Wache grün (sie war schon richtig).
+- **Nicht getestet:** ein echter Merge mit `--merge`; dieser Sammel-PR ist der erste Anwendungsfall.
+
 ### Aus den früheren Runden von #30 weiterhin enthalten
 - Die Anleitung heißt bei Zeile 2 „Stimmigkeitsprüfung“. Unter-Sessions starten mit `use_worktree: true`, angepinnte Unter-Sessions werden nur abgekoppelt und nicht einsortiert.
 

@@ -53,7 +53,7 @@ esac
 cat <<REGELN
 ## Regeln (work-convention) · ${KOPF}
 - Deutsch, immer: jede Nachricht, Statuszeile, sichtbares Denken – gerade nach englischen Ausgaben. Code, Befehle, Dateinamen bleiben wie im Projekt.
-- Akzeptanzkriterien schreibst du selbst, ohne zu fragen. Fertig erst nach /fertig, gemergt erst nach /abnahme.
+- Akzeptanzkriterien schreibst du selbst, ohne zu fragen. Fertig erst nach /fertig, gemergt erst nach /abnahme, gebündelt.
 - Außenwirkung, Prod oder roter Security-Befund: zusätzlich ein Ja von ${MENSCH}, danach klein starten.
 - Frag ${MENSCH} nur, was wirklich nur ${MENSCH} tun oder entscheiden kann – gebündelt. Unter-Sessions fragen nie ${MENSCH} und warten nie, sie melden alles ihrer Mutter-Session; jeder Brief nennt diese Regel und die Mutter-ID.
 - Jetzt statt später: Bedingungen selbst herbeiführen, Fristen in Stunden. Geht es nicht: ein Satz, was fehlt und was ${MENSCH} tun kann.
