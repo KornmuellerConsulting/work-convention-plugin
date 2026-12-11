@@ -55,6 +55,14 @@ Justin, 11.12.2026: „Ja, so einführen“.
   - Gegenprobe gegen 43e3673: die sechs Text-Tests rot, die zwei Tests der Merge-Wache grün (sie war schon richtig).
 - **Nicht getestet:** ein echter Merge mit `--merge`; dieser Sammel-PR ist der erste Anwendungsfall.
 
+### PLUGIN-026: Beim HQ-Wechsel alle Unter-Sessions umleiten
+Befund 11.12.2026: Eine abgekoppelte Unter-Session bekam die neue HQ-ID nicht, ihre Meldung ging an die archivierte Vorgängerin.
+- `skills/hq` Schritt 7: **vor** dem Abkoppeln die Umleit-Liste bilden, aus der Tabelle „Unter-Sessions“ in HQ.md **und** `list_sessions` mit `linked: true` vereinigt, ohne die neue HQ und ohne archivierte Sessions. Schritt 8 schreibt jeder Session dieser Liste.
+- 3a (neue HQ): Jede nicht archivierte Unter-Session aus der Tabelle bekommt die eigene ID mit „Nur die ID tauschen, nicht weitermelden.“, auch wenn die Vorgängerin es schon getan hat.
+- An der Abkoppel-Logik selbst ändert sich nichts.
+- **Getestet:** 3 Text-Tests (Liste aus beiden Quellen ohne Archivierte, Liste steht in Schritt 7 vor `detach_session`, Umleiten in 3a vor Schritt 4). Gegenprobe gegen 8418194: 3 rot.
+- **Nicht getestet:** ein echter Wechsel mit echten Sessions (`list_sessions`, `send_message` und `get_session` gibt es in Tests nicht).
+
 ### Aus den früheren Runden von #30 weiterhin enthalten
 - Die Anleitung heißt bei Zeile 2 „Stimmigkeitsprüfung“. Unter-Sessions starten mit `use_worktree: true`, angepinnte Unter-Sessions werden nur abgekoppelt und nicht einsortiert.
 
