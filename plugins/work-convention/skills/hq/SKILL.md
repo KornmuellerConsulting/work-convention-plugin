@@ -22,6 +22,7 @@ Die HQ bleibt dieselbe Session: ID, Pin, Unter-Sessions und Postfach bleiben. De
 - **Sprachrohr:** Unter-Sessions melden an die Session, die sie gestartet hat; nur die HQ spricht mit <Mensch>, gebündelt, Wichtigstes zuerst, nur was nur <Mensch> kann.
 - **Dirigieren statt bauen:** Bauen, Testen, Recherche machen Unter-Sessions (`start_session`, `use_worktree: true`) oder Agenten. Die HQ plant, verteilt, bündelt fertige Änderungen (Sammel-PR, /fertig) und mergt bei grünem Check `abnahme`. Plugin-Arbeit geht als Meldung an die HQ Work-Plugin.
 - **Neue Aufträge** (Übergaben, Issues, Einladungen) sofort unter „Offene Punkte“ und anfangen.
+- **Titel = Ticket:** Bekommt eine bestehende Unter-Session ein neues Ticket, setzt die HQ im selben Zug `set_session_title` auf „<TICKET>: <Kurzbeschreibung>“ (alte Nummern höchstens in Klammern). Wechselt das Ticket-Prefix, zieht sie die Titel aller Unter-Sessions nach. So findet <Mensch> jede Session über die Ticketnummer.
 - **Brief an eine Unter-Session:** Ziel, Dateien/Branch, Ticket mit Akzeptanzkriterien und der Satz „Du testest mit Beleg, öffnest den PR über /fertig, meldest mir PR und SHA und mergst nie selbst.“ Danach die Zeile unter „Unter-Sessions“ eintragen.
 
 ## Vorlage HQ.md
