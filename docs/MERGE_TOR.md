@@ -27,8 +27,11 @@ Lokal bleibt nur Komfort: [`merge-komfort.sh`](../plugins/work-convention/hooks/
 
 Reihenfolge beim Umstieg: Der PR, der `abnahme.yml` einführt, läuft noch über die alte Abnahme, denn `pull_request_target` nimmt den Workflow aus `main`. Schritt 3 erst nach dessen Merge.
 
-## Für andere Repos
-`.github/workflows/abnahme.yml` und `.github/abnahme/` kopieren und `PFLICHT_CHECKS` in `stufe1.sh` an die eigene CI anpassen. Dann die Schritte 2 bis 4 wiederholen. Ohne Workflow prüft `/abnahme` lokal mit frischen Subagenten und setzt den Status von Hand. Das ist schwächer, der Healthcheck meldet es.
+## Übergang und Repos ohne Workflow
+Mit dem Auto-Update auf 3.0.0 fällt die alte lokale Wache in allen Repos weg. Hart ist das Tor nur dort, wo `abnahme.yml` liegt und das Ruleset den Check von GitHub Actions verlangt (der Healthcheck zeigt es je Repo).
+- **Übergang (apps und übrige Repos):** `merge-komfort.sh` sperrt dort `gh pr merge` ohne grünen Status `abnahme`, jeden Merge über die API (REST, GraphQL, `/merges`), `--admin` und Fork-PRs. Den Status setzt `/abnahme` Schritt 5 nach eigener Prüfung (Tests und gitleaks deterministisch, dann Prüfer mit frischem Kontext). Das ist fälschbar wie vor v3. Verschleierte Formen (`eval`, `bash -c`) sieht der `if`-Filter nicht; der alte awk-Leser sah sie.
+- **Ruleset ohne Workflow:** `bash plugins/work-convention/scripts/github-merge-tor.sh <owner/repo>` (Probelauf) bzw. `--anwenden` sperrt API-Merge und Direkt-Push auf dem Server. Es verlangt den Status `abnahme` von beliebiger Quelle, solange das Repo keinen Workflow hat. Das Skript zählt vorher die Direkt-Commits auf `main`. In apps sind es 202 in 30 Tagen (Pipelines, Bots); ohne Umbau der Pipelines oder `--bots-durchlassen` würden sie abgewiesen.
+- **Ziel:** `.github/workflows/abnahme.yml` und `.github/abnahme/` kopieren, `PFLICHT_CHECKS` in `stufe1.sh` an die eigene CI anpassen, Schritte 2 bis 4 wiederholen. Danach setzt `github-merge-tor.sh` den Check automatisch auf GitHub Actions (15368).
 
 ## Belege und Tests
 - `bash .github/abnahme/angriffstest.sh`: statische Regeln aller Workflows; in CI zusätzlich der Versuch, Status, Check und Merge (mit falschem SHA, also ohne Wirkung) mit dem Token eines PR-Laufs zu setzen; muss 403 sein. Teil 2 läuft nur, wenn Teil 1 fehlerfrei ist.
