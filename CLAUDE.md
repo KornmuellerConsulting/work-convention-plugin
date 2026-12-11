@@ -23,7 +23,7 @@ plugins/work-convention/
   hooks/merge-tor.awk              Shell-Leser des Merge-Tors (von pre-bash-guards.sh genutzt)
   agents/*.md                      9 Subagents, alle mit Model-Pin (docs/MODEL_ROUTING.md)
   skills/<name>/SKILL.md           10 Skills (hq, lagebild, fertig, ticket, uebergabe, aufraeumen, tagesstart, gelernt, abnahme, escalate)
-  scripts/                         install-git-hooks.sh, healthcheck.sh, statusline.sh, notify.sh-Familie
+  scripts/                         install-git-hooks.sh, healthcheck.sh, statusline.sh, notify.sh-Familie, hq-alt.sh (HQ-Wechsel: alten Ordner verschieben)
 templates/                         CLAUDE.md, BLOCKERS/DECISIONS-Templates für Apps
 docs/                              MODEL_ROUTING.md, HOOKS.md, STATUSLINE.md, ESCALATION.md, etc.
 ```
@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.10.1** (2026-12-10) — HQ-Wechsel: nur noch Klartext des Menschen stößt an (`<side-sessions-event>`-Turns live abgelehnt), weitere App-Texte gelten als fremd. Schritt 9 sichert den Index (`index.patch`, Status AD), Sicherungsordner ohne `-p`, Aufräumen nur `<projekt>-hq-alt-*`, Branch aus Zeile 2 geprüft, Positivliste verwirft Geheimnis-Dateinamen auch in `node_modules/`.
+**v2.10.2** (2026-12-11) — Sammel-PR: PLUGIN-023 alter HQ-Ordner wird beim Wechsel als Ganzes in die Sicherung verschoben (`scripts/hq-alt.sh verschieben`, 30 Tage, `aufraeumen`), statt geprüft und gelöscht zu werden; Schritt 9 der alten HQ entfällt. PLUGIN-024: Wer baut, prüft nie sich selbst; die HQ (= Mutter-Session) startet Abnahme und Security, sagt Ja oder Nein, mergt und fragt den Menschen bei Freigaben selbst. PLUGIN-025: Änderungen gebündelt als Sammel-PR (ein Commit je Ticket, Merge ohne Squash, ein Versionssprung); einzeln nur Reparaturen und Außenwirkung. PLUGIN-026: Beim Wechsel bekommen alle Unter-Sessions (HQ.md-Tabelle und linked) die neue ID, die neue HQ leitet in 3a selbst noch einmal um. PLUGIN-027: `hq-anker.sh` lädt eine HQ.md nur, wenn Branch und Worktree in Zeile 2 passen.
+
+Davor **v2.10.1** (2026-12-10) — HQ-Wechsel: nur noch Klartext des Menschen stößt an (`<side-sessions-event>`-Turns live abgelehnt), weitere App-Texte gelten als fremd. Schritt 9 sichert den Index (`index.patch`, Status AD), Sicherungsordner ohne `-p`, Aufräumen nur `<projekt>-hq-alt-*`, Branch aus Zeile 2 geprüft, Positivliste verwirft Geheimnis-Dateinamen auch in `node_modules/`.
 
 Davor **v2.10.0** (2026-12-10) — HQ-Wechsel zuverlässig: `hq-kontext.sh` stößt am Turn-ANFANG an (UserPromptSubmit: erst das Anliegen, dann im selben Turn wechseln), nur bei Turns des Menschen oder nach dem Ende einer eigenen Unter-Session (Auslöser aus `prompt`/`origin.kind`), höchstens 3-mal je HQ. Kein Stop-Block mehr (die App lehnt `start_session` in Stop-Fortsetzungen ab), `stop-completeness.sh` ruft ihn nicht mehr auf. Dazu die Review-Punkte zu #27 (Positivliste scheitert mit git, detached HEAD, Stimmigkeitsprüfung).
 
@@ -182,7 +184,7 @@ Vor jedem Release:
    # → /exit
    grep -iE "registered.*hooks|hook.*load|sessionstart" /tmp/claude-debug.log
    ```
-   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.10.1). Wenn 0: invalid Event in hooks.json.
+   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.10.2). Wenn 0: invalid Event in hooks.json.
 
 ## Debugging
 

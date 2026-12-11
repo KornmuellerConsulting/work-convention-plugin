@@ -12,7 +12,7 @@ Empfänger aus `$ARGUMENTS`. Fehlt er: einmal fragen.
 
 ## Harte Regeln
 - Nie Geheimnisse übergeben: keine Tokens, Passwörter, Schlüssel, `.env`-Inhalte. Nur sagen, *wo* etwas liegt.
-- Eine Unter-Session übergibt nur an ihre Mutter-/HQ-Session, nicht direkt an <Mensch> oder <Partner>.
+- Eine Unter-Session übergibt nur an ihre HQ (= Mutter-Session), nicht direkt an <Mensch> oder <Partner>.
 - Bittet <Mensch> um die Übergabe, wird sie direkt gesendet, nicht als Entwurf liegen gelassen. Danach Text und Link melden.
 - Jeder Brief muss für sich allein verständlich sein, ohne Rückfrage.
 
@@ -34,6 +34,6 @@ Empfänger aus `$ARGUMENTS`. Fehlt er: einmal fragen.
    ```
 4. **Senden:**
    - **An <Partner>:** über den Kanal, den das Projekt vereinbart hat (steht in der Projekt-CLAUDE.md oder im Memory, z. B. Übergabe-Issue oder Slack-DM). Ist kein Kanal vereinbart: einmal fragen.
-   - **An eine Session:** per `send_message` an die Session-ID. Ist es eine neue Unter-Session, gehört der Sprachrohr-Block dazu: Mutter-Session-ID (`get_session self`) und die Regel, dass sie nur an die Mutter meldet.
+   - **An eine Session:** per `send_message` an die Session-ID. Ist es eine neue Unter-Session, gehört der Sprachrohr-Block dazu: die eigene Session-ID als ihre HQ (`get_session self`) und die Regel, dass sie nur an ihre HQ meldet.
    - **An die HQ:** ebenfalls per `send_message`. Die HQ trägt es selbst in HQ.md ein.
 5. **Melden:** an wen, über welchen Kanal, mit Link oder Session-ID.

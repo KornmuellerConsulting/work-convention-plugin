@@ -4,13 +4,14 @@
 
 ## Ablauf
 1. **Ticket mit Akzeptanzkriterien** (`/ticket` – Pflicht, 2–6 prüfbare Punkte). Claude schreibt sie immer selbst ins Ticket und zeigt sie; der Mensch widerspricht nur, wenn etwas nicht passt.
-2. **Bauen** in einer (Unter-)Session, Beleg mit dem `tester`, PR über `/fertig`.
-3. **Abnahme** `/abnahme <pr>` – in HQ-Projekten durch die **HQ**:
+2. **Bauen** in einer Unter-Session oder durch einen Agenten, Beleg mit dem `tester`, PR über `/fertig`. Der Bauer meldet PR und SHA an seine HQ (= Mutter-Session) und prüft nie sich selbst.
+3. **Abnahme** `/abnahme <pr>` – durch die **HQ (= Mutter-Session)**, Agenten `abnahme` und `security-reviewer` parallel im Hintergrund, jeder in eigenem Scratch-Ordner. Bei Nein gehen die Befunde zurück an den Bauer:
    - Agent `abnahme` (Opus, ändert keinen Code) prüft jedes Kriterium gegen Diff und Belege, lässt die Tests selbst laufen, prüft CI, Scope-Drift und die Ehrlichkeit von „getestet / nicht getestet“.
-   - Bei riskanten Stellen vorher `security-reviewer`; fehlt ein Beleg, vorher `tester`.
+   - Fehlt ein Beleg, vorher `tester`.
    - Urteil gilt nur für den **aktuellen Commit**: `~/.claude/work-convention/abnahme/<owner>__<repo>/<sha>.json` (zentral, klein geschrieben) **und** `<git-common-dir>/abnahme/<sha>.json` (nicht im Repo), wenn die Session im Repo läuft.
    - GitHub-Commit-Status `abnahme` = success/failure.
-4. **Merge** durch die HQ bei BESTANDEN (bei Außenwirkung erst nach Freigabe; `<sha>.freigabe`). Bei NICHT BESTANDEN gehen die Befunde an die bauende Session zurück.
+4. **Merge:** Bei Ja mergt die HQ. Bei Freigabe-Fragen (Plugin-Hooks/-Skills/-Agents/-Skripte, Außenwirkung, roter Security-Befund) fragt sie den Menschen selbst (`<sha>.freigabe`). Nichts wird an eine andere HQ weitergereicht.
+5. **Gebündelt** (11.12.2026): ein Commit je Ticket. 3–5 fertige, lokal grüne Änderungen, oder sobald eine dringend ist, gehen als **ein Sammel-PR** durch eine Abnahme (Kriterien-Tabelle je Ticket, Scope-Drift nur, was zu keinem Ticket gehört), einen Merge ohne Squash und einen Versionssprung. Weil ohne Squash jeder Zwischen-Commit in main landet, scannt die Abnahme alle Commits `origin/main..HEAD` auf Geheimnisse. Einzeln laufen nur Reparaturen von Kaputtem und Änderungen mit Außenwirkung. Merge: Einzel-PR `gh pr merge <nr> --squash --delete-branch --match-head-commit <sha>`, Sammel-PR `gh pr merge <nr> --merge --delete-branch --match-head-commit <sha>` (jede Änderung bleibt einzeln rücknehmbar).
 
 ## Erzwungen an zwei Stellen
 - **In Claude:** `pre-bash-guards.sh` blockt `gh pr merge`, solange für den Head-Commit kein BESTANDEN (und ggf. keine Freigabe) vorliegt **und** auf GitHub der Commit-Status `abnahme` nicht `success` ist. Neuer Push = neue Abnahme.

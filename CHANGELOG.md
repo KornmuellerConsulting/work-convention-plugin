@@ -7,6 +7,102 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.2] — 2026-12-11
+
+> **Sammel-PR (PLUGIN-023 bis -027).** Fünf Änderungen (PLUGIN-023, -024, -025, -026, -027), ein Versionssprung, Merge ohne Squash: Jede bleibt als eigener Commit einzeln rücknehmbar.
+
+### PLUGIN-023: Alten HQ-Ordner verschieben statt prüfen und löschen
+Justin, 11.12.2026: „Ja, verschieben“. Die Prüflogik soll nicht mit jeder Review-Runde weiterwachsen, und kein Sonderfall darf mehr Daten kosten.
+- **Neues Skript `scripts/hq-alt.sh`** (`verschieben`, `aufraeumen`). Der hq-Skill ruft nur noch das Skript auf (`bash '<Plugin>/scripts/hq-alt.sh' …`; `<Plugin>` ist der Ordner zwei über der gerade gelesenen SKILL.md). Läuft mit bash 3.2 und neuer, ohne Perl.
+- **3a `verschieben`:**
+  - Das Skript findet den alten Ordner selbst: genau ein Worktree außer Haupt-Checkout und eigenem, mit `HQ.alt.md` derselben Projektkennung und ohne `HQ.md`, dessen Zeile 2 genau diesen Pfad nennt. Die Suche zählt Treffer ausdrücklich, ohne vom Rückgabewert einer `while`-Schleife abzuhängen.
+  - Dann verschiebt es den **ganzen Ordner** per `mv` nach `~/.claude/backups/hq-alt/<projekt>-hq-alt-<zeit>/ordner` (Sicherungsordner `mkdir -m 700` ohne `-p`, bei gleicher Sekunde mit Zähler `-2` … `-9`, nur auf demselben Laufwerk). Vorher kopiert es den Verwaltungsordner `.git/worktrees/<name>` (Reflog, Index) nach `git-worktree/` und hält unter `refs/hq-alt/<sicherung>/` HEAD (`head`), jeden gestagten Blob (`blob/<sha>`), den Index-Stand, soweit `git stash create` geht (`index`), und jeden Reflog-Commit (`reflog/<sha>`) gc-fest. Stand nach allen Review-Runden; die Einzelheiten stehen unten. Danach folgt `git worktree prune`. Nie `git worktree remove`, `clean` oder `reset`.
+  - Den Branch löscht es nur, wenn er der Branch des Worktrees war und vollständig auf einem Remote liegt, und nur mit `git branch -d`. Vorher läuft `git fetch --prune` ohne Rückfragen (`GIT_TERMINAL_PROMPT=0`, ssh mit `BatchMode=yes`); scheitert es, gelten die vorhandenen Remote-Stände. Bei detached HEAD bleibt jeder Branch stehen.
+  - Abbruch ohne jede Änderung, wenn der Kandidat fehlt oder doppelt ist, Zeile 2 einen anderen Pfad nennt, ein weiterer Worktree im alten Ordner liegt oder er gesperrt ist, die Kennung fehlt oder ungültig ist.
+- **Security-Review zu 8418194 (gelb):**
+  - MUSS: HEAD, der gestagte Stand (`git stash create`) und jeder Commit aus dem Reflog des alten Worktrees stehen unter `refs/hq-alt/<sicherung>/` (`head`, `index`, `reflog/<sha>`). Vorher waren Index und Reflog nur als Dateien gesichert, und `git gc` hätte gestagte Inhalte sowie Commits, die nur im Reflog stehen, verworfen. Getestet mit `gc --prune=now`.
+  - KANN: Abbruch, wenn der alte Ordner ein Symlink ist oder der Haupt-Checkout bzw. das git-Verzeichnis darin liegt.
+  - KANN: Die Verwaltungsordner-Prüfung ist eng (`<git-common-dir>/worktrees/…`). `git worktree list` wird einmal mit `-z` und geprüftem Rückgabewert gelesen.
+  - KANN: Das Laufwerk wird per `stat` geprüft, ein leerer Wert gilt als Fehler. Scheitert `mv` und liegt schon etwas in `ordner/`, löscht das Skript nichts.
+  - KANN: `info` wird geprüft geschrieben. Scheitert `prune`, endet das Skript mit Fehler, und der nächste Aufruf setzt fort, statt einen zweiten Sicherungsordner anzulegen.
+  - KANN: Sicherungen liegen in einem eigenen Ordner `~/.claude/backups/hq-alt/` (700). `aufraeumen` liest `find -print0`, löscht nur absolute Pfade mit genauem Namensmuster und räumt auch den alten Ort auf.
+- **Security-Delta zu 569751b (gelb):**
+  - MUSS: `git stash create` scheitert still bei Merge-Konflikt oder liegengebliebenem `index.lock`, gestagte Inhalte gingen dann nach `gc` verloren. Jetzt liest das Skript die kopierte Index-Datei (`GIT_INDEX_FILE=<Sicherung>/git-worktree/index git ls-files -s`) und hält jeden gestagten Blob, der nicht schon im HEAD-Baum liegt, als `refs/hq-alt/<sicherung>/blob/<sha>` fest, Konfliktstufen 1–3 eingeschlossen. Ist die Index-Kopie nicht lesbar, bricht es ab, und der Ordner bleibt stehen. Getestet mit Konflikt plus `gc --prune=now` und `index.lock` plus `gc --prune=now`.
+  - KANN: Ein liegengebliebener Lauf wird nur fortgesetzt, wenn `ordner=` **und** `head=` der Sicherung passen. Danach läuft die normale Suche weiter, ein echter Kandidat wird also trotzdem verschoben (Fall G2).
+  - KANN: `git fetch` läuft mit `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, damit auch per ssh keine Rückfrage kommt.
+  - Dabei gefunden: Zwei Läufe in derselben Sekunde brachen mit „Sicherungsordner nicht anlegbar“ ab. Jetzt bekommt der zweite einen Zähler (`…-2` bis `…-9`). Ein vorhandener Ordner wird nie mitbenutzt.
+  - Getestet: 7 neue Tests. Gegenprobe gegen 569751b: 8 rot (die 7 neuen plus der angepasste fetch-Test).
+- **Security zu b232e67 (gelb):**
+  - MUSS: `verschieben` und `aufraeumen` arbeiten aus der Wurzel des eigenen Worktrees (`cd "$T"`, `ls-tree --full-tree`). Aus einem Unterordner sahen `ls-files`/`ls-tree` nur diesen Teil. Mit Konflikt oder `index.lock` gingen die übrigen gestagten Inhalte nach `gc` verloren, bei rc 0. Getestet: Aufruf aus `neu/unter/tiefer` plus Konflikt plus `gc --prune=now`.
+  - KANN: Fortgesetzt wird nur, wenn `ordner=`, `head=` **und** `branch=` passen. Die Meldung sagt dann „Fortsetzung: … lag schon … in …/ordner“. Gibt es den Branch nicht mehr, wird er nicht geprüft (kein `fatal: bad revision`).
+  - KANN: Refs werden in einer Transaktion angelegt und gelöscht (`git update-ref --stdin`, `create` überschreibt nie). 3000 gestagte Dateien: `verschieben` braucht 2 s statt 20 s, `aufraeumen` 1 s statt 18 s.
+  - KANN: Ein Sicherungsname, unter dem es schon Refs gibt, wird übersprungen. `abbruch` löscht nur Refs dieses Laufs.
+  - Getestet: 6 neue Tests. Gegenprobe gegen 26a87e4: 7 rot. Die Repros N1, EFG, N2 und N3c der Prüfung laufen unverändert grün.
+- **`aufraeumen`:** löscht Sicherungen dieses Projekts, die älter als 30 Tage sind, samt ihrer `refs/hq-alt/`-Refs, und meldet jede gelöschte Sicherung („Inhalt nicht geprüft“). Zurückgespielt wird nie automatisch.
+- **Schritt 9 der alten HQ entfällt:** Offene Änderungen bleiben im Ordner und wandern mit in die Sicherung. Die alte HQ bereitet nur HQ.alt.md vor und archiviert sich. Lehnt die App das Archivieren wegen offener Änderungen ab, archiviert die neue HQ sie in 3a.
+- **Projektkennung:** Sie steht in Zeile 2 von HQ.md (`· Projekt: <projekt>`, in Wechsel, Vorbereiten und Vorlage). Das Skript liest und prüft sie (`^[a-z0-9][a-z0-9-]*$` mit `LC_ALL=C tr`), in Befehle wird nichts eingesetzt. `cp '<Übergabedatei>'` steht in einfachen Anführungszeichen.
+- **Weggefallen**, weil nichts mehr inhaltlich gelöscht wird: Positivliste für Geheimnisse, Kollisionsprüfung, `index.patch`/`arbeitsbaum.patch`/`neu.tar`, `ita.liste`, grep-`-z`-Probe sowie die Abbrüche bei laufender Operation und assume-unchanged/skip-worktree. Diese Mechanismen entstanden in den Review-Runden zu #30 (Abnahme von #29, Security-Reviews zu f93c9a3, ea4ea81 und 34393c1). Jeder dort gefundene Datenverlust ist mit dem Verschieben ausgeschlossen, und die Fälle bleiben als Tests erhalten.
+- **Getestet:** 23 neue Tests in `test-runner.sh`.
+  - Normalfall aus dem Worktree der neuen HQ, alphabetisch vor und **nach** dem alten Ordner, mit Unter-Session-Worktrees davor und danach.
+  - Gefahrenfälle, bei denen jede Datei mit gleicher Prüfsumme in der Sicherung liegt: `.env`, offene und neue Dateien, `git add -N`, ein Repo in `node_modules` mit `.env`, Schlüsseldatei, skip-worktree mit echtem Wert, Groß- und Kleinschreibung, ungepushter Commit auf dem Branch (Branch bleibt) und detached HEAD (Commit über `refs/hq-alt`).
+  - Abbrüche: fremde HQ.alt.md, zwei Kandidaten, fremder Pfad, Worktree im Ordner, Sperre, fehlende oder ungültige Kennung, `$(…)` in der Kennung. Sicherungsname schon vergeben → eigener Ordner mit Zähler `-2` … `-9`, Abbruch erst, wenn alle belegt sind.
+  - `aufraeumen`.
+  - Gegenprobe gegen 34393c1: 17 rot. Verhaltens-Gegenprobe: Die alte Löschkette lässt schon im Normalfall alles liegen, `hq-alt.sh` verschiebt alles in die Sicherung.
+- **Nicht getestet:** ein echter HQ-Wechsel mit dem Skript, Windows-Git-Bash, ein Ordner auf einem anderen Laufwerk (dann bricht das Skript ab) und ob die App das Archivieren bei offenen Änderungen wirklich ablehnt.
+- **Was gilt:** Per Ref gc-fest gesichert sind HEAD, jeder gestagte Blob, der Index-Stand (soweit `git stash create` geht) und jeder Commit aus dem Reflog des alten Worktrees. **Nicht** per Ref gesichert sind worktree-eigene Refs (`refs/bisect/*`, `refs/worktree/*`, `refs/rewritten/*` eines laufenden Rebase) und `MERGE_HEAD`/`ORIG_HEAD`: Ihre Dateien liegen in `git-worktree/`, die Objekte dahinter kann `git gc` aber verwerfen, wenn sie sonst nirgends erreichbar sind.
+
+### PLUGIN-024: Wer baut, prüft nie sich selbst – die HQ (= Mutter-Session) nimmt ab
+Justin, 11.12.2026: Die HQ startet Abnahme + Security für ihre Unter-Sessions, sagt Ja oder Nein und fragt den Menschen selbst. Der Bauer prüft sich nie selbst. Nichts wird an eine andere HQ weitergereicht. Und: „eine HQ-Session [ist] genau das gleiche wie eine Mutter-Session. Mutter und HQ bedeutet das gleiche.“ (bisher PR #31)
+- `skills/abnahme`, `skills/fertig`, `skills/hq`, `docs/MERGE_TOR.md`: Der Bauer (Unter-Session oder Agent) meldet PR und SHA an seine HQ (= Mutter-Session). Die HQ startet `work-convention:abnahme` und `work-convention:security-reviewer`, jeden in einem eigenen Scratch-Ordner, und sagt Ja oder Nein. Bei Nein gehen die Befunde zurück an den Bauer, bei Ja speichert sie Urteil und Status und mergt. Braucht es eine Freigabe (Hooks, Skills, Agents, Skripte des Plugins, Außenwirkung, roter Security-Befund), fragt sie den Menschen selbst. Wer Unter-Sessions startet oder Agenten bauen lässt, ist ihre HQ.
+- `skills/uebergabe`, `skills/escalate`: „Mutter-/HQ-Session“ heißt jetzt „HQ (= Mutter-Session)“.
+- Der Security-Agent läuft immer parallel zur Abnahme, nicht nur bei riskanten Stellen. Pflichtsatz in jedem Brief an eine Unter-Session: „Du mergst nie selbst – deine Mutter nimmt ab.“
+- **Getestet:**
+  - 7 Tests prüfen die Textstellen in abnahme, fertig, hq und MERGE_TOR, „HQ (= Mutter-Session)“ in sechs Skill- bzw. Doku-Dateien und dass weder die alte Regel noch verworfene Zwischenstände irgendwo stehen („Kette hoch“, „direkte Mutter“, „Ebene 1“, „Mutter-/HQ“ …).
+  - Ein Muster-Selbsttest zeigt, dass das Suchmuster alle Altformen trifft.
+  - Gegenprobe gegen 83c57bf: 6 rot.
+- **Nicht getestet:** ein echter Ablauf HQ → Unter-Session → Abnahme nach der Regel; die private `~/.claude/CLAUDE.md` enthält noch „In HQ-Projekten nimmt die HQ ab und mergt.“
+
+### PLUGIN-025: Änderungen gebündelt durchs Merge-Tor (Sammel-PR)
+Justin, 11.12.2026: „Ja, so einführen“.
+- **Regel:** Ein Commit je Ticket. 3–5 fertige, lokal grüne Änderungen, oder sobald eine davon dringend ist, gehen als ein Sammel-PR durch eine Abnahme, einen Merge ohne Squash (jede Änderung bleibt einzeln rücknehmbar) und einen Versionssprung. Einzeln laufen nur Reparaturen von Kaputtem und Änderungen mit Außenwirkung.
+- `agents/abnahme.md`, `skills/abnahme`: Beim Sammel-PR gibt es die Kriterien-Tabelle je Ticket (JSON-Feld `ticket`). Scope-Drift ist nur, was zu keinem Ticket im Bündel gehört.
+- `skills/fertig`, `skills/abnahme`, `docs/MERGE_TOR.md`: Ein Sammel-PR wird mit `gh pr merge <nr> --merge --delete-branch --match-head-commit <sha>` gemergt, ein Einzel-PR wie bisher. `fertig` und MERGE_TOR nennen knapp, wann gebündelt wird, und die Ausnahmen. `skills/hq`: Die HQ sammelt fertige Änderungen zu Bündeln.
+- Security-Review zu 8418194: Beim Sammel-PR ist ein Geheimnis-Scan über **alle** Commits `origin/main..HEAD` Pflicht (Agent, Skill, MERGE_TOR), weil ohne Squash die Zwischen-Commits im öffentlichen main landen. Ein Fund heißt NICHT BESTANDEN, auch wenn der Endstand sauber ist.
+- `session-start-regeln.sh`: „gemergt erst nach /abnahme, gebündelt.“ (neutrale Ausgabe weiter unter 1000 Bytes).
+- **Merge-Wache:** unverändert. Sie lässt `--merge` mit bestandener Abnahme schon heute durch und blockt ohne.
+- **Getestet:**
+  - 8 Tests: zwei an der Merge-Wache (Sammel-PR mit `--merge --delete-branch` bei nicht bestandener Abnahme geblockt, bei bestandener erlaubt; kein echter Merge) und sechs Text-Tests in Agent, abnahme, fertig, MERGE_TOR, hq und Regeln.
+  - Der Längentest des Regelblocks bleibt grün.
+  - Gegenprobe gegen 43e3673: die sechs Text-Tests rot, die zwei Tests der Merge-Wache grün (sie war schon richtig).
+- **Nicht getestet:** ein echter Merge mit `--merge`; dieser Sammel-PR ist der erste Anwendungsfall.
+
+### PLUGIN-026: Beim HQ-Wechsel alle Unter-Sessions umleiten
+Befund 11.12.2026: Eine abgekoppelte Unter-Session bekam die neue HQ-ID nicht, ihre Meldung ging an die archivierte Vorgängerin.
+- `skills/hq` Schritt 7: **vor** dem Abkoppeln die Umleit-Liste bilden, aus der Tabelle „Unter-Sessions“ in HQ.md **und** `list_sessions` mit `linked: true` vereinigt, ohne die neue HQ und ohne archivierte Sessions. Schritt 8 schreibt jeder Session dieser Liste.
+- 3a (neue HQ): Jede nicht archivierte Unter-Session aus der Tabelle bekommt die eigene ID mit „Nur die ID tauschen, nicht weitermelden.“, auch wenn die Vorgängerin es schon getan hat.
+- An der Abkoppel-Logik selbst ändert sich nichts.
+- **Security zu b232e67:** Auch der Rückbau bei gescheiterter Kopie leitet nur nach der Regel um. Eine frühere HQ zählt nur, wenn sie archiviert ist. „HQ “ wird ohne Rücksicht auf Groß- und Kleinschreibung verglichen. Gegenprobe gegen a3d0eb1: 2 rot.
+- **Security-Delta zu 569751b:** Umgeleitet wird nur an eigene Unter-Sessions. Eine Zeile der Tabelle allein reicht nicht mehr. Per `get_session` geprüft: nicht archiviert, Titel beginnt **nicht** mit „HQ “, und `parentSessionId`, `startedBy` oder `nestedUnder` ist eine HQ dieses Projekts (eigene ID, Vorgänger-ID oder eine frühere HQ mit dem Titel <Titel> bzw. „<Titel> (alt)“). Frühere HQs zählen mit (seit der Security-Prüfung zu b232e67 nur archivierte), weil abgekoppelte Unter-Sessions ihre ursprüngliche Mutter behalten (am 11.12.2026 geprüft: `parentSessionId` plus `detached: true`, Mutter ist die Vor-Vorgängerin). Übersprungene kommen unter „Offene Punkte“. Das gilt für Schritt 7/8 und für 3a. Getestet: 2 neue Text-Tests, einer angepasst. Gegenprobe gegen 2787304: 3 rot.
+- **Getestet:** 3 Text-Tests (Liste aus beiden Quellen ohne Archivierte, Liste steht in Schritt 7 vor `detach_session`, Umleiten in 3a vor Schritt 4). Gegenprobe gegen 8418194: 3 rot.
+- **Nicht getestet:** ein echter Wechsel mit echten Sessions (`list_sessions`, `send_message` und `get_session` gibt es in Tests nicht).
+
+### PLUGIN-027: hq-anker lädt keine fremde HQ.md mehr
+Befund 11.12.2026: Die App gab der neuen HQ Work-Plugin den alten Ordner `hq-testneun-89de6c` mit der HQ.md der gelöschten Test-HQ („# HQ Live Test Neun“, Branch `claude/hq-testneun-89de6c`). Die Session lief auf `claude/hq-work-plugin-5753df`, und der Anker lud die fremde HQ.md trotzdem mit „Du bist diese HQ“.
+- `hooks/hq-anker.sh` vergleicht Zeile 2 von HQ.md (`Branch:`, `Worktree:` aufgelöst) mit dem aktuellen Branch und Worktree. Passt etwas nicht, lädt er den Inhalt nicht, sondern gibt genau eine Zeile aus: „⚠️ HQ.md hier gehört zu <Kopfzeile> (Branch …), nicht zu dieser Session (Branch …). Nicht übernehmen, außer ein Wechsel-Brief verlangt es.“ Kopfzeile und Branch werden dabei von Steuerzeichen befreit und auf 120 Zeichen gekappt.
+- Fehlt Zeile 2, ist sie ein Platzhalter (`<branch>`) oder unlesbar, lädt er wie bisher, ohne Fehlalarm in bestehenden HQs. Ist HEAD detached, entfällt nur der Branch-Vergleich; ein fremder Ordner in Zeile 2 warnt trotzdem. Die Session-ID in Zeile 2 ist eine App-ID und mit der `session_id` der Hook-Eingabe nicht vergleichbar, deshalb bleibt sie außen vor.
+- Direkt nach einem Wechsel hat die neue HQ beim Start noch keine HQ.md (sie kopiert sie in Schritt 2 und setzt dann Zeile 2), der Anker ist also still. Nach einem `/compact` mit passender Zeile 2 lädt er wie bisher.
+- **Getestet:** 8 Tests: fremder Branch, passender Branch, compact, keine Zeile 2, Platzhalter, fremder Worktree bei gleichem Branch, noch keine HQ.md, Steuerzeichen in der Kopfzeile. Gegenprobe gegen f1872a3: 3 rot (fremder Branch, fremder Worktree, Steuerzeichen; die anderen fünf Fälle verhielten sich schon richtig).
+- **Security-Delta zu 569751b:**
+  - Passt der Branch, aber nicht der Ordner, kommt eine eigene Zeile: „⚠️ HQ.md hier nennt in Zeile 2 den Ordner …, diese Session liegt in … (Branch … passt). Nicht übernehmen, bis Zeile 2 geprüft und berichtigt ist …“
+  - Gekappt wird byte-genau auf 120 Bytes. Ein dabei zerschnittenes UTF-8-Zeichen verwirft `iconv -c`. Vorher zerschnitt `cut -c` unter `LC_ALL=C` bzw. mit GNU-`cut` ein Mehrbyte-Zeichen.
+  - Getestet: ein neuer Test, einer angepasst. Gegenprobe gegen 8193a4c: 2 rot.
+- **Abnahme zu 569751b:** Detached HEAD mit fremdem Worktree warnt weiter, jetzt mit „detached HEAD, Branch nicht prüfbar“ statt „Branch HEAD passt“. 4 neue Tests: detached plus fremder Worktree (warnt), detached plus eigener Worktree (lädt), Zeile 2 mit Binärbytes ohne Felder (lädt), Zeile 2 mit leeren Feldern (lädt). Gegenprobe gegen 3d15421: 1 rot.
+- **Abnahme zu b232e67 (Test-Leck):** Mit f067ef4 war die Testdatei `s.txt` ins Repo gerutscht (Befehle nach `;` außerhalb des `cd`-Schutzes einer Testzeile). Entfernt, die Zeile ist gehärtet, und `test-runner.sh` verlangt am Ende, dass Status, Index und Branches des Aufrufer-Repos unverändert sind (in CI: `git status --porcelain` leer). Gegenprobe mit scheiterndem `_vr`: alte Zeile → `A s.txt`, Prüfung rot.
+- **Nicht getestet:** in der App selbst, also eine echte Session in einem wiederverwendeten Ordner. Am Verhalten der App ändert sich nichts.
+
+### Aus den früheren Runden von #30 weiterhin enthalten
+- Die Anleitung heißt bei Zeile 2 „Stimmigkeitsprüfung“. Unter-Sessions starten mit `use_worktree: true`, angepinnte Unter-Sessions werden nur abgekoppelt und nicht einsortiert.
+
 ## [2.10.1] — 2026-12-10
 
 > **HQ-Wechsel: nur noch die Nachricht des Menschen stößt an, Sicherung und Aufräumen gehärtet (PLUGIN-022).** Live-Test 2.10.0: Der Turn des Menschen lief komplett durch (Wechsel, Pin, Archiv, Aufräumen). Ein `<side-sessions-event>`-Turn bekam den Anstoß zwar am Turn-Anfang, die App lehnte `start_session` dort aber ab. Die Ausnahme gilt nur direkt nach einem Turn des Menschen.
