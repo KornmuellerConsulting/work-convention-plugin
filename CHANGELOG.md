@@ -18,6 +18,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **`skills/hq`, Merge-Tor:** „Nichts wird an eine andere HQ weitergereicht“ gilt jetzt nur für Projekt-Arbeit. Plugin-Arbeit geht als Meldung an die HQ Work-Plugin.
 - **Regelblock unverändert:** Er sagt schon „/gelernt, Regeln für alle als PR ins Plugin“, den Weg regelt `/gelernt`. Er liegt bei 994 Zeichen (Justin) bzw. 1048 (neutral), ein Halbsatz mehr würde die 1000 weiter reißen.
 - **Tests:** 5 Texttests (5a mit Rückfall, harte Regel, hq-Satz, personenneutral). Der Test aus PLUGIN-024 prüft jetzt den neuen Satz.
+- **Nachbesserung nach Abnahme #36:** Der Absatz „Nichts wird an eine andere HQ weitergereicht“ in `skills/abnahme` und `docs/MERGE_TOR.md` ist an die Ausnahme für Plugin-Arbeit angeglichen.
 - Nicht dazu: Umbau (Clear statt Wechsel, harter Status), PLUGIN-037/038.
 
 ### Fixed: Push, wenn eine Session auf eine Freigabe wartet – auch bei Freigaben der App (PLUGIN-039)
