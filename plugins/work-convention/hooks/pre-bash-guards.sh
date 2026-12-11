@@ -195,7 +195,9 @@ fi
 #   1. ein Urteil <sha>.json mit "ergebnis": "BESTANDEN" vorliegt in
 #        a) ~/.claude/work-convention/abnahme/<owner>__<repo>/   (zentral, klein)
 #        b) <git-common-dir>/abnahme/                            (Repo des Arbeitsordners)
-#      Mehrere Urteile: alle BESTANDEN. freigabe_noetig -> <sha>.freigabe nötig.
+#      Mehrere Urteile: alle BESTANDEN. freigabe_noetig -> <sha>.freigabe nötig
+#      (v2.10.3: bei unbehebbarem rotem Security-Befund oder „Merge = Scharfschalten“;
+#      scharfschalten_ja blockt nicht).
 #   2. auf GitHub der Commit-Status "abnahme" = success steht (setzt /abnahme).
 # merge-tor.awk liest den Befehl wie die Shell (Zitate, Maskierung, $(…),
 # Kommentare, Here-Docs). Geblockt wird alles Uneindeutige: mehrere Merges,
@@ -384,7 +386,7 @@ DIRS
       elif [ "$NICHT" = 1 ]; then
         GRUND="Abnahme für Commit ${SHA:0:10} ist NICHT bestanden."
       elif [ "$FREIGABE_NOETIG" = 1 ] && [ "$FREIGABE" = 0 ]; then
-        GRUND="Außenwirkung: Abnahme bestanden, aber die Freigabe des Menschen fehlt."
+        GRUND="Abnahme bestanden, aber sie verlangt das Ja des Menschen (unbehebbarer Security-Befund oder Merge = Scharfschalten, <sha>.freigabe)."
       elif [ "$STATUS" != "SUCCESS" ]; then
         GRUND="GitHub-Status 'abnahme' für Commit ${SHA:0:10} ist ${STATUS:-FEHLT} (nötig: success) – /abnahme setzt ihn nach BESTANDEN."
       elif [ -z "$MATCH" ]; then

@@ -7,6 +7,67 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.3] — 2026-12-11
+
+> **Sammel-PR: Agents auf Stand (PLUGIN-028), roter Security-Befund ohne Ja des Menschen (PLUGIN-030), Abnahme ohne HQ (PLUGIN-031), bestandene Abnahme ist das Ja zum Merge (PLUGIN-032), Bündel ohne Warten (Nachtrag PLUGIN-025).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
+
+> **PLUGIN-029 (Merge-Wache: Erwähnung als Text frei) ist nicht in diesem Release.** Drei Security-Runden fanden 11 Stellen, an denen der Nachbau der Shell-Grammatik von bash/zsh abweicht. Die HQ hat es deshalb herausgenommen; es kommt als PLUGIN-033 „Positivliste statt Shell-Nachbau“ im nächsten Bündel. `merge-tor.awk` ist unverändert gegenüber 2.10.2. Die Testzahlen in den Abschnitten unten stammen aus den Zwischenständen mit PLUGIN-029; der Endstand hat 694/694.
+
+### Changed
+- **`reviewer`: `haiku` → `sonnet`** (Denkstufe bleibt `medium`). Der Haiku-Pin war für den 30-Minuten-Anstoß gedacht, den es seit v2.0 nicht mehr gibt. Der Agent läuft nur noch auf Abruf und soll Abweichungen vom Ticket gründlich finden.
+- **`security-reviewer`: Denkstufe `high` → `xhigh`** (Modell bleibt `opus`). Er ist Teil des Merge-Tors; ein übersehenes Risiko beim Löschen oder in Produktion ist teurer als die Tokens.
+- Alle anderen Agents unverändert (abnahme opus/high, solver opus/xhigh, deployer opus/high, builder/debugger/tester sonnet/high, researcher sonnet/medium).
+- **`docs/MODEL_ROUTING.md`:** Tabelle und Begründungen aktuell, `scout` gestrichen, Prüfskript auf die 9 heutigen Agents und `~/Developer/…` umgestellt. Es meldet zusätzlich `invalid effort` aus dem Debug-Log: Claude Code (gemessen 2.1.332) lädt einen Agent mit ungültigem `effort:` trotzdem und schreibt den Fehler nur ins Log. Die Beispielausgabe zeigt keine festen Modell-IDs mehr.
+
+### Changed: roter Security-Befund vor dem Merge braucht kein Ja (PLUGIN-030)
+- **Regel von Justin (11.12.2026):** Ein roter Security-Befund **vor** dem Merge wird behoben, dann laufen Security und Abnahme für den neuen Commit erneut. Ist die Wiederprüfung grün, ist die bestandene Abnahme das OK. Zum Menschen geht nur, was sich vor dem Merge nicht beheben lässt: eine Abwägung (Risiko bewusst tragen), etwas schon Gemergtes oder Live-Gegangenes, ein geleaktes Geheimnis. Außenwirkung, Produktion und Plugin-Hooks/-Skills/-Agents/-Skripte brauchen weiter das Ja.
+- Geändert in `hooks/session-start-regeln.sh` („Außenwirkung oder Prod: zusätzlich ein Ja … Security rot: beheben, neu prüfen.“, neutraler Block 986 Bytes), `skills/abnahme/SKILL.md` (Einleitung, Schritt 5 und 10: rot → NICHT BESTANDEN, Befunde an die Bau-Session, nach dem Fix ab Schritt 1 mit neuem `security-reviewer`), `agents/abnahme.md` (Schritt 6: kein `freigabe_noetig` wegen Security außer Unbehebbarem) und `docs/MERGE_TOR.md` (Grundsatz).
+- Dieselbe alte Regel stand auch in `skills/fertig/SKILL.md`, `skills/hq/SKILL.md` und `agents/security-reviewer.md` und wurde dort gleich angepasst, damit nichts widerspricht.
+- Auf Bündel 1 (PLUGIN-024) angepasst: Schritt 5 im Abnahme-Skill sagte „Ein roter Security-Befund heißt `freigabe_noetig: true`“, jetzt heißt er Nein (Schritt 6), Befunde an den Bauer, neue Prüfung mit neuem `security-reviewer`. In der Freigabe-Liste (Abnahme-Skill, `docs/MERGE_TOR.md` Schritt 4) steht statt „roter“ jetzt „unbehebbarer Security-Befund“.
+- Test-Runner: 5 neue Tests (Regeltext, alte Formulierung nirgends mehr, Ablauf rot → Bauer → neue Prüfung, Unbehebbares zum Menschen, Außenwirkung weiter mit Ja). Auf Bündel 1: 666/666 grün, Regelblock neutral 998 Bytes.
+
+### Added: Abnahme ohne HQ (PLUGIN-031)
+- **Auftrag von Justin (11.12.2026):** Patrick arbeitet mit dem Plugin, aber ohne HQ. Die Regel aus PLUGIN-024 („nur die HQ, nie der Bauer“) ließ in seinen Sessions niemanden abnehmen.
+- **Neue Regel:** Wer gebaut hat, nimmt sich nie im eigenen Kontext ab. Eine **Unter-Session mit HQ** (Brief mit Sprachrohr-Regel und HQ-ID) meldet wie bisher PR und SHA an die HQ, die prüft und mergt. Eine **Einzelsession ohne HQ** startet `work-convention:abnahme` und `work-convention:security-reviewer` selbst als Subagenten, jeden mit eigenem Scratch-Ordner und frischem Kontext, und gibt ihnen nur PR, SHA, Kriterien und Diff, nicht die eigene Einschätzung. Bei Nein behebt sie und startet für den neuen SHA neue Subagenten, bei Ja speichert sie Urteil und Status und mergt selbst.
+- Erkannt wird das am Brief, es gibt keine neue Einstellung (Lean Core).
+- Geändert: `skills/abnahme/SKILL.md` (Absatz „Zwei Wege“, Schritte 5, 6, 10), `skills/fertig/SKILL.md` (Harte Regeln, Schritte 8 und 9), `docs/MERGE_TOR.md` (Schritte 3 und 4). Die HQ-Regel für HQ-Projekte bleibt, wie sie ist. `agents/abnahme.md` und `skills/hq/SKILL.md` sagen nichts zu „nur die HQ“ und bleiben unverändert. `session-start-regeln.sh` bleibt auch unverändert (neutral 998 Bytes, Grenze 1000).
+- **Merge-Wache unverändert.** Sie prüft nur Urteil und Status für den Head-Commit, nicht, wer sie geschrieben hat.
+- **Getestet:**
+  - 4 Tests an der Wache mit einer Einzelsession außerhalb des Repos und nur dem zentralen Urteil: ohne Urteil geblockt, mit BESTANDEN und Status erlaubt, Status failure geblockt, NICHT_BESTANDEN geblockt.
+  - 2 Text-Tests (beide Wege im Abnahme-Skill, Weg ohne HQ in fertig und MERGE_TOR) und 1 Test „kein neuer Schalter in userConfig“.
+  - Der PLUGIN-024-Test auf „(nur die HQ, nie der Bauer)“ prüft jetzt „(die HQ; nie der Bauer im eigenen Kontext“.
+  - 673/673 grün. Gegenprobe mit den Texten vor PLUGIN-031: die 2 Text-Tests rot (dazu der angepasste PLUGIN-024-Test), die 4 Tests an der Wache grün, weil sie schon richtig war.
+- **Nicht getestet:** ein echter Ablauf in einer Einzelsession (Subagenten starten, Urteil speichern, mergen).
+
+### Changed: Die bestandene Abnahme ist das Ja zum Merge (PLUGIN-032)
+- **Regel von Justin (11.12.2026, „Ja, mit Grenze“, gilt für Justin und Patrick):** Eine bestandene Abnahme, plus bestandene Security, wo sie nötig ist, **ist** das Ja zum Merge. Das gilt auch für Hooks, Skills, Agents und Skripte des Work-Plugins und für Prod-Code. Ein Ja des Menschen braucht es nur noch **vor dem Scharfschalten** von etwas, das unumkehrbar nach außen wirkt: dem ersten echten Versand oder Post bzw. höheren Limits, echten Zahlungen oder Trades, einer Prod-Migration, die Daten unwiderruflich löscht oder umschreibt. Dazu kommt ein roter Security-Befund, der sich vor dem Merge nicht beheben lässt (PLUGIN-030). Begründung: Gemergter Code lässt sich zurücknehmen, eine verschickte Mail nicht.
+- **`freigabe_noetig`** setzt die Abnahme nur noch bei einem solchen unbehebbaren roten Befund. Was vor dem Scharfschalten ein Ja braucht, meldet sie als neues Feld **`scharfschalten_ja: [...]`**. Das blockt den Merge nicht.
+- **Merge-Wache:** Die Logik bleibt, wie sie ist: `freigabe_noetig` ohne `<sha>.freigabe` blockt, unbekannte Felder wie `scharfschalten_ja` sieht sie nicht. Meldetext und Kommentar nennen jetzt den unbehebbaren Security-Befund. `scripts/github-merge-tor.sh` und `merge-tor.awk` werten `freigabe_noetig` nicht aus.
+- **Regelblock:** „Ein Ja von <Mensch> nur vorm Scharfschalten (Versand, Zahlung, Löschen), danach klein starten.“ statt „Außenwirkung oder Prod: zusätzlich ein Ja …“. In der /gelernt-Zeile fällt „(Merge nach Ja)“ weg. Neutral 998 Bytes (Grenze 1000).
+- Geändert: `skills/abnahme` (Absatz oben, Schritte 8 und 9, neu „Scharfschalten“), `agents/abnahme` (Schritte 7 und 8, JSON-Feld), `agents/security-reviewer` (prüft Angreifbarkeit, nicht, ob etwas fachlich gewollt ist), `skills/fertig` (Beschreibung, Harte Regeln, Schritte 9 und 11), `skills/gelernt`, `skills/hq`, `skills/lagebild` („Merge-OK“ war dort noch als „nur der Mensch“ gelistet), `docs/MERGE_TOR.md`, `docs/HOOKS.md`.
+- **Getestet:**
+  - 3 Tests an der Wache: `scharfschalten_ja` gesetzt → erlaubt; unbehebbarer Befund ohne Ja → geblockt mit neuer Meldung; mit `<sha>.freigabe` → erlaubt.
+  - 4 Text-Tests, darunter „alte Merge-Ja-Regel nirgends mehr“ in Regelblock, Skills, Agents und Doku.
+  - 6 Alt-Tests auf den neuen Wortlaut umgestellt (v2.8 Operator/gelernt/Lernregel, v2.8.1 Plugin-PRs, v2.10.3 Regeltext und Außenwirkung → Scharfschalten).
+  - 680/680 grün. Gegenprobe mit den Texten und der Wache vor PLUGIN-032: 11 rot. Die zwei „erlaubt“-Tests an der Wache sind grün, die Logik blieb.
+- **Nicht dazu:** `~/.claude/CLAUDE.md` (macht die HQ) und das Ruleset auf GitHub.
+
+### Behoben: Security-Review #32 zu PLUGIN-032 (M3, M4)
+- **M3 (rot):** Wenn schon der Merge scharf schaltet (Auto-Deploy auf dem Ziel-Branch, Migration in CI, ein Bot oder Cron zieht ihn), käme `scharfschalten_ja` zu spät. Die Abnahme prüft das jetzt aktiv (Workflows, Deploy-Konfiguration) und setzt dann `freigabe_noetig: true` mit dem Grund „Merge = Scharfschalten“; das Ja kommt vor dem Merge. Geändert in `agents/abnahme.md` (Schritt 7), `skills/abnahme` (Schritt 9) und `docs/MERGE_TOR.md` (Grundsatz, Schritt 4). Die Wache bleibt unverändert.
+- **M4 (gelb):** Im Regelblock fehlten Fälle. Jetzt steht dort „Ein Ja von <Mensch> nur vorm Scharfschalten (Versand/Post, Geld/Trade, Limits, Prod-Daten), danach klein starten.“ Für den Platz wurde an drei Stellen gekürzt, ohne den Sinn zu ändern: „Sonst:“ statt „Geht es nicht:“, „was nur“ statt „was wirklich nur“, „nennt sie und die Mutter-ID“. Neutral **991 Bytes** (vorher 998).
+- **Getestet:** 2 neue Tests (M3 Text in Agent, Skill und MERGE_TOR; M4 Liste und neutrale Länge unter 1000 Bytes, im eigenen Ordner gemessen). 2 Alt-Tests auf den neuen Wortlaut umgestellt (Sprachrohr ohne „wirklich“, PLUGIN-032-Regeltest). 744/744 grün. Gegenprobe mit dem Stand vorher: die 4 Tests rot.
+
+### Behoben: Abnahme und Security-Review #32 Runde 2 zu PLUGIN-032 (M3b)
+- **Widerspruch beseitigt:** In `agents/abnahme.md` (Schritt 8) und `skills/abnahme` (Schritt 9) erlaubte je ein „nur“-Satz `freigabe_noetig: true` allein für den unbehebbaren Security-Befund, obwohl Schritt 7 es für „Merge = Scharfschalten“ verlangt. Jetzt nennen beide Stellen beide Fälle. Ebenso der Ja-Satz oben im Abnahme-Skill, `skills/fertig` (Harte Regeln) sowie Meldung und Kommentar in `pre-bash-guards.sh` („verlangt das Ja des Menschen (unbehebbarer Security-Befund oder Merge = Scharfschalten …)“). Die Logik der Wache bleibt unverändert.
+- **KANN mitgenommen:** Im Regelblock steht „jeder Brief nennt Regel und Mutter-ID“ statt „nennt sie und die Mutter-ID“. Dass der Brief die Sprachrohr-Regel nennt, steht damit wieder ausdrücklich da. Neutral 989 Bytes.
+- **Getestet:** 3 neue Tests (alte „nur“-Sätze nirgends mehr, „Merge = Scharfschalten“ an allen fünf Stellen, Regelblock-Satz) und 1 angepasster Test (Meldetext der Wache). 776/776 grün. Gegenprobe mit den Texten vor diesem Fix: die 4 Tests rot.
+
+### Behoben: Bündel warten nicht auf künftige Arbeit (Nachtrag PLUGIN-025)
+- **Justin, 11.12.2026:** „Warten wir jetzt immer, bis wir 5 haben? … wo wir genau 2 Änderungen haben …, dann werden wir niemals auf 5 kommen.“
+- Ein Bündel schließt, sobald 5 Änderungen erreicht sind, eine davon dringend ist oder gerade nichts Weiteres in Arbeit ist, das noch dazukommen soll (Arbeitsblock oder Session fertig). **Nie auf künftige Arbeit warten**: Dann geht es raus, auch mit 1 oder 2 Änderungen. Ein einzelner Commit ist ein normaler PR, Squash erlaubt.
+- Geändert: `skills/fertig` („Gebündelt durchs Merge-Tor“), `docs/MERGE_TOR.md` (Punkt 5), `skills/hq` („ohne auf künftige Arbeit zu warten“). Der Regelblock sagt nur „gebündelt“ und bleibt unverändert (neutral 998 Bytes).
+- **Getestet:** 2 Text-Tests (neue Regel in fertig, MERGE_TOR und hq; „3–5 fertige“ nirgends mehr). Die PLUGIN-025-Tests aus Bündel 1 bleiben grün. Gegenprobe mit den Texten davor: beide rot.
+
 ## [2.10.2] — 2026-12-11
 
 > **Sammel-PR (PLUGIN-023 bis -027).** Fünf Änderungen (PLUGIN-023, -024, -025, -026, -027), ein Versionssprung, Merge ohne Squash: Jede bleibt als eigener Commit einzeln rücknehmbar.

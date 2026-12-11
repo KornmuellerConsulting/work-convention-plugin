@@ -1,6 +1,6 @@
 ---
 name: fertig
-description: "PR-Ablauf bis zum Merge: Tests, Ende-zu-Ende bzw. Trockenlauf, Beleg sammeln, PR mit „Getestet“/„Nicht getestet“ und Ticket, CI prüfen, dann Merge-Tor /abnahme (bestandene Abnahme = OK; bei Außenwirkung zusätzlich Freigabe des Menschen), dann aufräumen. Nutzen bei „fertig“, „mach den PR“, „PR aufmachen“, „ab in den PR“, „mergen“, „kann das rein?“."
+description: "PR-Ablauf bis zum Merge: Tests, Ende-zu-Ende bzw. Trockenlauf, Beleg sammeln, PR mit „Getestet“/„Nicht getestet“ und Ticket, CI prüfen, dann Merge-Tor /abnahme (bestandene Abnahme = Ja zum Merge; Ja des Menschen nur vor dem Scharfschalten), dann aufräumen. Nutzen bei „fertig“, „mach den PR“, „PR aufmachen“, „ab in den PR“, „mergen“, „kann das rein?“."
 argument-hint: "[pr-nummer]"
 ---
 
@@ -9,9 +9,9 @@ argument-hint: "[pr-nummer]"
 ## Harte Regeln
 - Nie `--no-verify`. Kein Umgehen von Hooks. Blockt ein Hook, wird die Ursache behoben.
 - Kein Merge ohne **bestandene Abnahme** (`/abnahme`) für genau den aktuellen Commit – die Wache blockt `gh pr merge` sonst. Die Abnahme prüft Akzeptanzkriterien, Tests, Beleg und Sicherheit; ihr BESTANDEN ist das OK.
-- Außenwirkung (Bewerbungen, Mails, Posts, Zahlungen, Produktions-Deploy/-Migration) oder roter Security-Befund: zusätzlich die ausdrückliche Freigabe des Menschen für **genau diese PR-Nummer**.
-- **Wer baut, prüft nie sich selbst:** PR und SHA an die HQ (= Mutter-Session) melden. Die HQ prüft mit `/abnahme`, mergt und fragt bei Freigabe-Fragen den Menschen selbst; bei Nein kommen die Befunde zurück zum Bauer. Pflichtsatz in jedem Brief an eine Unter-Session: „Du mergst nie selbst – deine Mutter nimmt ab.“
-- **Gebündelt durchs Merge-Tor** (11.12.2026): ein Commit je Ticket. 3–5 fertige, lokal grüne Änderungen, oder sobald eine davon dringend ist, gehen als **ein Sammel-PR** durch eine Abnahme, einen Merge ohne Squash und einen Versionssprung. Einzeln laufen nur Reparaturen von Kaputtem und Änderungen mit Außenwirkung. Im PR-Text je Ticket „Getestet“ und „Nicht getestet“.
+- Die bestandene Abnahme (plus Security, wo nötig) ist das Ja zum Merge, auch für Plugin- und Prod-Code. Ein Ja des Menschen braucht es nur **vor dem Scharfschalten** (der erste echte Versand oder Post bzw. das Hochsetzen von Limits, echte Zahlungen oder Trades, eine Prod-Migration, die Daten unwiderruflich löscht oder umschreibt); das blockt den Merge nicht. Ausnahme: Schaltet schon der Merge scharf (Auto-Deploy, Migration in CI, Bot oder Cron zieht den Ziel-Branch), setzt die Abnahme `freigabe_noetig: true` („Merge = Scharfschalten“), und das Ja kommt vor dem Merge. Ein roter Security-Befund vor dem Merge braucht kein Ja: beheben, pushen, neue Abnahme mit Security. Zum Menschen nur, was sich vor dem Merge nicht beheben lässt (Abwägung, schon live, geleaktes Geheimnis).
+- **Wer baut, prüft nie sich selbst:** PR und SHA an die HQ (= Mutter-Session) melden. Die HQ prüft mit `/abnahme`, mergt und fragt bei Freigabe-Fragen den Menschen selbst; bei Nein kommen die Befunde zurück zum Bauer. Pflichtsatz in jedem Brief an eine Unter-Session: „Du mergst nie selbst – deine Mutter nimmt ab.“ **Ohne HQ** (Einzelsession, kein Brief mit HQ-ID): `/abnahme <nr>` selbst ausführen. Er startet Abnahme und Security als Subagenten mit frischem Kontext; nie im eigenen Kontext abnehmen.
+- **Gebündelt durchs Merge-Tor** (11.12.2026): ein Commit je Ticket. Ein Bündel schließt, sobald 5 Änderungen erreicht sind, eine davon dringend ist oder gerade nichts Weiteres in Arbeit ist, das noch dazukommen soll (Arbeitsblock oder Session fertig). **Nie auf künftige Arbeit warten:** Dann geht es raus, auch mit 1 oder 2 Änderungen. Ein einzelner Commit ist ein normaler PR, Squash erlaubt. Mehrere fertige, lokal grüne Änderungen gehen als **ein Sammel-PR** durch eine Abnahme, einen Merge ohne Squash und einen Versionssprung. Einzeln laufen nur Reparaturen von Kaputtem und Änderungen mit Außenwirkung. Im PR-Text je Ticket „Getestet“ und „Nicht getestet“.
 - Ehrlich bleiben: Was nicht lief, steht unter „Nicht getestet“. Nichts schönreden.
 
 ## Ablauf
@@ -40,11 +40,11 @@ argument-hint: "[pr-nummer]"
    <wirkt nach außen? → startet klein, z. B. Tageslimit 1–2, gemeinsam prüfen>
    ```
 7. **CI:** nicht in einer Schleife abfragen. Ereignis abwarten (im Hintergrund): `gh event listen --resource <pr-url> --event com.github.pull_request.check_suite.status.changed.v1 --timeout 30m`, danach einmal `gh pr checks <nr>`; laufen noch Checks, erneut lauschen. Ist sie rot: `gh run view <run-id> --log-failed`, beheben, pushen, wieder lauschen. Aktiv dranbleiben, nicht auf später schieben.
-8. **Abnahme:** Als Bauer PR, SHA, CI-Status und „Getestet / Nicht getestet“ per `send_message` an die HQ (= Mutter-Session) – fertig; bei Nein nachbessern, pushen, neu melden. Nur als HQ (für den PR einer Unter-Session oder eines Agenten): `/abnahme <nr>`.
-9. **Merge** (nur die HQ, nur nach BESTANDEN, bei Außenwirkung zusätzlich nach Freigabe): Einzel-PR `gh pr merge <nr> --squash --delete-branch --match-head-commit <sha>`, Sammel-PR `gh pr merge <nr> --merge --delete-branch --match-head-commit <sha>` (kein Squash; PR-Nummer und Commit ausgeschrieben, sonst blockt die Wache). Hat das Repo eine andere Merge-Art, diese nehmen. Bei NICHT BESTANDEN: Befunde beheben, pushen, neue Abnahme.
+8. **Abnahme:** Als Bauer PR, SHA, CI-Status und „Getestet / Nicht getestet“ per `send_message` an die HQ (= Mutter-Session) – fertig; bei Nein nachbessern, pushen, neu melden. Nur als HQ (für den PR einer Unter-Session oder eines Agenten): `/abnahme <nr>`. Ohne HQ: `/abnahme <nr>` für den eigenen PR, die Prüfung machen die Subagenten.
+9. **Merge** (nur die HQ, ohne HQ die Session selbst; nur nach BESTANDEN, bei unbehebbarem rotem Security-Befund zusätzlich nach Freigabe): Einzel-PR `gh pr merge <nr> --squash --delete-branch --match-head-commit <sha>`, Sammel-PR `gh pr merge <nr> --merge --delete-branch --match-head-commit <sha>` (kein Squash; PR-Nummer und Commit ausgeschrieben, sonst blockt die Wache). Hat das Repo eine andere Merge-Art, diese nehmen. Bei NICHT BESTANDEN: Befunde beheben, pushen, neue Abnahme.
 10. **Aufräumen:**
     - Wenn die Session in einem eigenen Arbeits-Worktree läuft (nicht `hq-*`): `ExitWorktree` mit Entfernen. Sonst `git worktree remove <pfad>`.
     - Den lokalen Branch löschen.
     - Lief die Arbeit im Haupt-Checkout: `git switch main && git pull --ff-only`
     - HQ.md bzw. die HQ (= Mutter-Session) auf den neuen Stand bringen.
-11. **Wirkt es nach außen?** Dann klein starten und das erste echte Ergebnis gemeinsam prüfen.
+11. **Scharfschalten?** Wirkt es unumkehrbar nach außen, erst nach dem Ja des Menschen scharf schalten, dann klein starten und das erste echte Ergebnis gemeinsam prüfen.

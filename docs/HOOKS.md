@@ -71,7 +71,7 @@ das heißt einen eigenen Prozess-Spawn pro Tool-Use. v2.0 bündelt das:
 - `starter.sh` *(neu v2.8)* — siehe oben: führt das Hook-Skript der installierten Version aus.
 - `session-start-regeln.sh` *(neu v2.4, v2.8 knapp)* — gibt die gemeinsamen
   Arbeitsregeln als Auslöser (Deutsch auch in Statuszeilen und im Denken, Kriterien selbst schreiben,
-  /fertig, /abnahme, Freigabe bei Außenwirkung, Sprachrohr, Jetzt statt später, /gelernt) mit den Namen von
+  /fertig, /abnahme, Ja nur vor dem Scharfschalten, Sprachrohr, Jetzt statt später, /gelernt) mit den Namen von
   Mensch und Partner in jede Session, auch nach einer Compaction. Details stehen in den Skills.
   Merkt sich je Session die Plugin-Version (`~/.claude/work-convention/sitzungen/<session_id>`, 14 Tage). < 1000 Bytes. Aus: Plugin-Einstellung `regeln_laden` = false oder
   `WORK_CONVENTION_REGELN=off`.
