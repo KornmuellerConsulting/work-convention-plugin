@@ -23,6 +23,8 @@
 #                   Transkript steht – bei Subagenten in
 #                   <transkript>/subagents/agent-<agent_id>.jsonl. *__build ist ausgenommen.
 #   ids/<id>.gemeldet  schon gemeldet; nach 24 h ohne Ergebnis aufgeräumt.
+#   Alte leere Ordner (> 24 h) räumt der Prüfer auf, höchstens 1× je Stunde,
+#   nur per rmdir/rm -f und nie über Symlinks.
 #   lock/           Sperre des einen Prüfers: PID-Datei + Herzschlag (mtime,
 #                   alle ≤ 30 s erneuert). Verwaist, wenn die PID nicht lebt
 #                   oder der Herzschlag älter als 90 s ist.
@@ -68,11 +70,13 @@ _schreib() { # <ziel> <zeilen…>: atomar (Tmp-Datei mit Punkt davor, dann mv)
 
 # --- Prüfer (abgekoppelt, hält lock/) ---------------------------------------------
 _id_ok() { case "$1" in ""|*[!A-Za-z0-9_-]*) return 1 ;; esac; [ "${#1}" -le 200 ]; }
+_zeit_ok() { case "$1" in ""|*[!0-9]*|0?*) return 1 ;; esac; [ "${#1}" -le 10 ]; }
 if [ "${1:-}" = "--pruefen" ]; then
   D="$2"; LOCK="$D/lock"; FEHLER=0; FERTIG=" "; NOTIF_TOT=""
+  { [ -L "$D" ] || [ -L "$D/ids" ] || [ -L "$LOCK" ]; } && exit 0      # nie über Symlinks arbeiten
   { printf '%s\n' "$$" > "$LOCK/pid"; } 2>/dev/null || exit 0
   _meins() { [ "$(head -1 "$LOCK/pid" 2>/dev/null)" = "$$" ]; }
-  _frei() { _meins && rm -rf "$LOCK"; }
+  _frei() { _meins && { rm -f "$LOCK/pid"; rmdir "$LOCK"; } 2>/dev/null; }
   _fehler() { FEHLER=$((FEHLER + 1)); [ "$FEHLER" -ge 3 ] && exit 0; sleep 1; }
   # Eine Einstufung für Hauptschleife und Neustart-Prüfung: aktiv ist eine
   # Rückfrage mit gültiger Zeit, die nicht schon als erledigt galt, und eine
@@ -80,7 +84,7 @@ if [ "${1:-}" = "--pruefen" ]; then
   _aktiv() {
     local f="$1" n t
     [ -f "$f" ] || return 1
-    t="$(_zeile "$f" 1)"; case "$t" in ''|*[!0-9]*) return 1 ;; esac
+    t="$(_zeile "$f" 1)"; _zeit_ok "$t" || return 1
     if [ "$f" = "$D/notif" ]; then [ "$t" != "$NOTIF_TOT" ]; return; fi
     n="$(basename "$f")"
     case "$n" in *.gemeldet) return 1 ;; esac
@@ -93,7 +97,25 @@ if [ "${1:-}" = "--pruefen" ]; then
     local f; for f in "$D"/ids/*; do _aktiv "$f" && return 0; done
     return 1
   }
+  # Alte Zustands-Ordner (> 24 h, ohne Einträge) aufräumen: hier im abgekoppelten
+  # Prüfer statt im Hook, höchstens 1× je Stunde, ein find, nur rmdir/rm -f.
+  _aufraeumen() {
+    local st stamp alt
+    st="$(dirname "$D")"; stamp="$st/.warten-aufgeraeumt"
+    [ -L "$st" ] && return 0
+    [ -f "$stamp" ] && [ $(( $(date +%s) - $(_mtime "$stamp") )) -lt 3600 ] && return 0
+    touch "$stamp" 2>/dev/null || return 0
+    find "$D/ids" -maxdepth 1 -type f -name '*.gemeldet' -mmin +1440 -exec rm -f {} + 2>/dev/null
+    find "$st" -maxdepth 1 -type d -name 'warten-*' -mmin +1440 2>/dev/null | while IFS= read -r alt; do
+      [ "$alt" = "$D" ] || [ -L "$alt" ] || [ -L "$alt/ids" ] && continue
+      [ -e "$alt/notif" ] || [ -e "$alt/lock" ] && continue
+      find "$alt/ids" -maxdepth 1 -type f -name '*.gemeldet' -mmin +1440 -exec rm -f {} + 2>/dev/null
+      { [ ! -e "$alt/ids" ] || rmdir "$alt/ids"; } 2>/dev/null || continue
+      rm -f "$alt/transkript" 2>/dev/null; rmdir "$alt" 2>/dev/null
+    done
+  }
   trap _frei EXIT
+  _aufraeumen
   while :; do
     # Gehört die Sperre noch uns? (Nach Ruhezustand > 90 s kann ein anderer übernommen haben.)
     _meins || { trap - EXIT; exit 0; }
@@ -106,7 +128,7 @@ if [ "${1:-}" = "--pruefen" ]; then
     for f in "$D"/ids/*; do
       [ -e "$f" ] || continue
       n="$(basename "$f")"; n="${n%.gemeldet}"
-      if [ ! -f "$f" ] || ! _id_ok "$n"; then rm -rf "$f" 2>/dev/null; continue; fi
+      if [ ! -f "$f" ] || ! _id_ok "$n"; then rm -f "$f" 2>/dev/null; continue; fi   # nie rm -rf (Symlinks)
       IDS="$IDS $n"
       ag="$(_zeile "$f" 2)"; _id_ok "$ag" && AGS="$AGS $ag"
     done
@@ -122,12 +144,10 @@ if [ "${1:-}" = "--pruefen" ]; then
     # Rückfrage erledigt, wenn das Transkript nach ihr weitergeschrieben wurde.
     if [ -f "$D/notif" ]; then
       T0="$(_zeile "$D/notif" 1)"
-      case "$T0" in
-        ''|*[!0-9]*) rm -f "$D/notif" 2>/dev/null ;;
-        *) if [ -f "$TR" ] && [ "$(_mtime "$TR")" -gt $(( T0 + GNADE )) ]; then
-             NOTIF_TOT="$T0"; rm -f "$D/notif" 2>/dev/null
-           fi ;;
-      esac
+      if ! _zeit_ok "$T0"; then rm -f "$D/notif" 2>/dev/null
+      elif [ -f "$TR" ] && [ "$(_mtime "$TR")" -gt $(( T0 + GNADE )) ]; then
+        NOTIF_TOT="$T0"; rm -f "$D/notif" 2>/dev/null
+      fi
     fi
     # Erledigte IDs und ungültige Zeiten aufräumen (scheitert rm, stuft _aktiv sie trotzdem als inaktiv ein).
     for f in "$D"/ids/*; do
@@ -135,7 +155,7 @@ if [ "${1:-}" = "--pruefen" ]; then
       n="$(basename "$f")"
       case "$FERTIG" in *" ${n%.gemeldet} "*) rm -f "$f" 2>/dev/null; continue ;; esac
       case "$n" in *.gemeldet) continue ;; esac
-      case "$(_zeile "$f" 1)" in ''|*[!0-9]*) rm -f "$f" 2>/dev/null ;; esac
+      _zeit_ok "$(_zeile "$f" 1)" || rm -f "$f" 2>/dev/null
     done
     # Aktive Einträge sammeln, frühesten Zeitpunkt merken.
     FRUEH=""; TITEL=""; MSG=""; AKTIV=()
@@ -154,7 +174,7 @@ if [ "${1:-}" = "--pruefen" ]; then
       # aber gezählt, damit nichts ohne Pause kreist.
       if _neues_da && mkdir "$LOCK" 2>/dev/null; then
         { printf '%s\n' "$$" > "$LOCK/pid"; } 2>/dev/null || exit 0
-        _fehler; continue
+        continue
       fi
       trap - EXIT; exit 0
     fi
@@ -198,6 +218,7 @@ PROJEKT=$(basename "${CWD:-$PROJECT_DIR}")
 TITEL="$PROJEKT"
 case "$SID" in ""|*[!A-Za-z0-9_-]*) SID="ohne-id" ;; esac
 D="$PROJECT_DIR/.claude/state/warten-$SID"
+{ [ -L "$PROJECT_DIR/.claude/state" ] || [ -L "$D" ] || [ -L "$D/ids" ] || [ -L "$D/lock" ]; } && exit 0   # nie über Symlinks schreiben
 JETZT=$(date +%s)
 
 if [ "$EVENT" = "PreToolUse" ]; then
@@ -222,16 +243,6 @@ else
   _schreib "$D/notif" "$JETZT" "$TITEL" "$MSG" || exit 0
 fi
 _schreib "$D/transkript" "$TR" || exit 0
-find "$D/ids" -name '*.gemeldet' -mmin +1440 -delete 2>/dev/null
-# Zustands-Ordner anderer Sessions ohne Einträge und älter als 24 h entfernen.
-for _alt in "$PROJECT_DIR"/.claude/state/warten-*; do
-  [ -d "$_alt" ] && [ "$_alt" != "$D" ] || continue
-  [ $(( JETZT - $(_mtime "$_alt") )) -gt 86400 ] || continue
-  find "$_alt/ids" -name '*.gemeldet' -mmin +1440 -delete 2>/dev/null
-  [ -e "$_alt/notif" ] || [ -e "$_alt/lock" ] && continue
-  [ -z "$(ls -A "$_alt/ids" 2>/dev/null)" ] && rm -rf "$_alt"
-done
-
 # Prüfer nur mit der Sperre starten. Lebt ihr Halter (PID läuft, Herzschlag
 # jünger als 90 s; ohne PID: im Aufbau, 5 s), übernimmt er die neuen Einträge.
 LOCK="$D/lock"; UEB="$D/lock.uebernahme"
@@ -248,31 +259,31 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   # Verwaist: übernehmen darf nur, wer die Übernahme-Sperre bekommt (mkdir, atomar).
   # Eine liegengebliebene Übernahme-Sperre (> 10 s) wird zuerst beiseite geräumt.
   if ! mkdir "$UEB" 2>/dev/null; then
-    [ $(( JETZT - $(_mtime "$UEB") )) -gt 10 ] || exit 0
-    mv "$UEB" "$UEB.alt.$$" 2>/dev/null && rm -rf "$UEB.alt.$$"
+    UPID="$(head -1 "$UEB/pid" 2>/dev/null)"
+    case "$UPID" in
+      ''|*[!0-9]*) [ $(( JETZT - $(_mtime "$UEB") )) -gt 2 ] || exit 0 ;;   # ohne PID: im Aufbau
+      *) kill -0 "$UPID" 2>/dev/null && exit 0 ;;                          # ein anderer übernimmt gerade
+    esac
+    mv "$UEB" "$UEB.alt.$$" 2>/dev/null && rm -rf "$UEB.alt.$$" 2>/dev/null
     mkdir "$UEB" 2>/dev/null || exit 0
   fi
-  trap 'rmdir "$UEB" 2>/dev/null' EXIT
+  { printf '%s\n' "$$" > "$UEB/pid"; } 2>/dev/null
+  trap '{ rm -f "$UEB/pid"; rmdir "$UEB"; } 2>/dev/null' EXIT
   # Unter der Übernahme-Sperre neu prüfen: Hat ein anderer schon übernommen?
   if ! mkdir "$LOCK" 2>/dev/null; then
     _lebt && exit 0
-    mv "$LOCK" "$LOCK.alt.$$" 2>/dev/null && rm -rf "$LOCK.alt.$$"
+    mv "$LOCK" "$LOCK.alt.$$" 2>/dev/null && rm -rf "$LOCK.alt.$$" 2>/dev/null
     mkdir "$LOCK" 2>/dev/null || exit 0
   fi
 fi
 
-# Abkoppeln: eigene Sitzung/Prozessgruppe (perl setsid, macOS und Linux), damit
-# das Ende des Hooks den Prüfer nicht mitnimmt. Lebt er nach 0,2 s nicht (perl
-# kaputt o. Ä.), zweiter Versuch mit nohup. PID sofort in die Sperre.
-P=""
-if command -v perl >/dev/null 2>&1; then
-  nohup perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV' bash "$SELBST" --pruefen "$D" </dev/null >/dev/null 2>&1 &
-  P=$!; sleep 0.2
-fi
-if [ -z "$P" ] || ! kill -0 "$P" 2>/dev/null; then
-  nohup bash "$SELBST" --pruefen "$D" </dev/null >/dev/null 2>&1 &
-  P=$!
-fi
+# Abkoppeln: eigene Prozessgruppe (set -m), damit das Ende oder Abbrechen des
+# Hooks den Prüfer nicht mitnimmt. Ohne perl und ohne Warten (Runde 4: das
+# Ereignis soll im Takt jedes MCP-Aufrufs schnell bleiben). PID sofort in die Sperre.
+set -m
+nohup bash "$SELBST" --pruefen "$D" </dev/null >/dev/null 2>&1 &
+P=$!
+set +m
 # Klammer: bash meldet den Fehler von „> datei“ sonst, bevor 2>/dev/null greift.
 [ -f "$LOCK/pid" ] || { printf '%s\n' "$P" > "$LOCK/pid"; } 2>/dev/null
 exit 0

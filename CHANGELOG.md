@@ -86,7 +86,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - IDs und `agent_id` dürfen höchstens 200 Zeichen lang sein.
   - „seit N min“ wird abgerundet.
   - **Ohne stderr:** Umleitungen auf `lock/pid` und Tmp-Dateien sind geklammert, sonst meldet bash den Fehler, bevor `2>/dev/null` greift. Das betraf Fälle, in denen der Prüfer schon vor dem PID-Schreiben fertig war.
-  - Zustands-Ordner anderer Sessions ohne Einträge, die älter als 24 h sind, entfernt das nächste Ereignis.
+  - Zustands-Ordner anderer Sessions ohne Einträge, die älter als 24 h sind, werden aufgeräumt (seit Runde 4 im Prüfer, siehe unten).
   - **Tests:**
     - verwaiste Sperre + 8 parallele Ereignisse (5 Sessions) → je 1 Push
     - Prüfer per SIGSTOP angehalten, Herzschlag veraltet, neues Ereignis → 1 Push; der alte Prüfer endet
@@ -94,6 +94,14 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
     - ID mit 250 Zeichen → kein Eintrag
     - Aufräumen alter Ordner
     - „MCP hängt, danach Rückfrage“ jetzt mit `permission_prompt`
+- **Nachbesserung nach Abnahme #36, Runde 4:**
+  - **Schnell im Takt jedes MCP-Aufrufs:** Das Aufräumen alter Ordner läuft nicht mehr im Hook, sondern im abgekoppelten Prüfer, höchstens 1× je Stunde (`.warten-aufgeraeumt`). Ein `find` sucht die Ordner, gelöscht wird nur per `rmdir`/`rm -f`. Abgekoppelt wird per `set -m` (eigene Prozessgruppe) statt perl, ohne 0,2 s Warten. Gemessen mit 500 alten Ordnern: 77 ms für das erste und 95 ms für jedes weitere Ereignis, vorher 13 s.
+  - **Nie über Symlinks:** Ist der Zustands-Ordner, `ids/`, `lock` oder `.claude/state` ein Symlink, endet der Hook bzw. Prüfer. In `ids/` wird nur `rm -f` verwendet. Das Aufräumen lässt Symlink-Ordner aus.
+  - **Kein verlorener Push:** Das Neuholen der Sperre zählt nicht mehr als Fehler. Vorher endete der Prüfer beim 3. Neuholen, und der auslösende Eintrag blieb ohne Prüfer. Der Test mit verbreitertem Fenster ist auf dem alten Stand rot und jetzt grün.
+  - **Übernahme-Sperre mit PID:** Eine Sperre mit toter PID blockt nicht mehr, eine ohne PID nur 2 s statt 10 s.
+  - **Zeitwerte:** nur Ziffern, keine führende 0, höchstens 10 Stellen. Vorher brach `08` den Prüfer unter bash 3.2 ab.
+  - Alle `rm` schweigen auf stderr.
+- **Verhaltensänderung seit Runde 3:** Lässt sich `ids/` nicht beschreiben, kommt kein Push mehr (vorher 1), weil sich kein Eintrag übernehmen lässt.
 - **Keine Cron-Wache in der HQ:** Der Hook deckt den Fall deterministisch und ohne Tokens ab. Eine Wache alle 2 min hätte je Lauf einen Turn der HQ verbraucht.
 - **Tests:** Trockenlauf mit einem Stub für `notify.sh`, 16 Fälle:
   - Notification: genau ein Push, wenn die Session noch wartet; keiner, wenn vorher freigegeben wurde; ein Push bei doppeltem Ereignis.
