@@ -9,7 +9,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.2] — 2026-12-11
 
-> **Sammel-PR (PLUGIN-023, -024, -025).** Drei Änderungen, ein Versionssprung, Merge ohne Squash: Jede bleibt als eigener Commit einzeln rücknehmbar.
+> **Sammel-PR (PLUGIN-023 bis -027).** Drei Änderungen, ein Versionssprung, Merge ohne Squash: Jede bleibt als eigener Commit einzeln rücknehmbar.
 
 ### PLUGIN-023: Alten HQ-Ordner verschieben statt prüfen und löschen
 Justin, 11.12.2026: „Ja, verschieben“. Die Prüflogik soll nicht mit jeder Review-Runde weiterwachsen, und kein Sonderfall darf mehr Daten kosten.
