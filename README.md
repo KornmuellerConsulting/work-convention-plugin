@@ -10,7 +10,7 @@ Ein Claude-Code-Plugin für das Kornmueller-Consulting-Empire (Justin + Patrick)
 
 **4. Skills für den Alltag.** `/fertig` (Tests → Beleg → PR → Tor → Merge), `/abnahme`, `/gelernt` und `/lagebild` springen von selbst an. `/hq`, `/ticket`, `/uebergabe`, `/tagesstart`, `/aufraeumen` und `/escalate` laufen auf Zuruf.
 
-**5. Prüfer, die wenig kosten.** 9 Subagents mit festem Modell. Die Prüfer (`abnahme`, `security-reviewer`, `reviewer`) laufen auf Sonnet, nur lesend und mit begrenzten Zügen. Opus prüft nur Code mit Außenwirkung, und zwar im Workflow. → [docs/MODEL_ROUTING.md](docs/MODEL_ROUTING.md)
+**5. Prüftiefe nach Risiko.** 9 Subagents mit festem Modell, Prüfer nur lesend und mit begrenzten Zügen. Code, Skripte, Workflows und Agents prüft Opus, die Security mit `xhigh` – lokal wie auf GitHub. Sonnet nur für reine Doku- und Skill-Texte. → [docs/MODEL_ROUTING.md](docs/MODEL_ROUTING.md)
 
 ## Installieren
 ```bash

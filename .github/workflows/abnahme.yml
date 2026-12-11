@@ -50,7 +50,7 @@ jobs:
             Dateien des Heads nur per `git show ${{ github.event.pull_request.head.sha }}:<pfad>`. Gitleaks lief in Stufe 1 ohne Fund.
             Du schreibst keine Datei. Antworte nur über das JSON-Schema; "unbehebbar" nur bei geleaktem Geheimnis oder schon live.
           claude_args: >-
-            --model ${{ steps.stufe1.outputs.modell }} --max-turns 30
+            --model opus --effort xhigh --max-turns 30
             --allowedTools "Read,Grep,Glob,Bash(git show:*),Bash(git diff:*),Bash(git log:*)"
             --disallowedTools "Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task"
             --json-schema '{"type":"object","required":["ampel","befunde","unbehebbar"],"properties":{"ampel":{"type":"string","enum":["gruen","gelb","rot"]},"unbehebbar":{"type":"boolean"},"befunde":{"type":"array","items":{"type":"string"}},"nicht_geprueft":{"type":"array","items":{"type":"string"}}}}'
@@ -70,7 +70,7 @@ jobs:
             Security-Ampel: ${{ steps.security.outputs.structured_output && fromJSON(steps.security.outputs.structured_output).ampel || 'nicht nötig (Klasse doku)' }}.
             Du führst keine Tests aus und schreibst keine Datei. pass=true nur, wenn jedes Kriterium erfüllt, keine Scope-Drift von Gewicht und die Belege zu den Kriterien passen.
           claude_args: >-
-            --model ${{ steps.stufe1.outputs.modell }} --max-turns ${{ steps.stufe1.outputs.turns }}
+            --model ${{ steps.stufe1.outputs.modell }} --effort ${{ steps.stufe1.outputs.denk }} --max-turns ${{ steps.stufe1.outputs.turns }}
             --allowedTools "Read,Grep,Glob,Bash(git show:*),Bash(git diff:*),Bash(git log:*)"
             --disallowedTools "Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task"
             --json-schema '{"type":"object","required":["pass","freigabe_noetig","kriterien","befunde"],"properties":{"pass":{"type":"boolean"},"freigabe_noetig":{"type":"boolean"},"grund_freigabe":{"type":"string"},"scharfschalten_ja":{"type":"array","items":{"type":"string"}},"kriterien":{"type":"array","items":{"type":"object","required":["kriterium","status"],"properties":{"ticket":{"type":"string"},"kriterium":{"type":"string"},"status":{"type":"string","enum":["erfuellt","nicht_erfuellt","nicht_pruefbar"]},"beleg":{"type":"string"}}}},"befunde":{"type":"array","items":{"type":"string"}},"nicht_geprueft":{"type":"array","items":{"type":"string"}}}}'

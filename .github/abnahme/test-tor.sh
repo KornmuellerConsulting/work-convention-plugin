@@ -24,7 +24,7 @@ pruef "Klasse tor → Freigabe"      "bestanden=true freigabe=true"   "$(urteil 
 
 # Mutationen: Jede Aufweichung der Workflows muss der Angriffstest rot melden.
 mut() { local name="$1" datei="$2" alt="$3" neu="$4" d
-  d=$(mktemp -d); cp -R .github "$d/"; python3 - "$d/$datei" "$alt" "$neu" <<'PY'
+  d=$(mktemp -d); cp -R .github "$d/"; mkdir -p "$d/plugins/work-convention"; cp -R plugins/work-convention/agents "$d/plugins/work-convention/"; python3 - "$d/$datei" "$alt" "$neu" <<'PY'
 import sys; p, a, n = (x.replace("\\n", "\n") for x in sys.argv[1:]); s = open(p).read()
 assert a in s, a
 open(p, "w").write(s.replace(a, n, 1))
@@ -51,5 +51,7 @@ mut "Action per Tag statt SHA"       $A "claude-code-action@d305b0f28abc435c6c13
           github_token: \${{ github.token }}
           prompt: |
             Du bist der Security"
+mut "Security auf Sonnet"           $A "--model opus --effort xhigh" "--model sonnet --effort xhigh"
+mut "Agent security-reviewer schwächer" plugins/work-convention/agents/security-reviewer.md "effort: xhigh" "effort: medium"
 mut "Stufe 1 checkt aus"             .github/abnahme/stufe1.sh "git fetch --quiet" "git checkout -q refs/abnahme/head; git fetch --quiet"
 echo "test-tor: $((T - F))/$T grün"; [ "$F" = 0 ]

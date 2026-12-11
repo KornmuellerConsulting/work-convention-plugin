@@ -64,8 +64,8 @@ KLASSE=doku
 grep -qvE '^(docs/|templates/|README\.md|CHANGELOG\.md|CLAUDE\.md|DECISIONS\.md|evals/|plugins/work-convention/skills/)' .abnahme/files.txt && KLASSE=code
 grep -qE '^(\.github/|plugins/work-convention/agents/(abnahme|security-reviewer)\.md$)' .abnahme/files.txt && KLASSE=tor
 case "$KLASSE" in
-  doku) MODELL=sonnet; TURNS=15; SEC=nein ;;
-  *)    MODELL=opus;   TURNS=30; SEC=ja ;;
+  doku) MODELL=sonnet; DENK=medium; TURNS=15; SEC=nein ;;
+  *)    MODELL=opus;   DENK=high;   TURNS=30; SEC=ja ;;   # Security-Lauf immer opus + xhigh
 esac
-echo "✔ Pfadklasse $KLASSE → $MODELL, Security $SEC ($(wc -l < .abnahme/files.txt | tr -d ' ') Dateien)"
-{ echo "klasse=$KLASSE"; echo "modell=$MODELL"; echo "turns=$TURNS"; echo "security=$SEC"; } >> "$OUT"
+echo "✔ Pfadklasse $KLASSE → $MODELL/$DENK, Security $SEC ($(wc -l < .abnahme/files.txt | tr -d ' ') Dateien)"
+{ echo "klasse=$KLASSE"; echo "modell=$MODELL"; echo "denk=$DENK"; echo "turns=$TURNS"; echo "security=$SEC"; } >> "$OUT"

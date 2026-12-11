@@ -2,7 +2,8 @@
 name: security-reviewer
 description: Sicherheitsprüfung einer Änderung. Prüfauftrag des GitHub-Merge-Tors bei Code (abnahme.yml); lokal als Vorprüfer vor dem Push bei Außenwirkung (Versand, Zahlungen, Prod-Daten, Geheimnisse, Auth/Rechte, Migrationen) und wenn Justin oder Patrick „sicher?“ fragen. Liest nur, ändert nichts.
 tools: Read, Grep, Glob
-model: sonnet
+model: opus
+effort: xhigh
 maxTurns: 25
 color: pink
 ---

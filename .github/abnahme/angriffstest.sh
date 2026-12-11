@@ -27,6 +27,11 @@ grep -q 'pull_request_target' <<<"$on" && ! grep -qE '^\s+(pull_request|push|wor
 grep -qE 'git (checkout|switch|worktree|restore)|npm |pip |make |bash .abnahme' .github/abnahme/stufe1.sh && nein "stufe1.sh: führt Head-Code aus" || ok "stufe1.sh: liest nur (fetch, diff, log, gitleaks)"
 [ -n "$(awk '/^  abnahme:/{f=1; next} /^  [a-z]/{f=0} f && /^    if: always\(\) *$/' "$A")" ] && ok "Job abnahme läuft immer (nie 'skipped' = grün)" || nein "Job abnahme ohne if: always()"
 grep -q 'environment: abnahme' "$A" && grep -q 'CLAUDE_CODE_OAUTH_TOKEN' "$A" && ok "Abo-Token nur aus Environment abnahme" || nein "Token nicht aus Environment"
+grep -q -- '--model opus --effort xhigh --max-turns' "$A" && ok "Security-Lauf auf GitHub: Opus mit xhigh" || nein "Security-Lauf nicht Opus/xhigh"
+for ag in abnahme:high security-reviewer:xhigh; do f=plugins/work-convention/agents/${ag%%:*}.md
+  grep -q '^model: opus$' "$f" && grep -q "^effort: ${ag#*:}\$" "$f" && grep -q '^tools: Read, Grep, Glob$' "$f" \
+    && ok "Agent ${ag%%:*}: Opus/${ag#*:}, nur lesend" || nein "Agent ${ag%%:*} schwächer als Opus/${ag#*:} oder nicht nur lesend"
+done
 grep -q 'environment: freigabe' "$A" && ok "Freigabe nur über Environment freigabe (Klick des Menschen)" || nein "Freigabe ohne Environment"
 n=$(grep -c -- '--allowedTools' "$A"); m=$(grep -cE -- '--allowedTools "Read,Grep,Glob,Bash\(git show:\*\),Bash\(git diff:\*\),Bash\(git log:\*\)"$' "$A")
 [ "$n" -ge 1 ] && [ "$n" = "$m" ] && grep -q 'uses: anthropics/claude-code-action' "$A" && [ "$(grep -c 'uses: anthropics/claude-code-action' "$A")" = "$n" ] \
