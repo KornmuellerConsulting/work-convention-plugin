@@ -4,7 +4,7 @@
   "version": "3.0.0",
   "owner": {
     "name": "Kornmueller Consulting",
-    "email": "patrick@kornmueller-consulting.de"
+    "url": "https://github.com/KornmuellerConsulting"
   },
   "metadata": {
     "pluginRoot": "./plugins"
@@ -16,7 +16,8 @@
       "description": "Merge-Tor auf GitHub (nicht fälschbar), fail-closed Guards für Secrets/Prod/Migrationen, HQ mit Gedächtnis statt Wechsel, model-gepinnte Prüfer, Eval-Suite.",
       "version": "3.0.0",
       "author": {
-        "name": "Patrick Kornmüller + Justin Görmez"
+        "name": "Kornmueller Consulting",
+        "url": "https://github.com/KornmuellerConsulting"
       },
       "homepage": "https://github.com/KornmuellerConsulting/work-convention-plugin",
       "repository": "https://github.com/KornmuellerConsulting/work-convention-plugin",
