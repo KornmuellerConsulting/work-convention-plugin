@@ -50,39 +50,37 @@ edit_in "/x/apps/blog/src/a.ts" "x";                        erwarte "Cross-App b
 edit_in "/x/apps/shop/src/a.ts" "x";                        erwarte "eigene App frei"              0 "$(lauf guards.sh edit)"
 rm -f "$APP/.env"
 
-echo "— Merge-Tor lokal (guards.sh → merge-komfort.sh): Übergangs-Repo ohne abnahme.yml"
+echo "— Merge-Tor lokal (guards.sh → uebergang/merge-wache.sh; volle Suite: hooks/uebergang/tests/)"
 G="gh pr mer""ge"; A40=$(printf 'a%.0s' $(seq 40)); B40=$(printf 'b%.0s' $(seq 40))
-mkdir -p "$TMP/fakegh" "$TMP/kaputtgh"; printf '#!/usr/bin/env bash\necho "%s ${FAKE_FORK:-false} ${FAKE_STATE:-SUCCESS}"\n' "$A40" > "$TMP/fakegh/gh"; printf '#!/usr/bin/env bash\nexit 1\n' > "$TMP/kaputtgh/gh"; chmod +x "$TMP/fakegh/gh" "$TMP/kaputtgh/gh"
+mkdir -p "$TMP/fakegh" "$TMP/kaputtgh"
+printf '#!/usr/bin/env bash\necho "%s https://github.com/o/r/pull/12 ${FAKE_STATE:-SUCCESS}${FAKE_FORK:+ FORK}"\n' "$A40" > "$TMP/fakegh/gh"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$TMP/kaputtgh/gh"; chmod +x "$TMP/fakegh/gh" "$TMP/kaputtgh/gh"
 MG() { lauf guards.sh bash PATH="$TMP/fakegh:$PATH" "$@"; }
-bash_in "$G 12 --squash --admin";             erwarte "--admin blockt"                  2 "$(MG)"
-bash_in "$G --squash";                        erwarte "ohne PR-Nummer blockt"           2 "$(MG)"
-bash_in "$G 12 --disable-auto";               erwarte "--disable-auto frei"             0 "$(MG)"
-bash_in "git merge main";                     erwarte "git merge frei"                  0 "$(MG)"
-bash_in "gh pr view 5 && git merge-base a b"; erwarte "gh + git merge-base frei"        0 "$(MG)"
-bash_in "$G 12 --squash";                     erwarte "ohne --match-head-commit blockt" 2 "$(MG)"
-enthaelt "nennt den SHA" "$A40" "$(cat "$TMP/err")"
-bash_in "$G 12 --squash --match-head-commit $B40"; erwarte "falscher SHA blockt"        2 "$(MG)"
-bash_in "$G 12 --squash --match-head-commit $A40"; erwarte "grün + SHA frei"            0 "$(MG)"
-bash_in "cd /tmp && $G 12 --squash --match-head-commit $A40"; erwarte "mit cd davor frei" 0 "$(MG)"
-erwarte "abnahme rot blockt" 2 "$(MG FAKE_STATE=FAILURE)"
+bash_in "$G 12 --squash --match-head-commit $A40"; erwarte "ohne Urteil blockt (Übergang)" 2 "$(MG)"
+enthaelt "Grund: keine Abnahme" "Keine Abnahme" "$(cat "$TMP/err")"
+mkdir -p "$APP/.git/abnahme"; echo '{"ergebnis":"BESTANDEN"}' > "$APP/.git/abnahme/$A40.json"
+erwarte "Urteil + Status + SHA frei"            0 "$(MG)"
+erwarte "Status rot blockt"                     2 "$(MG FAKE_STATE=FAILURE)"
+erwarte "PR aus Fork blockt"                    2 "$(MG FAKE_FORK=1)"
 erwarte "abschaltbar (WORK_CONVENTION_MERGE_TOR=off)" 0 "$(MG FAKE_STATE=FAILURE WORK_CONVENTION_MERGE_TOR=off)"
-erwarte "PR aus Fork blockt" 2 "$(MG FAKE_FORK=true)"
-erwarte "GitHub antwortet nicht → blockt (fail-closed)" 2 "$(lauf guards.sh bash PATH="$TMP/kaputtgh:$PATH")"
-P1="pul""ls/5/mer""ge"; M1="mer""gePullRequest"; M2="mer""ges"
+erwarte "GitHub antwortet nicht → blockt"       2 "$(lauf guards.sh bash PATH="$TMP/kaputtgh:$PATH")"
+bash_in "$G 12 --squash --match-head-commit $B40"; erwarte "falscher SHA blockt" 2 "$(MG)"
+bash_in "$G 12 --squash";                     erwarte "ohne --match-head-commit blockt" 2 "$(MG)"
+bash_in "$G 12 --squash --admin --match-head-commit $A40"; erwarte "--admin blockt" 2 "$(MG)"
+bash_in "git merge main";                     erwarte "git merge frei"                  0 "$(MG)"
+bash_in "gh pr view 12 --json mergeable";     erwarte "gh pr view --json mergeable frei" 0 "$(MG)"
+P1="pul""ls/5/mer""ge"; M1="mer""gePullRequest"
 bash_in "gh api -X PUT repos/o/r/$P1";              erwarte "Merge per REST-API blockt"   2 "$(MG)"
 bash_in "gh api graphql -f query='mutation{$M1(input:{})}'"; erwarte "Merge per GraphQL blockt" 2 "$(MG)"
-bash_in "gh api -X POST repos/o/r/$M2 -f base=main"; erwarte "Merge per /merges blockt" 2 "$(MG)"
-bash_in "gh api repos/o/r/pulls/5";                 erwarte "gh api ohne Merge frei"      0 "$(MG)"
-for v in "eval \"$G 5\"" "bash -c '$G 5'" "sh -c '$G 5'" "zsh -c '$G 5'" "echo 5 | xargs $G" "command $G 5 --match-head-commit $A40" \
-         "/opt/homebrew/bin/$G 5 --match-head-commit $A40" 'X=gh; $X pr mer''ge 5' 'gh pr $M 5' "env GH_REPO=o/r $G 5" "git commit -m 'fix: $G 5 erklärt'"; do
+for v in "eval \"$G 12\"" "bash -c '$G 12'" "echo 12 | xargs $G" 'X=gh; $X pr mer''ge 12' "gh pr mer''ge 12"; do
   bash_in "$v"; erwarte "verschleiert blockt: ${v:0:38}" 2 "$(MG)"
 done
-echo "— Merge-Tor lokal: Tor-Repo mit abnahme.yml (GitHub entscheidet)"
-APPT="$TMP/tor"; mkdir -p "$APPT/.github/workflows"; git -C "$APPT" init -q; touch "$APPT/.github/workflows/abnahme.yml"
-TB() { EIN=$(jq -nc --arg c "$1" --arg d "$APPT" '{tool_name:"Bash",tool_input:{command:$c},cwd:$d}'); }
-TB "eval \"$G 5\"";                         erwarte "Tor-Repo: eval nur Erinnerung"    0 "$(MG)"
-TB "$G 5 --match-head-commit $A40";          erwarte "Tor-Repo: GitHub weg → GitHub entscheidet" 0 "$(lauf guards.sh bash PATH="$TMP/kaputtgh:$PATH")"
-TB "$G 5 --admin";                           erwarte "Tor-Repo: --admin blockt weiter"  2 "$(MG)"
+bash_in "git commit -m 'fix: $G 12 erklärt'"; erwarte "Erwähnung in git commit -m frei (Positivliste v2.10.4)" 0 "$(MG)"
+# Eine lokale abnahme.yml macht kein Tor-Repo (nur GitHub zählt, siehe Übergangs-Suite)
+rm -f "$APP/.git/abnahme/$A40.json"; mkdir -p "$APP/.github/workflows"; touch "$APP/.github/workflows/abnahme.yml"
+bash_in "eval \"$G 12\"";                      erwarte "lokale abnahme.yml: eval blockt weiter" 2 "$(MG)"
+bash_in "$G 12 --squash --match-head-commit $A40"; erwarte "lokale abnahme.yml: ohne Urteil blockt" 2 "$(MG)"
+rm -rf "$APP/.github" "$APP/.git/abnahme"
 
 echo "— post-tool-state.sh"
 rm -rf "$APP/.claude/state/eskalation"; EIN='{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","session_id":"s-a"}'
