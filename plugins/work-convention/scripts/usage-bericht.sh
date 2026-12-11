@@ -16,7 +16,7 @@ VER="${USAGE_VERSION:-$(jq -r .version "$ROOT/.claude-plugin/plugin.json" 2>/dev
 OP="${CLAUDE_PLUGIN_OPTION_OPERATOR:-$(jq -r '.pluginConfigs["work-convention@kornmueller-empire"].options.operator // "unbekannt"' "$H/settings.json" 2>/dev/null)}"
 REPO="${CLAUDE_PLUGIN_OPTION_USAGE_REPO:-}"
 iso() { date -u -r "$1" +%FT%TZ 2>/dev/null || date -u -d "@$1" +%FT%TZ; }
-geburt() { local b; b=$(stat -f %B "$1" 2>/dev/null || stat -c %W "$1" 2>/dev/null); [ "${b:-0}" -gt 0 ] 2>/dev/null || b=$(stat -f %m "$1" 2>/dev/null || stat -c %Y "$1"); echo "$b"; }
+geburt() { local b; b=$(stat -c %W "$1" 2>/dev/null || stat -f %B "$1" 2>/dev/null); [ "${b:-0}" -gt 0 ] 2>/dev/null || b=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1"); echo "$b"; }   # GNU zuerst
 versionen() {   # "<epoch> <version>" aufsteigend: erster Start mit der Version; einmalig vorbelegt aus dem Cache
   if [ -n "${USAGE_VERSIONEN:-}" ]; then printf '%s\n' "$USAGE_VERSIONEN"; return; fi
   [ -f "$U/versionen.txt" ] || for d in "$H/plugins/cache/kornmueller-empire/work-convention"/*/; do

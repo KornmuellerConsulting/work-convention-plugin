@@ -7,9 +7,10 @@
 #             git config --global credential."https://github.com/<owner>/".useHttpPath true
 # Token je Repo oder Owner (das Repo gewinnt): Schlüsselbund  security add-generic-password -U -s wc-gh -a <owner>[/<repo>] -w
 #   (sonst Datei ${WC_GH_DIR:-~/.config/wc-gh}/<owner>[__<repo>], nur mit Rechten 600). Ohne Eintrag: das normale gh-Login.
+# stat: GNU zuerst, denn unter Linux ist stat -f die Dateisystem-Abfrage und scheitert nicht
 token() { local f; security find-generic-password -s wc-gh -a "$1" -w 2>/dev/null && return
   f="${WC_GH_DIR:-$HOME/.config/wc-gh}/${1//\//__}"; [ -f "$f" ] || return 1
-  [ "$(stat -f %Lp "$f" 2>/dev/null || stat -c %a "$f" 2>/dev/null)" = 600 ] || { echo "gh-je-owner: $f muss Rechte 600 haben" >&2; return 1; }
+  [ "$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f" 2>/dev/null)" = 600 ] || { echo "gh-je-owner: $f muss Rechte 600 haben" >&2; return 1; }
   cat "$f"; }
 if [ "${1:-}" = git-credential ]; then
   [ "${3:-}" = get ] || exit 0; T=$(token "$2") || exit 0; [ -n "$T" ] || exit 0
