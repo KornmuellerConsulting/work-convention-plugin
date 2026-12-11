@@ -90,14 +90,6 @@
       "title": "Arbeitsregeln laden",
       "description": "Gemeinsame Arbeitsregeln (Deutsch, Merge-Tor, Sprachrohr, Jetzt statt später) beim Sessionstart mitgeben. Aus nur, wenn sie anderswo stehen.",
       "default": true
-    },
-    "hq_wechsel_ab": {
-      "type": "number",
-      "title": "HQ-Wechsel ab (Tokens)",
-      "description": "Ab dieser Kontextgröße wechselt eine HQ automatisch an eine frische HQ (Skill hq, Abschnitt Wechsel). Standard 350000 (Justin, 10.12.2026).",
-      "default": 350000,
-      "min": 50000,
-      "max": 1000000
     }
   }
 }
