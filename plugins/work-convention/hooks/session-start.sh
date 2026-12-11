@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# session-start.sh — SessionStart ohne Matcher (startup, resume, clear, compact): v3.0
+# 1. Arbeitsregeln (abschaltbar: regeln_laden=false oder WORK_CONVENTION_REGELN=off)
+# 2. HQ-Anker: im HQ-Worktree (hq-*) HQ.md laden – so überlebt die HQ jede Compaction ohne Wechsel
+# 3. Nach Compaction: Branch, Ticket, BLOCKERS
+# 4. git-Hooks des Plugins aktuell halten (still)
+set -uo pipefail
+IN=$(cat 2>/dev/null)
+P=$(jq -r '.cwd // empty' <<<"$IN" 2>/dev/null); [ -d "$P" ] || P="${CLAUDE_PROJECT_DIR:-$PWD}"
+TOP=$(git -C "$P" rev-parse --show-toplevel 2>/dev/null) && P="$TOP"
+QUELLE=$(jq -r '.source // empty' <<<"$IN" 2>/dev/null)
+envwert() { [ -f "$P/.env" ] && sed -n "s/^\(export \)\{0,1\}$1=//p" "$P/.env" 2>/dev/null | tail -1 | tr -d "\"' "; }
+aus() { case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in off|false|0|nein|no) return 0 ;; esac; return 1; }
+
+if ! aus "${WORK_CONVENTION_REGELN:-$(envwert WORK_CONVENTION_REGELN)}" && ! aus "${CLAUDE_PLUGIN_OPTION_REGELN_LADEN:-true}"; then
+  OP="${CLAUDE_PLUGIN_OPTION_OPERATOR:-$(envwert CURRENT_OPERATOR)}"
+  case "$(printf '%s' "$OP" | tr '[:upper:]' '[:lower:]')" in
+    justin)  M=Justin;     PA=Patrick ;;
+    patrick) M=Patrick;    PA=Justin ;;
+    *)       M="<Mensch>"; PA="<Partner>" ;;
+  esac
+  cat <<REGELN
+## Regeln (work-convention) · Mensch: $M · Partner: $PA
+- Deutsch, immer: jede Nachricht, Statuszeile, sichtbares Denken – auch nach englischen Ausgaben. Code, Befehle, Dateinamen bleiben wie im Projekt.
+- Akzeptanzkriterien schreibst du selbst (2–6 prüfbare Punkte). Fertig heißt /fertig: Tests, Beleg, PR. Gemergt wird nur bei grünem Check abnahme, gebündelt.
+- Ein Ja von $M nur vorm Scharfschalten (Versand/Post, Geld/Trade, Limits, Prod-Daten), danach klein starten.
+- Frag $M nur, was nur $M kann – gebündelt. Wer von einer Session gestartet wurde, meldet alles an sie, nie an $M.
+- Jetzt statt später: Bedingungen selbst herbeiführen, Fristen in Stunden.
+- Korrigiert dich $M oder $PA: sofort umstellen und /gelernt.
+REGELN
+fi
+
+B=$(git -C "$P" branch --show-current 2>/dev/null)
+if [ -f "$P/HQ.md" ] && [ ! -L "$P/HQ.md" ] && { case "$(basename "$P")|$B" in hq-*|*"|hq-"*|*"/hq-"*) true ;; *) false ;; esac; }; then
+  echo "🏠 HQ-Anker${QUELLE:+ ($QUELLE)} – Stand aus HQ.md (du bist diese HQ, halte HQ.md aktuell):"
+  head -c 8000 "$P/HQ.md" | LC_ALL=C tr -d '\000-\010\013\014\016-\037\177'
+  [ "$(wc -c < "$P/HQ.md")" -gt 8000 ] && echo "(gekürzt – vollständig mit Read lesen)"
+fi
+
+if [ "$QUELLE" = compact ]; then
+  T=$(head -1 "$P/.claude/state/active-ticket.txt" 2>/dev/null | LC_ALL=C tr -cd '[:print:]' | cut -c1-60)
+  [ -n "$T" ] || T=$(git -C "$P" log -1 --format=%s 2>/dev/null | grep -oE '[A-Z][A-Z0-9]*-[0-9]+' | head -1)
+  echo "🧭 Nach Compaction: Branch ${B:-?}${T:+ · Ticket $T}$([ -s "$P/BLOCKERS.md" ] && echo ' · BLOCKERS.md offen')"
+fi
+
+[ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && bash "$CLAUDE_PLUGIN_ROOT/hooks/git-hook.sh" sichern "$P" >/dev/null 2>&1
+exit 0
