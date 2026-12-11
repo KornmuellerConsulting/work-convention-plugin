@@ -64,6 +64,9 @@ jobs:
       - name: Run hook test suite
         run: bash plugins/work-convention/hooks/tests/test-runner.sh
 
+      - name: Übergangsmodul (Merge-Wache aus v2.10.4)
+        run: bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh
+
   shellcheck:
     runs-on: ubuntu-latest
     steps:
@@ -73,6 +76,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y shellcheck >/dev/null
           shellcheck -S error plugins/work-convention/hooks/*.sh \
+                              plugins/work-convention/hooks/uebergang/*.sh \
                               plugins/work-convention/scripts/*.sh \
                               .github/abnahme/*.sh
 
@@ -96,11 +100,22 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { fetch-depth: 0, persist-credentials: false }
-      - name: Tests aus main gegen den Head
+      # Reihenfolge ist Absicht: Erst die Tor-Tests (führen keinen Hook-Code des Heads aus),
+      # dann in einem eigenen Schritt die Hook-Tests. Hook-Code des Heads läuft dort mit und
+      # kann die eigenen Hook-Tests beeinflussen – Grenze in docs/MERGE_TOR.md.
+      - name: Tor-Tests aus main (urteil.sh aus main)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y jq >/dev/null
           git cat-file -e origin/main:.github/abnahme/test-tor.sh 2>/dev/null || { echo "main ist noch vor v3 – Tests aus main entfallen"; exit 0; }
-          git checkout -q origin/main -- plugins/work-convention/hooks/tests/ .github/abnahme/angriffstest.sh .github/abnahme/test-tor.sh
-          bash plugins/work-convention/hooks/tests/test-runner.sh
+          git checkout -q origin/main -- .github/abnahme/angriffstest.sh .github/abnahme/test-tor.sh .github/abnahme/urteil.sh
           bash .github/abnahme/test-tor.sh
           GITHUB_TOKEN="" bash .github/abnahme/angriffstest.sh
+      - name: Hook-Tests aus main gegen die Hooks des Heads (getrennter Schritt)
+        run: |
+          git cat-file -e origin/main:.github/abnahme/test-tor.sh 2>/dev/null || exit 0
+          git checkout -q origin/main -- plugins/work-convention/hooks/tests/
+          bash plugins/work-convention/hooks/tests/test-runner.sh
+          if git cat-file -e origin/main:plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh 2>/dev/null; then
+            git checkout -q origin/main -- plugins/work-convention/hooks/uebergang/tests/
+            CI= bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh   # CI= : Arbeitsbaum enthält hier absichtlich Dateien aus main
+          fi
