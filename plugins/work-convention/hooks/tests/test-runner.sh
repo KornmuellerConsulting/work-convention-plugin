@@ -912,7 +912,7 @@ run_test_args "v2.10.5 notification-push: Rückfrage offen + Subagent-MCP mit Er
 run_test_args "v2.10.5 notification-push: MCP hängt, danach Rückfrage -> genau 1 Push" 0 test "$(_w39z umgekehrt)" = 1
 run_test_args "v2.10.5 notification-push: Umlaut-Pfad, 10 Ereignisse -> genau 1 Push" 0 test "$(_w39z Kornmüller-umlaut)" = 1
 run_test_args "v2.10.5 notification-push: schreibgeschützter Ordner -> exit 0, kein Push" 0 bash -c "[ '$_w39_nl' = 0 ] && ! test -s '$W39/nurlesen/push.log'"
-run_test_args "v2.10.5 notification-push: nicht abräumbar -> höchstens 1 Push, Prüfer beendet" 0 bash -c "[ \"\$(wc -l < '$W39/festgefroren/push.log' 2>/dev/null | tr -d ' ')\" -le 1 ] && ! pgrep -f -- '--pruefen $W39/festgefroren/' >/dev/null"
+run_test_args "v2.10.5 notification-push: nicht abräumbar -> höchstens 1 Push, Prüfer beendet" 0 bash -c "[ \"\$(wc -l < '$W39/festgefroren/push.log' 2>/dev/null | tr -d ' ')\" -le 1 ] && ! pgrep -f -- '--pruefe[n] $W39/festgefroren/' >/dev/null"
 run_test_args "v2.10.5 notification-push: Startfehler (perl kaputt) -> zweiter Start, genau 1 Push" 0 test "$(_w39z startfehler)" = 1
 chmod u+w "$W39/nurlesen/.claude" "$W39/festgefroren/.claude/state/warten-s-festgefroren/ids" 2>/dev/null; rm -rf "$W39P"
 # Ein reiner Melde-Hook darf nie blocken: abgeschnittene Datei -> bash exit 2, „|| true“ fängt das ab (Abnahme #36, Punkt 3)
