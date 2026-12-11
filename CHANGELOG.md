@@ -39,7 +39,7 @@ Justin, 11.12.2026: „Ja, verschieben“. Die Prüflogik soll nicht mit jeder R
 - **Getestet:** 23 neue Tests in `test-runner.sh`.
   - Normalfall aus dem Worktree der neuen HQ, alphabetisch vor und **nach** dem alten Ordner, mit Unter-Session-Worktrees davor und danach.
   - Gefahrenfälle, bei denen jede Datei mit gleicher Prüfsumme in der Sicherung liegt: `.env`, offene und neue Dateien, `git add -N`, ein Repo in `node_modules` mit `.env`, Schlüsseldatei, skip-worktree mit echtem Wert, Groß- und Kleinschreibung, ungepushter Commit auf dem Branch (Branch bleibt) und detached HEAD (Commit über `refs/hq-alt`).
-  - Abbrüche: fremde HQ.alt.md, zwei Kandidaten, fremder Pfad, Worktree im Ordner, Sperre, fehlende oder ungültige Kennung, `$(…)` in der Kennung, vorhandener Sicherungsordner.
+  - Abbrüche: fremde HQ.alt.md, zwei Kandidaten, fremder Pfad, Worktree im Ordner, Sperre, fehlende oder ungültige Kennung, `$(…)` in der Kennung. Sicherungsname schon vergeben → eigener Ordner mit Zähler `-2` … `-9`, Abbruch erst, wenn alle belegt sind.
   - `aufraeumen`.
   - Gegenprobe gegen 34393c1: 17 rot. Verhaltens-Gegenprobe: Die alte Löschkette lässt schon im Normalfall alles liegen, `hq-alt.sh` verschiebt alles in die Sicherung.
 - **Nicht getestet:** ein echter HQ-Wechsel mit dem Skript, Windows-Git-Bash, ein Ordner auf einem anderen Laufwerk (dann bricht das Skript ab) und ob die App das Archivieren bei offenen Änderungen wirklich ablehnt.
@@ -82,7 +82,7 @@ Befund 11.12.2026: Eine abgekoppelte Unter-Session bekam die neue HQ-ID nicht, i
 ### PLUGIN-027: hq-anker lädt keine fremde HQ.md mehr
 Befund 11.12.2026: Die App gab der neuen HQ Work-Plugin den alten Ordner `hq-testneun-89de6c` mit der HQ.md der gelöschten Test-HQ („# HQ Live Test Neun“, Branch `claude/hq-testneun-89de6c`). Die Session lief auf `claude/hq-work-plugin-5753df`, und der Anker lud die fremde HQ.md trotzdem mit „Du bist diese HQ“.
 - `hooks/hq-anker.sh` vergleicht Zeile 2 von HQ.md (`Branch:`, `Worktree:` aufgelöst) mit dem aktuellen Branch und Worktree. Passt etwas nicht, lädt er den Inhalt nicht, sondern gibt genau eine Zeile aus: „⚠️ HQ.md hier gehört zu <Kopfzeile> (Branch …), nicht zu dieser Session (Branch …). Nicht übernehmen, außer ein Wechsel-Brief verlangt es.“ Kopfzeile und Branch werden dabei von Steuerzeichen befreit und auf 120 Zeichen gekappt.
-- Fehlt Zeile 2, ist sie ein Platzhalter (`<branch>`) oder unlesbar, oder ist HEAD detached, lädt er wie bisher, ohne Fehlalarm in bestehenden HQs. Die Session-ID in Zeile 2 ist eine App-ID und mit der `session_id` der Hook-Eingabe nicht vergleichbar, deshalb bleibt sie außen vor.
+- Fehlt Zeile 2, ist sie ein Platzhalter (`<branch>`) oder unlesbar, lädt er wie bisher, ohne Fehlalarm in bestehenden HQs. Ist HEAD detached, entfällt nur der Branch-Vergleich; ein fremder Ordner in Zeile 2 warnt trotzdem. Die Session-ID in Zeile 2 ist eine App-ID und mit der `session_id` der Hook-Eingabe nicht vergleichbar, deshalb bleibt sie außen vor.
 - Direkt nach einem Wechsel hat die neue HQ beim Start noch keine HQ.md (sie kopiert sie in Schritt 2 und setzt dann Zeile 2), der Anker ist also still. Nach einem `/compact` mit passender Zeile 2 lädt er wie bisher.
 - **Getestet:** 8 Tests: fremder Branch, passender Branch, compact, keine Zeile 2, Platzhalter, fremder Worktree bei gleichem Branch, noch keine HQ.md, Steuerzeichen in der Kopfzeile. Gegenprobe gegen f1872a3: 3 rot (fremder Branch, fremder Worktree, Steuerzeichen; die anderen fünf Fälle verhielten sich schon richtig).
 - **Security-Delta zu 569751b:**
@@ -90,6 +90,7 @@ Befund 11.12.2026: Die App gab der neuen HQ Work-Plugin den alten Ordner `hq-tes
   - Gekappt wird byte-genau auf 120 Bytes. Ein dabei zerschnittenes UTF-8-Zeichen verwirft `iconv -c`. Vorher zerschnitt `cut -c` unter `LC_ALL=C` bzw. mit GNU-`cut` ein Mehrbyte-Zeichen.
   - Getestet: ein neuer Test, einer angepasst. Gegenprobe gegen 8193a4c: 2 rot.
 - **Abnahme zu 569751b:** Detached HEAD mit fremdem Worktree warnt weiter, jetzt mit „detached HEAD, Branch nicht prüfbar“ statt „Branch HEAD passt“. 4 neue Tests: detached plus fremder Worktree (warnt), detached plus eigener Worktree (lädt), Zeile 2 mit Binärbytes ohne Felder (lädt), Zeile 2 mit leeren Feldern (lädt). Gegenprobe gegen 3d15421: 1 rot.
+- **Abnahme zu b232e67 (Test-Leck):** Mit f067ef4 war die Testdatei `s.txt` ins Repo gerutscht (Befehle nach `;` außerhalb des `cd`-Schutzes einer Testzeile). Entfernt, die Zeile ist gehärtet, und `test-runner.sh` verlangt am Ende, dass Status, Index und Branches des Aufrufer-Repos unverändert sind (in CI: `git status --porcelain` leer). Gegenprobe mit scheiterndem `_vr`: alte Zeile → `A s.txt`, Prüfung rot.
 - **Nicht getestet:** in der App selbst, also eine echte Session in einem wiederverwendeten Ordner. Am Verhalten der App ändert sich nichts.
 
 ### Aus den früheren Runden von #30 weiterhin enthalten
