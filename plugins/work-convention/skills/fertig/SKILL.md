@@ -25,7 +25,7 @@ argument-hint: "[pr-nummer]"
    - Was nach außen wirkt (Mails, Bewerbungen, Posts, Zahlungen, Nachrichten): nur Trockenlauf, kein echter Versand.
    - Beleg sichern: Ausgabe, Screenshot oder Log-Auszug.
 5. **Push:** `git push -u origin HEAD`. Der pre-push-Hook lässt die Tests laufen. Scheitert er: beheben, nicht umgehen.
-6. **PR:** `gh pr create --title "<type>(<PREFIX>-<nr>): <was>" --body-file <datei>` mit diesem Body:
+6. **PR:** `gh pr create --title "<type>(<PREFIX>-<nr>): <was>" --body-file <datei>` (oder `--body-file - <<'EOF'`) mit diesem Body. Erwähnt ein Commit- oder PR-Text den PR-Merge-Befehl, nur so übergeben: `git commit -F - <<'EOF'` bzw. `gh pr create|edit|comment --body-file - <<'EOF'` (bzw. aus einer Datei). `"$(cat <<'EOF' … )"` mit Erwähnung blockt die Merge-Wache:
    ```markdown
    ## Ticket
    <PREFIX>-<nr> (<Link>)

@@ -240,7 +240,7 @@ if grep -qiE 'merge|(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)' <<<"$NACKT"; then
       PRUEFEN=1
     fi
 
-    OK=""; UNTERM=0; MERGES=0; MENTION=0; M_DEPTH=0; UNSAFE=0; GLOB=0; FDR=0; ASSIGN_OTHER=0
+    OK=""; UNTERM=0; MERGES=0; MENTION=0; POSITIV=0; M_DEPTH=0; UNSAFE=0; GLOB=0; FDR=0; ASSIGN_OTHER=0
     GHREPO=""; GHREPO_F=""; PR_NR=""; PR_F=""; REPO=""; REPO_F=""; MATCH=""; MATCH_F=""
     AUTO=0; ADMIN=0; DISABLE_AUTO=0; ERW=0; STRENG=0; CDS=""
     if [ -n "$PRUEFEN" ]; then
@@ -250,6 +250,7 @@ if grep -qiE 'merge|(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)' <<<"$NACKT"; then
         case "$_z" in
           OK=*) OK="$_w" ;;              UNTERM=*) UNTERM="$_w" ;;
           MERGES=*) MERGES="$_w" ;;      MENTION=*) MENTION="$_w" ;;
+          POSITIV=*) POSITIV="$_w" ;;
           M_DEPTH=*) M_DEPTH="$_w" ;;    UNSAFE=*) UNSAFE="$_w" ;;
           GLOB=*) GLOB="$_w" ;;
           FDR=*) FDR="$_w" ;;            ASSIGN_OTHER=*) ASSIGN_OTHER="$_w" ;;
@@ -272,6 +273,8 @@ $_w" ;;
         [ -n "$GH_NAH" ] && GRUND="Befehl nicht lesbar (merge-tor.awk fehlt oder scheitert) – Merge-Tor blockt sicherheitshalber."
       elif [ "$UNTERM" = 1 ] && [ -n "$GH_NAH" ]; then
         GRUND="Anführungszeichen, Klammer oder Here-Doc nicht geschlossen – Merge-Befehl nicht eindeutig."
+      elif [ "$MENTION" = 1 ] && [ "$POSITIV" = 1 ] && [ "${MERGES:-0}" -eq 0 ]; then
+        PRUEFEN=""                      # PLUGIN-033: Erwähnung in einem Befehl der Positivliste
       elif [ "$MENTION" = 1 ]; then
         GRUND="Merge in unklarer Form (eval, bash -c, env, xargs, sudo, Variable, Alias, Kommentar oder Text) – direkt als 'gh pr merge <nr> …' aufrufen. Text, der den Befehl nur erwähnt, in eine Datei schreiben (-F/--body-file)."
       elif [ "${MERGES:-0}" -gt 1 ]; then
