@@ -117,11 +117,12 @@ if [ -n "$CHANNEL" ] && [ -x "$SCRIPT_DIR/notify-slack.sh" ]; then
 fi
 
 # ntfy (v2.2): Handy-Push. Bei "warten" nur an den Operator, sonst an beide.
+# v2.11 (PLUGIN-041): Art mitgeben; notify-ntfy.sh lässt an Personen in NTFY_NUR_WARTEN nur "claude-wartet" durch.
 NTFY_OK=0
 if [ -n "$NTFY_PRIO" ] && [ -x "$SCRIPT_DIR/notify-ntfy.sh" ]; then
-  _an="beide"
-  [ "$SEVERITY" = "warten" ] && _an="${CURRENT_OPERATOR:-beide}"
-  if bash "$SCRIPT_DIR/notify-ntfy.sh" "$NTFY_PRIO" "$SUBJECT" "$BODY" "$_an" 2>/dev/null; then
+  _an="beide"; _art="$SEVERITY"
+  [ "$SEVERITY" = "warten" ] && { _an="${CURRENT_OPERATOR:-beide}"; _art="claude-wartet"; }
+  if bash "$SCRIPT_DIR/notify-ntfy.sh" "$NTFY_PRIO" "$SUBJECT" "$BODY" "$_an" "$_art" 2>/dev/null; then
     NTFY_OK=1
   fi
 fi

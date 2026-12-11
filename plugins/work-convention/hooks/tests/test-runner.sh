@@ -787,12 +787,82 @@ run_test_args "v2.2 post-tool-state: PostToolUseFailure setzt nach 3x das Flag" 
 # ntfy ohne Topic -> exit 1 (kein Netz noetig); Notification-Hook blockt nie
 run_test_args "v2.2 notify-ntfy: ohne Topic kein Versand (exit 1)" 1 env -u NTFY_TOPIC_JUSTIN -u NTFY_TOPIC_PATRICK bash "$PLUGIN_DIR/scripts/notify-ntfy.sh" 3 t b
 run_test_stdin "v2.2 notification-push: abgeschaltet -> exit 0" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x"}' CLAUDE_PLUGIN_OPTION_PUSH_WENN_WARTET=false CLAUDE_PROJECT_DIR="$V22"
-run_test_stdin "v2.2 notification-push: ohne Topics -> exit 0 (blockt nie)" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x","notification_type":"permission_prompt"}' CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR"
+run_test_stdin "v2.2 notification-push: ohne Topics -> exit 0 (blockt nie)" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x","notification_type":"permission_prompt"}' CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" CLAUDE_PLUGIN_OPTION_PUSH_NACH_MINUTEN=0
 # Agenten-Set v2.2
 run_test_args "v2.2 agents: scout entfernt" 1 test -f "$HOOK_DIR/../agents/scout.md"
 run_test_args "v2.2 agents: tester vorhanden" 0 test -f "$HOOK_DIR/../agents/tester.md"
 run_test_args "v2.2 agents: security-reviewer vorhanden" 0 test -f "$HOOK_DIR/../agents/security-reviewer.md"
 rm -rf "$V22"
+
+# ---------- v2.11: "Claude wartet" erst nach 5 min (Patrick), ntfy an Patrick nur noch claude-wartet (PLUGIN-041) ----------
+echo ""
+echo "═══ v2.11 Warten nach 5 min ═══"
+V211="$(mktemp -d)"
+mkdir -p "$V211/root/scripts" "$V211/app" "$V211/bin"
+# Attrappe fuer notify.sh: schreibt nur auf, was gesendet wuerde
+cat > "$V211/root/scripts/notify.sh" <<'STUB'
+#!/usr/bin/env bash
+echo "$1|$2" >> "$WC_TEST_LOG"
+STUB
+# Attrappe fuer curl: merkt sich das Ziel, antwortet 200
+cat > "$V211/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+for a in "$@"; do last="$a"; done
+echo "$last" >> "$WC_TEST_LOG"
+printf 200
+STUB
+chmod +x "$V211/bin/curl" "$V211/root/scripts/notify.sh"
+_np() {  # _np <log> <json> <env...>: Hook mit Attrappen, ohne Operator aus der Umgebung
+  local log="$1" json="$2"; shift 2
+  : > "$log"
+  echo "$json" | env -u CURRENT_OPERATOR -u CLAUDE_PLUGIN_OPTION_OPERATOR -u CLAUDE_PLUGIN_OPTION_PUSH_NACH_MINUTEN \
+    WC_TEST_LOG="$log" CLAUDE_PROJECT_DIR="$V211/app" CLAUDE_PLUGIN_ROOT="$V211/root" WC_PUSH_SETTLE_S=0 "$@" \
+    bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
+}
+TR="$V211/transkript.jsonl"; printf '{"a":1}\n' > "$TR"
+J_PERM="$(jq -nc --arg t "$TR" '{message:"Claude braucht deine Freigabe",notification_type:"permission_prompt",transcript_path:$t}')"
+J_IDLE="$(jq -nc --arg t "$TR" '{message:"Claude wartet auf deine Eingabe",notification_type:"idle_prompt",transcript_path:$t}')"
+L="$V211/log"
+# Patrick, nichts passiert in der Wartezeit -> genau ein Push mit "seit"
+_np "$L" "$J_PERM" CURRENT_OPERATOR=patrick WC_PUSH_WARTE_S=2
+run_test_args "v2.11 warten: Patrick, Transkript still -> ein Push" 0 grep -q '^warten|Claude wartet seit 2 s: app (permission_prompt)$' "$L"
+# Patrick, in der Wartezeit geht es weiter (Freigabe/Antwort schreibt ins Transkript) -> kein Push
+( sleep 1; printf '{"b":2}\n' >> "$TR" ) &
+_np "$L" "$J_PERM" CURRENT_OPERATOR=patrick WC_PUSH_WARTE_S=3
+wait
+run_test_args "v2.11 warten: Patrick, Session macht weiter -> kein Push" 0 test ! -s "$L"
+# Leerlauf am Turn-Ende (idle_prompt) zaehlt bei Verzoegerung nicht
+_np "$L" "$J_IDLE" CURRENT_OPERATOR=patrick WC_PUSH_WARTE_S=1
+run_test_args "v2.11 warten: idle_prompt mit Verzoegerung -> kein Push" 0 test ! -s "$L"
+# Operator aus der App-.env
+printf 'CURRENT_OPERATOR=patrick\n' > "$V211/app/.env"
+_np "$L" "$J_PERM" WC_PUSH_WARTE_S=1
+run_test_args "v2.11 warten: Operator aus .env -> verzoegert" 0 grep -q 'Claude wartet seit 1 s' "$L"
+rm -f "$V211/app/.env"
+# Justin (und ohne Operator): sofort wie bisher, auch idle_prompt
+_np "$L" "$J_IDLE" CURRENT_OPERATOR=justin
+run_test_args "v2.11 warten: Justin sofort wie bisher" 0 grep -q '^warten|Claude wartet: app (idle_prompt)$' "$L"
+# Plugin-Einstellung schlaegt die Person: Patrick mit 0 = sofort
+_np "$L" "$J_PERM" CURRENT_OPERATOR=patrick CLAUDE_PLUGIN_OPTION_PUSH_NACH_MINUTEN=0
+run_test_args "v2.11 warten: Einstellung 0 -> sofort" 0 grep -q '^warten|Claude wartet: app (permission_prompt)$' "$L"
+# notify-ntfy: Patrick bekommt nur claude-wartet, Justin alles
+_nt() {
+  local log="$1"; shift; : > "$log"
+  env -u NTFY_NUR_WARTEN -u NTFY_TOKEN PATH="$V211/bin:$PATH" WC_TEST_LOG="$log" NTFY_TOPIC_PATRICK=topic-p NTFY_TOPIC_JUSTIN=topic-j \
+    bash "$PLUGIN_DIR/scripts/notify-ntfy.sh" "$@" >/dev/null 2>&1
+}
+_nt "$L" 5 Blocker text beide blocker
+run_test_args "v2.11 ntfy: Blocker an beide -> nur Justin" 0 bash -c "[ \"\$(cat '$L')\" = 'https://ntfy.sh/topic-j' ]"
+_nt "$L" 5 Bestaetigen text patrick confirm
+run_test_args "v2.11 ntfy: Bestaetigung nur an Patrick -> nichts gesendet" 0 test ! -s "$L"
+_nt "$L" 5 Bestaetigen text patrick
+run_test_args "v2.11 ntfy: ohne Art an Patrick -> nichts gesendet" 0 test ! -s "$L"
+_nt "$L" 4 "Claude wartet" text patrick claude-wartet
+run_test_args "v2.11 ntfy: claude-wartet an Patrick -> gesendet" 0 bash -c "[ \"\$(cat '$L')\" = 'https://ntfy.sh/topic-p' ]"
+: > "$L"; env PATH="$V211/bin:$PATH" WC_TEST_LOG="$L" NTFY_TOPIC_PATRICK=topic-p NTFY_NUR_WARTEN= \
+  bash "$PLUGIN_DIR/scripts/notify-ntfy.sh" 5 Blocker text patrick blocker >/dev/null 2>&1
+run_test_args "v2.11 ntfy: NTFY_NUR_WARTEN leer -> Patrick wieder alles" 0 grep -q 'topic-p' "$L"
+rm -rf "$V211"
 
 # ---------- v2.2: Merge-Tor ----------
 echo ""

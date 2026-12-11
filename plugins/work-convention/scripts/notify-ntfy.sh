@@ -2,7 +2,11 @@
 # =============================================================================
 # notify-ntfy.sh — Push aufs Handy über ntfy (v2.2)
 #
-# Aufruf: notify-ntfy.sh <prioritaet 1-5> <titel> <text> [an: beide|justin|patrick]
+# Aufruf: notify-ntfy.sh <prioritaet 1-5> <titel> <text> [an: beide|justin|patrick] [art]
+# v2.11 (PLUGIN-041): Wer in NTFY_NUR_WARTEN steht (Standard: patrick; leer = niemand),
+#   bekommt nur noch art=claude-wartet ("Claude wartet seit … min"). Patrick 11.12.2026:
+#   „Hau alles raus“ – Blocker/Bestätigungen gehen an ihn nur noch über Slack.
+#   Gleiche Regel wie apps/kchq/kchq/push_filter.py (KCHQ-104).
 # Topics/Token aus Plugin-Einstellungen (userConfig) oder .env:
 #   NTFY_TOPIC_JUSTIN, NTFY_TOPIC_PATRICK  (Topic = Geheimnis: wer es kennt, kann pushen)
 #   NTFY_TOKEN                             (optional, ntfy.sh-Konto, "tk_…")
@@ -16,6 +20,8 @@ PRIO="${1:-3}"
 TITEL="${2:-Claude}"
 TEXT="${3:-}"
 AN="${4:-beide}"
+ART="${5:-}"
+NUR_WARTEN="${NTFY_NUR_WARTEN-patrick}"
 BASE="${NTFY_BASE:-https://ntfy.sh}"
 
 case "$PRIO" in 1|2|3|4|5) ;; *) PRIO=3 ;; esac
@@ -26,6 +32,10 @@ for person in JUSTIN PATRICK; do
     beide) ;;
     justin) [ "$person" = JUSTIN ] || continue ;;
     patrick) [ "$person" = PATRICK ] || continue ;;
+  esac
+  _klein=$(printf '%s' "$person" | tr '[:upper:]' '[:lower:]')
+  case ",$(printf '%s' "$NUR_WARTEN" | tr '[:upper:]' '[:lower:]' | tr -d ' ')," in
+    *",$_klein,"*) [ "$ART" = "claude-wartet" ] || continue ;;
   esac
   var="NTFY_TOPIC_$person"
   topic="${!var:-}"
