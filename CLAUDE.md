@@ -18,7 +18,7 @@ Public Plugin-Repo + private Apps-Repo. Beide bei `KornmuellerConsulting` auf Gi
 .claude-plugin/marketplace.json    Marketplace-Katalog (1 Plugin)
 plugins/work-convention/
   .claude-plugin/plugin.json       Plugin-Manifest
-  hooks/hooks.json                 Hook-Wiring (14 Registrierungen auf 7 Events)
+  hooks/hooks.json                 Hook-Wiring (15 Registrierungen auf 7 Events)
   hooks/*.sh                       18 Hook-Scripts (Starter + 3 Dispatcher + 4 git-Hook-Targets + 10 einzelne)
   hooks/merge-tor.awk              Shell-Leser des Merge-Tors (von pre-bash-guards.sh genutzt)
   agents/*.md                      9 Subagents, alle mit Model-Pin (docs/MODEL_ROUTING.md)
@@ -70,7 +70,9 @@ TOOL=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
 
 ## Aktuelle Version
 
-**v2.10.4** (2026-12-11) — Merge-Wache mit Positivliste statt Shell-Nachbau (PLUGIN-033): Eine Erwähnung des PR-Merge-Befehls ist nur frei, wenn der ganze Befehl einer festen Form entspricht (Datenbefehle, `'…'`, `<<'EOF'`, Kommentarzeilen, keine Sonderzeichen sonst). Commit- und PR-Texte mit Erwähnung über `git commit -F - <<'EOF'` bzw. `--body-file - <<'EOF'`. Dazu geschlossen: zsh `<0-1>`, maskiertes gh und `$G` in ausgeführtem Text. Texte zu Freigabe und Herkunft geschärft (PLUGIN-034): Regelblock nennt beide Ja-Fälle, Abnahme nimmt „Merge = Scharfschalten“ im Zweifel an, Security meldet destruktive Migrationen immer, „im Zweifel mit HQ“.
+**v2.10.5** (2026-12-11) — Push bei wartender Freigabe (PLUGIN-039): `notification-push.sh` pusht erst nach 5 min und nur, wenn die Session noch wartet. Neu auch am PreToolUse von MCP-Werkzeugen und AskUserQuestion: Freigabe-Dialoge der App (z. B. `preview_start`) lösen kein Notification-Ereignis aus, MACP-007 hing so 173 min. Plugin-Arbeit geht als Meldung an die HQ Work-Plugin, die baut, abnimmt und mergt (PLUGIN-040).
+
+Davor **v2.10.4** (2026-12-11) — Merge-Wache mit Positivliste statt Shell-Nachbau (PLUGIN-033): Eine Erwähnung des PR-Merge-Befehls ist nur frei, wenn der ganze Befehl einer festen Form entspricht (Datenbefehle, `'…'`, `<<'EOF'`, Kommentarzeilen, keine Sonderzeichen sonst). Commit- und PR-Texte mit Erwähnung über `git commit -F - <<'EOF'` bzw. `--body-file - <<'EOF'`. Dazu geschlossen: zsh `<0-1>`, maskiertes gh und `$G` in ausgeführtem Text. Texte zu Freigabe und Herkunft geschärft (PLUGIN-034): Regelblock nennt beide Ja-Fälle, Abnahme nimmt „Merge = Scharfschalten“ im Zweifel an, Security meldet destruktive Migrationen immer, „im Zweifel mit HQ“.
 
 Davor **v2.10.3** (2026-12-11) — Agents auf Stand (PLUGIN-028): `reviewer` von Haiku auf Sonnet (der 30-Minuten-Takt ist seit v2.0 weg, er läuft nur noch auf Abruf), `security-reviewer` auf Denkstufe `xhigh`. MODEL_ROUTING.md mit heutigem Prüfskript (9 Agents, prüft auch ungültige `effort:`-Werte), `scout` gestrichen. Roter Security-Befund vor dem Merge: beheben und neu prüfen statt Ja des Menschen (PLUGIN-030). Abnahme ohne HQ: Eine Einzelsession startet Abnahme und Security selbst als Subagenten mit frischem Kontext und mergt nach BESTANDEN (PLUGIN-031). Die bestandene Abnahme ist das Ja zum Merge, auch für Plugin- und Prod-Code; ein Ja des Menschen nur vorm Scharfschalten (erster Versand, Zahlungen/Trades, Daten löschende Prod-Migration), neues Feld `scharfschalten_ja` (PLUGIN-032). Bündel schließen bei 5, bei Dringendem oder wenn nichts mehr nachkommt, nie auf künftige Arbeit warten (Nachtrag PLUGIN-025).
 
@@ -188,7 +190,7 @@ Vor jedem Release:
    # → /exit
    grep -iE "registered.*hooks|hook.*load|sessionstart" /tmp/claude-debug.log
    ```
-   Erwartung: `Registered 14 hooks from 1 plugins` (Stand v2.10.4). Wenn 0: invalid Event in hooks.json.
+   Erwartung: `Registered 15 hooks from 1 plugins` (Stand v2.10.5). Wenn 0: invalid Event in hooks.json.
 
 ## Debugging
 

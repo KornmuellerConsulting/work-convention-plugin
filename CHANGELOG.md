@@ -9,6 +9,17 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.5] — 2026-12-11
 
+### Changed: Plugin-Arbeit baut, prüft und mergt nur die HQ Work-Plugin (PLUGIN-040)
+- **Warum:** Justin am 11.12.2026: Auch die Abnahme passiert bei der HQ Work-Plugin. Andere HQs, etwa MacPalette, melden nur, was passiert ist. Die HQ Work-Plugin behebt es und führt es zusammen, sobald es grün ist.
+- **`skills/gelernt`:**
+  - **Harte Regel und Schritt 5a:** Gibt es eine nicht archivierte HQ Work-Plugin, die nicht die eigene Session ist, bekommt sie per `send_message` die Regel, das Zitat, das Datum und den Anlass. Es gibt keine eigene Unter-Session und keine eigene Abnahme.
+  - **Rückfall** (keine HQ Work-Plugin, etwa bei <Partner>, oder die Session ist sie selbst): eigene Unter-Session und `/abnahme`, wie bisher.
+  - Die Meldezeile nennt beide Wege.
+- **`skills/hq`, Merge-Tor:** „Nichts wird an eine andere HQ weitergereicht“ gilt jetzt nur für Projekt-Arbeit. Plugin-Arbeit geht als Meldung an die HQ Work-Plugin.
+- **Regelblock unverändert:** Er sagt schon „/gelernt, Regeln für alle als PR ins Plugin“, den Weg regelt `/gelernt`. Er liegt bei 994 Zeichen (Justin) bzw. 1048 (neutral), ein Halbsatz mehr würde die 1000 weiter reißen.
+- **Tests:** 5 Texttests (5a mit Rückfall, harte Regel, hq-Satz, personenneutral). Der Test aus PLUGIN-024 prüft jetzt den neuen Satz.
+- Nicht dazu: Umbau (Clear statt Wechsel, harter Status), PLUGIN-037/038.
+
 ### Fixed: Push, wenn eine Session auf eine Freigabe wartet – auch bei Freigaben der App (PLUGIN-039)
 - **Ursache (belegt am Transkript von MACP-007):**
   - MACP-007 lief im Bypass-Modus und hing dreimal am App-eigenen Freigabe-Dialog von `mcp__Claude_Browser__preview_start`: 10:06→13:00 UTC (173 min), 13:02→13:15 und 13:47→14:19.

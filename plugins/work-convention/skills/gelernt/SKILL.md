@@ -10,7 +10,7 @@ description: "Korrekturen und Vorlieben von <Mensch> oder <Partner> dauerhaft fe
 - Keine Geheimnisse ins Memory: keine Passwörter, Tokens, Schlüssel.
 - Die Memory darf Claude selbst schreiben.
 - Projekt-CLAUDE.md und `~/.claude/CLAUDE.md` werden **nur nach Rückfrage** geändert, mit dem genauen Text.
-- Regeln für alle Sessions gehen **ohne Rückfrage als PR** ins Work-Plugin – die Korrektur selbst ist der Auftrag. **Gemergt wird nach bestandener `/abnahme`, sie ist das Ja zum Merge** (PLUGIN-032). Ein Plugin-Merge wirkt über Auto-Update und `starter.sh` sofort in allen Sessions von <Mensch> und <Partner>, lässt sich aber zurücknehmen.
+- Regeln für alle Sessions gehen **ohne Rückfrage** ins Work-Plugin – die Korrektur selbst ist der Auftrag. **Plugin-Änderungen baut, prüft und mergt nur die HQ Work-Plugin** (<Mensch>, 11.12.2026): Gibt es sie, bekommt sie nur eine Meldung (Schritt 5a), keine eigene Unter-Session, keine eigene Abnahme. Ohne HQ Work-Plugin: eigener PR, gemergt nach bestandener `/abnahme`, sie ist das Ja zum Merge (PLUGIN-032). Ein Plugin-Merge wirkt über Auto-Update und `starter.sh` sofort in allen Sessions von <Mensch> und <Partner>, lässt sich aber zurücknehmen.
 - Erst umstellen, dann festhalten: Der Fehler wird in derselben Antwort behoben bzw. nicht wiederholt.
 - Ist etwas schon da, wird es ergänzt oder korrigiert. Kein zweiter Eintrag.
 
@@ -45,7 +45,8 @@ description: "Korrekturen und Vorlieben von <Mensch> oder <Partner> dauerhaft fe
    **How to apply:** <wann und wie konkret anwenden>
    ```
    Dazu eine Zeile in `MEMORY.md`: `- [<Titel>](<datei>.md) — <Kurzbeschreibung>`
-5a. **Work-Plugin:** Eine Unter-Session (`start_session`, `fresh`, eigener Worktree) im Repo `KornmuellerConsulting/work-convention-plugin` starten. Liegt das Repo lokal nicht vor, kommt der Auftrag an die Mutter- bzw. HQ-Session. Der Brief enthält:
+5a. **Work-Plugin:** `list_sessions` → gibt es eine nicht archivierte Session mit dem Titel „HQ Work-Plugin“ (Groß- und Kleinschreibung egal), die nicht diese ist: ihr per `send_message` die Regel in einem Satz, das Zitat, das Datum und den Anlass schicken. Fertig – sie baut, nimmt ab und mergt. Keine Unter-Session, keine Abnahme.
+   **Rückfall** (keine HQ Work-Plugin, etwa bei <Partner>, oder diese Session ist sie selbst): Eine Unter-Session (`start_session`, `fresh`, eigener Worktree) im Repo `KornmuellerConsulting/work-convention-plugin` starten. Liegt das Repo lokal nicht vor, kommt der Auftrag an die Mutter- bzw. HQ-Session. Der Brief enthält:
    - die Regel in einem Satz, das Zitat und das Datum;
    - den Ort: `hooks/session-start-regeln.sh`, wenn es in jede Session gehört, sonst den passenden Skill;
    - die Vorgaben: knapp formulieren, Auslöser statt Erklärung, der Regelblock bleibt unter 1000 Zeichen;
@@ -59,6 +60,6 @@ description: "Korrekturen und Vorlieben von <Mensch> oder <Partner> dauerhaft fe
    Festgehalten:
    - Memory: <datei> – <Regel> (neu/ergänzt)
    - Projekt-CLAUDE.md: <Regel> (nach Ja eingetragen / wartet auf Ja)
-   - Work-Plugin: <Regel> → Unter-Session <Name> baut den PR
+   - Work-Plugin: <Regel> → an HQ Work-Plugin gemeldet (bzw. Unter-Session <Name> baut den PR)
    ```
    Gab es nichts Neues, reicht ein Satz.
