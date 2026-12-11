@@ -7,6 +7,35 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.4] — 2026-12-11
+
+### Changed: Texte zu Freigabe und Herkunft geschärft (PLUGIN-034)
+KANN-1 bis KANN-4 aus Security-Review #32 Runde 4. Die Abschnitte von 2.10.3 bleiben wie veröffentlicht; was dort überholt ist, regelt dieser Abschnitt.
+- **Regelblock:** nennt jetzt beide Fälle, in denen es ein Ja braucht, obwohl die Abnahme bestanden ist. „Schaltet schon der Merge scharf: Ja vor dem Merge. Security rot: beheben, neu prüfen; nicht behebbar: Ja.“ Die Längengrenze in den Tests ist jetzt 2000 Bytes (Vorgabe HQ, wie in CLAUDE.md „< 2000 Zeichen“).
+- **`agents/abnahme.md` Schritt 7, im Zweifel scharf:** Lässt sich nicht belegen, dass der Merge nichts scharf schaltet, gilt `freigabe_noetig: true` mit Grund. Gemeint sind Integrationen außerhalb des Repos: die Supabase-GitHub-Integration, die Migrationen beim Merge anwendet, und Vercel/Netlify per Git-Integration ohne Datei im Repo.
+- **`agents/security-reviewer.md`:** Destruktive Migrationen meldet er immer, auch wenn sie fachlich gewollt sind.
+- **`skills/abnahme` und `skills/fertig`:** „Im Zweifel gilt: mit HQ, zuerst an die startende Session melden.“ (Erkennung der Einzelsession, PLUGIN-031). `skills/fertig` Schritt 9 nennt jetzt auch „Merge = Scharfschalten“.
+- **Überholt in 2.10.3** (nicht umgeschrieben): Im Abschnitt zu PLUGIN-030 steht „Außenwirkung, Produktion und Plugin-… brauchen weiter das Ja“. Das gilt seit PLUGIN-032 nicht mehr, ein Ja braucht es nur vorm Scharfschalten. Im Abschnitt zu PLUGIN-032 steht „`freigabe_noetig` nur noch bei einem solchen unbehebbaren roten Befund“. Dazu kommt „Merge = Scharfschalten“, siehe die Fixes in 2.10.3 und diesen Abschnitt.
+- Nicht dazu: Logik der Wache (PLUGIN-033), technische Herkunftsprüfung (K1).
+
+### Changed: Merge-Wache mit Positivliste statt Shell-Nachbau (PLUGIN-033)
+- **Warum:** PLUGIN-029 wollte bloße Erwähnungen des PR-Merge-Befehls (`grep`, `echo`, Kommentar, Commit-Text) freigeben, indem der Leser die Shell-Grammatik genauer nachbaut. Drei Security-Runden zu #32 fanden 11 Stellen, an denen bash 3.2 oder zsh anders lesen; jede gab einen echten Merge frei. PLUGIN-029 wurde deshalb aus 2.10.3 genommen.
+- **Neu (`merge-tor.awk`, Funktion `positiv()`):** Eine Erwähnung ist nur frei, wenn der **ganze** Befehl einer festen Positivliste entspricht. Diese prüft ein eigener, strenger Leser, unabhängig vom Shell-Nachbau:
+  - Außerhalb von `'…'`, `"…"` (ohne `$`, Backtick, `\`, `!`) und `<<'WORT'`-Körpern nur unkritische Zeichen, `;`, `&&`, `||`, `|`, `>/dev/null`, `2>&1` und ein `<<'WORT'` je Zeile.
+  - Kommentar nur als ganze Zeile.
+  - Befehle nur `echo`, `cat`, `head`, `tail`, `wc`, `grep`/`egrep`/`fgrep`, `cd`, `pwd`, `true`, `git commit|log|show|diff|status`, `gh pr|issue create|edit|comment|view|list|checks|diff|status`, mit festen Optionslisten. `printf` fehlt bewusst (zsh `%d` rechnet).
+  - `pre-bash-guards.sh` lässt eine Erwähnung nur bei `POSITIV=1` und ohne echten Merge durch. Alles andere mit Erwähnung blockt wie in 2.10.2.
+- **Commit- und PR-Texte** mit Erwähnung gehen über `git commit -F - <<'EOF'` bzw. `gh pr create|edit|comment --body-file - <<'EOF'`. `"$(cat <<'EOF' …)"` mit Erwähnung blockt, weil bash 3.2 `$(` an einer `)` im Text beendet. Das steht in `docs/MERGE_TOR.md` und `skills/fertig`.
+- **Vorbestehende Lücken geschlossen:**
+  - R3-3: zsh-Zahlenbereich `/dev/fd/<0-1>` bzw. eine Umleitung ohne Ziel. Der Leser nahm das folgende `gh` als Dateiziel.
+  - K-a/R3-4/Befund A: gh-artiges Wort, auch maskiert (`g\h`, `g''h`, `"g"h`), oder Variable in ausgeführtem Text, sobald das Merge-Wort im Befehl steht (`$(xargs gh pr)`, `$(xargs $G pr)`).
+- **Getestet:**
+  - Alle 309 Repros aus Security #32 R1–R3 und Abnahme R3, jeweils ganzer Hook ohne Urteil, Status FAILURE, Stub-gh, ausgeführt in bash 3.2, zsh 5.9 und der nachgebauten Claude-Code-zsh: Jeder Fall, der in einer Shell mergt, blockt (0 Ausnahmen). Frei bleiben 13 Fälle, die nirgends etwas ausführen.
+  - Im Runner: 30 Fälle als Block-Test und als Differenztest „Shell führt aus → Wache blockt“ (bash/zsh; ohne zsh nur bash), 9 Positivfälle frei und ohne Merge in bash/zsh, 13 weitere Block-Tests (u. a. `"$(cat <<'EOF' …)"` mit Erwähnung, `cat --pager`, `printf`, `<<EOF` ohne Zitat, `''`) und 1 Doku-Test.
+  - Gegenprobe mit Leser und Wache von 2.10.3: 19 rot (10 vorbestehende Durchlässe, 9 Positivfälle).
+- **Behoben nach Abnahme/Security #33 Runde 1 (S1, rot):** `--` beendete die Optionsprüfung bei `grep`/`rg`. Ist `--` der Wert von `-e` (bei rg auch `-E`/`-r`, gebündelt `-ie`), liest das Programm die Wörter danach weiter als Optionen, und `rg -e -- --pre=bash …` führte den erwähnten Text als Skript aus. Jetzt muss auch nach `--` jedes Wort mit `-` in der Liste stehen. `rg` ist ganz aus der Positivliste genommen (`--pre`, `--hostname-bin`, `-z`, `RIPGREP_CONFIG_PATH`). Die grep-Funktion aus dem Snapshot (ugrep mit `--filter`/`--pager`/`--view`/`--config`) ist damit auch hinter `-e --` geblockt. 7 neue Block-Tests (r01–r03, b01–b04). Differenztest und Repro-Lauf laufen jetzt mit rg und mit den Snapshot-Funktionen `grep`/`rg`.
+- **Nicht dazu:** K1 (Herkunft der Session), `git grep -O`, K-b (späteres `. .git/COMMIT_EDITMSG`).
+
 ## [2.10.3] — 2026-12-11
 
 > **Sammel-PR: Agents auf Stand (PLUGIN-028), roter Security-Befund ohne Ja des Menschen (PLUGIN-030), Abnahme ohne HQ (PLUGIN-031), bestandene Abnahme ist das Ja zum Merge (PLUGIN-032), Bündel ohne Warten (Nachtrag PLUGIN-025).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.

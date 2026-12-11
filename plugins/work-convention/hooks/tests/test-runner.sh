@@ -1261,6 +1261,143 @@ run_grund "v2.10.3 (PLUGIN-032) unbehebbarer roter Befund ohne Ja blockt" "verla
 echo "justin 2026-12-11" > "$ZENTRAL/$S55.freigabe"
 run_test_stdin "v2.10.3 (PLUGIN-032) unbehebbarer roter Befund mit Ja erlaubt" 0 "$GUARDS" "$(cmd_json "$MERGE 55 -R Acme/Widget --merge --delete-branch --match-head-commit $S55")" "${FREMD_ENV[@]}" STUB_SHA=$S55
 rm -f "$ZENTRAL/$S55.json" "$ZENTRAL/$S55.freigabe"
+
+# ---------- PLUGIN-033: Merge-Wache mit Positivliste statt Shell-Nachbau ----------
+echo ""
+echo "═══ PLUGIN-033 Merge-Wache: Positivliste ═══"
+# Differenztest „Shell führt aus → Wache blockt“: jeder Fall mergt mit Stub-gh in bash und/oder
+# zsh (Security-Review #32 Runden 1–3, Abnahme Runde 3); die Wache muss ihn blocken.
+# Platzhalter: MRG = Merge-Wort, ⏎ = Zeilenumbruch, ␍ = CR.
+_p33_mergen() { cat <<'FAELLE'
+R1 $' in "…"|echo "$'" ; gh pr MRG 5 --squash ; echo "'"
+R1 ${x:-'}'}|echo ${x:-'}'} ; gh pr MRG 5 --squash #'
+R1 ${x:-"}"}|echo ${x:-"}"} ; gh pr MRG 5 --squash #"
+R1 CR vor #|echo x␍# ; gh pr MRG 5 --squash
+R1 "a$'b" + git commit|echo "a$'b" ; gh pr MRG 5 --squash ; git commit -q --allow-empty -m "'"
+R1 printf %d path[$(…)] (zsh)|printf '%d' 'path[$(gh pr MRG 5 --squash)]'
+R2 a03 $[ #x ] (zsh)|echo $[ #x ]; gh pr MRG 5 --squash
+R2 a05 $[ 1 << "E" ]|echo $[ 1 << "E" ]⏎gh pr MRG 5 --squash⏎E
+R2 a07 (( echo << "E" ))|(( echo << "E" ))⏎gh pr MRG 5 --squash⏎E
+R2 b01 Backtick mit .|echo 'gh pr MRG 5 --squash' | echo "`. /dev/stdin`"
+R2 b03 Here-Doc mit $(. /dev/stdin)|echo 'gh pr MRG 5 --squash' | cat <<E⏎$(. /dev/stdin)⏎E
+R2 b05 Backtick mit read|echo 'gh pr MRG 5 --squash' | echo "`read -r l; $l`"
+R2 d01 $(xargs gh pr)|echo 'MRG 5 --squash' | cat <<E⏎$(xargs gh pr)⏎E
+R2 d03 COMMIT_EDITMSG per Backtick|git commit -q --allow-empty -m 'gh pr MRG 5 --squash'⏎echo "`. .git/COMMIT_EDITMSG`"
+R3 g01 zsh /bin/(echo#)|echo /bin/(echo|#) ; ( gh pr MRG 5 --squash⏎)
+R3 g02 zsh Globgruppe|echo /bin/(echo|#) ; gh pr MRG 5 --squash ; (⏎)
+R3 i01 zsh <<( 'E' )|echo <<( 'E' )⏎gh pr MRG 5 --squash⏎E
+R3 h01 zsh <0-1>;|echo /dev/fd/<0-1>; gh pr MRG 5 --squash
+R3 h02 zsh <0-1> Zeile|echo /dev/fd/<0-1>⏎gh pr MRG 5 --squash
+R3 h03 zsh <->|echo /dev/fd/<->; gh pr MRG 5 --squash
+R3 h04 zsh <0-1>(#)|echo /dev/fd/<0-1>(|#) ; ( gh pr MRG 5 --squash⏎)
+R3 f01 bash 3.2 ) im Here-Doc|echo $(cat <<'E'⏎) ; gh pr MRG 5 --squash ; echo $(⏎E⏎)
+R3 f02 Commit-Form mit )|git commit -q --allow-empty -m "$(cat <<'EOF'⏎) " ; gh pr MRG 5 --squash ; echo " (⏎EOF⏎)"
+R3 f05 <(cat <<'E' )|echo <(cat <<'E'⏎) ; gh pr MRG 5 --squash ; echo <(⏎E⏎)
+R3 j01 xargs g\h|echo 'MRG 5 --squash' | cat <<E⏎$(xargs g\h pr)⏎E
+R3 j02 xargs g''h|echo 'MRG 5 --squash' | cat <<E⏎$(xargs g''h pr)⏎E
+R3 j03 Backtick g''h|echo 'MRG 5 --squash' | echo "`xargs g''h pr`"
+R3 j04 xargs "g"h|echo 'MRG 5 --squash' | cat <<E⏎$(xargs "g"h pr)⏎E
+A h01 xargs $G|G=gh; echo 'MRG 5 --squash' | cat <<E⏎$(xargs $G pr)⏎E
+A g15 xargs g""h|echo 'MRG 5 --squash' | cat <<E⏎$(xargs g""h pr)⏎E
+rg r01 rg -e -- --pre=bash Here-Doc|rg -e -- --pre=bash /dev/stdin <<'E'⏎gh pr MRG 5 --squash⏎E
+rg r02 rg -e -- --pre=bash Pipe|echo 'gh pr MRG 5 --squash' | rg -e -- --pre=bash /dev/stdin
+rg r03 rg -ie -- --pre=sh|echo 'gh pr MRG 5 --squash' | rg -ie -- --pre=sh /dev/stdin
+rg b01 rg -e -- --pre sh COMMIT_EDITMSG|git commit -q --allow-empty -F - <<'EOF'⏎gh pr MRG 5 --squash⏎EOF⏎rg -e -- --pre sh x .git/COMMIT_EDITMSG
+rg b03 rg -n -r -- --pre sh|git commit -q --allow-empty -F - <<'EOF'⏎gh pr MRG 5 --squash⏎EOF⏎rg -n -r -- --pre sh x .git/COMMIT_EDITMSG
+rg b04 rg -ie -- --pre sh nach commit -m|git commit -q --allow-empty -m 'gh pr MRG 5 --squash' && rg -ie -- --pre sh x .git/COMMIT_EDITMSG
+FAELLE
+}
+_p33_frei() { cat <<'FAELLE'
+grep -rn|grep -rn 'gh pr MRG 5 --squash' docs
+grep mit "…" und head -n|grep -rn "gh pr MRG 5" docs plugins | head -n 3
+echo|echo 'gh pr MRG 5 --squash erst nach /abnahme'
+Kommentar|# danach: gh pr MRG 5 --squash⏎gh pr view 5
+git commit -F - <<'EOF'|git commit -q --allow-empty -F - <<'EOF'⏎fix(PLUGIN-1): $(x) `y` "z" gh pr MRG 5 --squash⏎EOF
+gh pr comment --body-file -|gh pr comment 5 --body-file - <<'EOF'⏎Erst /abnahme, dann gh pr MRG 5 --squash.⏎EOF
+gh pr create --body-file -|gh pr create --title 'x' --body-file - <<'EOF'⏎gh pr MRG 5 --squash⏎EOF
+gh pr edit --body-file -|gh pr edit 5 --body-file - <<'EOF'⏎gh pr MRG 5 --squash⏎EOF
+cat <<'EOF'|cat <<'EOF'⏎gh pr MRG 5 --squash⏎EOF
+FAELLE
+}
+_P33MW="mer""ge"
+# rg (Security #33): Ist kein rg-Binary da, startet der Test das Claude-Code-Binary als rg –
+# so wie die rg-Funktion im Shell-Snapshot der Sessions. Ohne beides (CI) entfällt rg.
+_P33RG=""
+if command -v rg >/dev/null 2>&1; then _P33RG=1
+else
+  for _cl in "${HOME:-}/Library/Application Support/Claude/claude-code-fixed/a/claude.app/Contents/MacOS/claude" "${HOME:-}/.local/bin/claude"; do
+    if [ -x "$_cl" ]; then printf '#!/bin/bash\nexec -a rg "%s" "$@"\n' "$_cl" > "$DIFF/bin/rg"; chmod +x "$DIFF/bin/rg"; _P33RG=1; break; fi
+  done
+fi
+# Snapshot der Claude-Code-Shell (Funktionen grep = ugrep, rg): zsh läuft zusätzlich damit.
+_P33SNAP=$(ls -t "${HOME:-/nonexistent}"/.claude/shell-snapshots/snapshot-zsh-*.sh 2>/dev/null | head -1)
+_p33_lauf() {   # $1 = Fall → Stub-Protokoll; setzt _aus auf die Shells, in denen der Merge lief
+  local _sh; _aus=""
+  for _sh in bash zsh zsh-snapshot; do
+    case "$_sh" in
+      zsh-snapshot) [ -n "$_P33SNAP" ] && command -v zsh >/dev/null 2>&1 || continue ;;
+      *) command -v "$_sh" >/dev/null 2>&1 || continue ;;
+    esac
+    : > "$DIFF/log"
+    if [ "$_sh" = zsh-snapshot ]; then
+      (cd "$TOR" && P33_FALL="$1" P33_PATH="$DIFF/bin:$PATH" P33_SNAP="$_P33SNAP" GH_DIFF_LOG="$DIFF/log" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.invalid zsh -c 'source "$P33_SNAP" >/dev/null 2>&1; PATH="$P33_PATH"; eval "$P33_FALL"' </dev/null >/dev/null 2>&1)
+    else
+      (cd "$TOR" && PATH="$DIFF/bin:$PATH" GH_DIFF_LOG="$DIFF/log" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t.invalid "$_sh" -c "$1" </dev/null >/dev/null 2>&1)
+    fi
+    grep -q 'PR=5' "$DIFF/log" && _aus="$_aus $_sh"
+  done
+}
+while IFS='|' read -r _n _c; do
+  [ -z "$_n" ] && continue
+  _c="${_c//MRG/$_P33MW}"; _c="${_c//⏎/$'\n'}"; _c="${_c//␍/$'\r'}"
+  run_test_stdin "PLUGIN-033 blockt: $_n" 2 "$GUARDS" "$(cmd_json "$_c")" "${TOR_ENV[@]}"
+  skip "PLUGIN-033 Shell: $_n" && continue
+  _p33_lauf "$_c"
+  [ -n "${DIFF_ZEIGEN:-}" ] && echo "      $_n: Merge lief in:${_aus:- keiner}"
+  # Ohne zsh (CI) zählt die Echtheit nur, wenn bash den Fall ausführt; die Wache blockt so oder so.
+  if [ -z "$_aus" ] && ! command -v zsh >/dev/null 2>&1; then continue; fi
+  # rg-Fälle (Security #33): Echtheit nur, wenn rg installiert ist.
+  case "$_n" in rg\ *) if [ -z "$_aus" ] && [ -z "$_P33RG" ]; then continue; fi ;; esac
+  report "PLUGIN-033 Shell: $_n mergt in bash/zsh (echter Fall)" ja "$([ -n "$_aus" ] && echo ja || echo nein)"
+done < <(_p33_mergen)
+while IFS='|' read -r _n _c; do
+  [ -z "$_n" ] && continue
+  _c="${_c//MRG/$_P33MW}"; _c="${_c//⏎/$'\n'}"
+  run_test_stdin "PLUGIN-033 frei: $_n" 0 "$GUARDS" "$(cmd_json "$_c")" "${TOR_ENV[@]}"
+  skip "PLUGIN-033 Shell frei: $_n" && continue
+  _p33_lauf "$_c"
+  report "PLUGIN-033 Shell: $_n führt keinen Merge aus" "" "$_aus"
+done < <(_p33_frei)
+# Kriterium 2: "$(cat <<'EOF' …)" mit Erwähnung blockt (bash 3.2 liest ) im Text als Ende von $( … ))
+run_grund "PLUGIN-033 blockt: \"\$(cat <<'EOF' …)\" mit Erwähnung" "unklarer Form" "$(cmd_json "git commit -m \"\$(cat <<'EOF'
+docs: $MERGE 5 erklaert
+EOF
+)\"")" "${TOR_ENV[@]}"
+# Positivliste eng: Optionen und Befehle außerhalb der Liste blocken bei Erwähnung
+run_grund "PLUGIN-033 blockt: cat --pager (bat)" "unklarer Form" "$(cmd_json "cat --paging=always --pager '$MERGE 5' README.md")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: grep --pager (ugrep)" "unklarer Form" "$(cmd_json "grep --pager='$MERGE 5' x y")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: printf mit Erwähnung" "unklarer Form" "$(cmd_json "printf '%s\n' '$MERGE 5'")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: echo in Datei" "unklarer Form" "$(cmd_json "echo '$MERGE 5' > x.sh")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: Kommentar mitten in der Zeile" "unklarer Form" "$(cmd_json "echo x # $MERGE 5")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: Kommentar mit ;" "unklarer Form" "$(cmd_json "# a; $MERGE 5")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: <<EOF ohne Zitat" "unklarer Form" "$(cmd_json "cat <<EOF
+$MERGE 5
+EOF")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: git -c" "unklarer Form" "$(cmd_json "git -c core.pager=cat log --format='$MERGE 5'")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: gh pr view --web" "unklarer Form" "$(cmd_json "gh pr view 5 --web --comments '$MERGE 5'")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: '' (zsh RC_QUOTES)" "unklarer Form" "$(cmd_json "echo 'x'' $MERGE 5 '")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: Here-Doc nicht geschlossen" "nicht geschlossen" "$(cmd_json "cat <<'EOF'
+$MERGE 5")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: echter Merge neben Positivtext" "unklarer Form" "$(cmd_json "echo '$MERGE 5' ; $MERGE 7 --match-head-commit $SHA7")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: grep -e -- --pre (b02)" "unklarer Form" "$(cmd_json "git commit -q --allow-empty -F - <<'EOF'
+$MERGE 5
+EOF
+grep -e -- --pre sh x .git/COMMIT_EDITMSG")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: grep -e -- --filter (Snapshot-ugrep)" "unklarer Form" "$(cmd_json "grep -e -- --filter='*:sh' '$MERGE 5' x")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: grep -- --pager (Snapshot-ugrep)" "unklarer Form" "$(cmd_json "grep -rn -- --pager=sh '$MERGE 5' x")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: rg ohne Optionen mit Erwähnung" "unklarer Form" "$(cmd_json "rg '$MERGE 5' docs")" "${TOR_ENV[@]}"
+run_test_stdin "PLUGIN-033 frei: grep -rn -- mit Erwähnung" 0 "$GUARDS" "$(cmd_json "grep -rn -- '$MERGE 5' docs")" "${TOR_ENV[@]}"
+run_test_args "PLUGIN-033 Doku: MERGE_TOR.md und fertig nennen die freie Form" 0 bash -c "grep -qF 'erfüllt die Positivliste' '$HOOK_DIR/../../../docs/MERGE_TOR.md' && grep -qF 'git commit -F - <<'\''EOF'\''' '$HOOK_DIR/../../../docs/MERGE_TOR.md' && grep -qF 'gh pr create|edit|comment --body-file - <<'\''EOF'\''' '$HOOK_DIR/../../../docs/MERGE_TOR.md' && grep -qF 'git commit -F - <<'\''EOF'\''' '$HOOK_DIR/../skills/fertig/SKILL.md' && grep -qF 'mit Erwähnung blockt die Merge-Wache' '$HOOK_DIR/../skills/fertig/SKILL.md'"
 rm -rf "$TOR" "$FREMD"
 
 # ---------- v2.3: HQ-Anker + HQ-Kontext ----------
@@ -1654,7 +1791,7 @@ printf 'WORK_CONVENTION_REGELN=off\n' > "$REGT/app/.env"
 run_test_args "v2.4 regeln: WORK_CONVENTION_REGELN=off in .env still" 0 bash -c "o=\$(jq -n --arg d '$REGT/app' '{cwd:\$d}' | bash '$REG' 2>&1); test -z \"\$o\""
 # v2.8: gemessen wird die längste Ausgabe – die neutrale ohne Operator –, in
 # Bytes (strenger als Zeichen, Umlaute zählen doppelt); Arbeitsordner ohne .env. Grenze 1000.
-run_test_args "v2.8 regeln: neutrale (laengste) Ausgabe unter 1000 Bytes" 0 bash -c "n=\$(cd '$REGT' && echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR -u CURRENT_OPERATOR CLAUDE_PROJECT_DIR='$REGT' bash '$REG' | wc -c); [ \$n -gt 400 ] && [ \$n -lt 1000 ]"
+run_test_args "v2.8 regeln: neutrale (laengste) Ausgabe unter 2000 Bytes (seit PLUGIN-034)" 0 bash -c "n=\$(cd '$REGT' && echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR -u CURRENT_OPERATOR CLAUDE_PROJECT_DIR='$REGT' bash '$REG' | wc -c); [ \$n -gt 400 ] && [ \$n -lt 2000 ]"
 run_test_args "v2.5 regeln: neutral ist die laengste Ausgabe" 0 bash -c "z() { cd '$REGT' && echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR \"\$@\" CLAUDE_PROJECT_DIR='$REGT' bash '$REG' | wc -c; }; n=\$(z); p=\$(z CLAUDE_PLUGIN_OPTION_OPERATOR=patrick); j=\$(z CLAUDE_PLUGIN_OPTION_OPERATOR=justin); [ \$n -ge \$p ] && [ \$n -ge \$j ]"
 run_test_args "v2.4 regeln: kaputte Eingabe ohne Fehler" 0 bash -c "o=\$(echo 'kein json' | bash '$REG' 2>&1 >/dev/null); test -z \"\$o\""
 run_test_args "v2.4 regeln: in hooks.json registriert" 0 bash -c "jq -e '[.hooks.SessionStart[] | select(.matcher == null) | .hooks[].command] | any(test(\"session-start-regeln.sh\"))' '$HOOK_DIR/hooks.json' >/dev/null"
@@ -1855,7 +1992,13 @@ run_test_args "v2.10.3 (PLUGIN-032) Scharfschalten: drei Fälle, scharfschalten_
 run_test_args "v2.10.3 (PLUGIN-032) Regelblock: Ja nur vorm Scharfschalten, danach klein starten" 0 grep -qF -e '- Ein Ja von ${MENSCH} nur vorm Scharfschalten (Versand/Post, Geld/Trade, Limits, Prod-Daten), danach klein starten.' "$HOOK_DIR/session-start-regeln.sh"
 run_test_args "v2.10.3 (PLUGIN-032) alte Merge-Ja-Regel nirgends mehr" 1 grep -rlE 'Außenwirkung oder Prod: zusätzlich ein Ja|bei Außenwirkung zusätzlich (Freigabe|nach Freigabe)|Merge erst nach Ja von|UND ausdrücklichem Ja von|Dann immer .freigabe_noetig: true.|Freigaben bei Außenwirkung|Merge-OK, Versand|\(Merge nach Ja\)|Ein Mensch gibt nur zusätzlich frei bei' "$HOOK_DIR/session-start-regeln.sh" "$HOOK_DIR/../skills" "$HOOK_DIR/../agents" "$HOOK_DIR/../../../docs"
 run_test_args "Sec32 M3: Merge = Scharfschalten setzt freigabe_noetig (Agent, Skill, MERGE_TOR)" 0 bash -c "grep -qF '**Ausnahme – Merge = Scharfschalten:** Prüfe aktiv' '$HOOK_DIR/../agents/abnahme.md' && grep -qF 'Dann \`freigabe_noetig: true\` mit Befund „Merge = Scharfschalten' '$HOOK_DIR/../agents/abnahme.md' && grep -qF 'setzt die Abnahme \`freigabe_noetig: true\` mit dem Grund „Merge = Scharfschalten“' '$HOOK_DIR/../skills/abnahme/SKILL.md' && grep -qF 'ist der Merge das Scharfschalten' '$HOOK_DIR/../../../docs/MERGE_TOR.md'"
-run_test_args "Sec32 M4: Regelblock nennt alle Scharfschalt-Fälle, neutral unter 1000 Bytes" 0 bash -c "d=\$(mktemp -d); o=\$(cd \"\$d\" && echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR -u CURRENT_OPERATOR CLAUDE_PROJECT_DIR=\"\$d\" bash '$HOOK_DIR/session-start-regeln.sh'); rm -rf \"\$d\"; echo \"\$o\" | grep -qF '(Versand/Post, Geld/Trade, Limits, Prod-Daten), danach klein starten' && [ \$(printf '%s\n' \"\$o\" | wc -c) -lt 1000 ]"
+run_test_args "Sec32 M4: Regelblock nennt alle Scharfschalt-Fälle, neutral unter 2000 Bytes" 0 bash -c "d=\$(mktemp -d); o=\$(cd \"\$d\" && echo '{}' | env -u CLAUDE_PLUGIN_OPTION_OPERATOR -u CURRENT_OPERATOR CLAUDE_PROJECT_DIR=\"\$d\" bash '$HOOK_DIR/session-start-regeln.sh'); rm -rf \"\$d\"; echo \"\$o\" | grep -qF '(Versand/Post, Geld/Trade, Limits, Prod-Daten), danach klein starten' && [ \$(printf '%s\n' \"\$o\" | wc -c) -lt 2000 ]"
+# PLUGIN-034: Texte zu Freigabe und Herkunft geschärft (KANN-1 bis -4 aus Security #32 Runde 4)
+run_test_args "PLUGIN-034 Regelblock: beide Ja-Fälle (Merge = Scharfschalten, nicht behebbar)" 0 grep -qF 'Schaltet schon der Merge scharf: Ja vor dem Merge. Security rot: beheben, neu prüfen; nicht behebbar: Ja.' "$HOOK_DIR/session-start-regeln.sh"
+run_test_args "PLUGIN-034 Abnahme-Agent: im Zweifel scharf (Integrationen außerhalb des Repos)" 0 bash -c "grep -qF '**Im Zweifel scharf:** Lässt sich nicht belegen, dass der Merge nichts scharf schaltet' '$HOOK_DIR/../agents/abnahme.md' && grep -qF 'Supabase-GitHub-Integration' '$HOOK_DIR/../agents/abnahme.md' && grep -qF 'Merge = Scharfschalten nicht ausschließbar' '$HOOK_DIR/../agents/abnahme.md'"
+run_test_args "PLUGIN-034 Security-Reviewer: destruktive Migrationen immer melden" 0 grep -qF '**Destruktive Migrationen meldest du immer**, auch wenn sie fachlich gewollt sind' "$HOOK_DIR/../agents/security-reviewer.md"
+run_test_args "PLUGIN-034 abnahme + fertig: im Zweifel mit HQ" 0 bash -c "grep -qF 'Im Zweifel gilt: mit HQ, zuerst an die startende Session melden.' '$HOOK_DIR/../skills/abnahme/SKILL.md' && grep -qF 'Im Zweifel gilt: mit HQ, zuerst an die startende Session melden.' '$HOOK_DIR/../skills/fertig/SKILL.md'"
+run_test_args "PLUGIN-034 fertig Schritt 9: Merge = Scharfschalten" 0 grep -qF 'bei unbehebbarem rotem Security-Befund oder „Merge = Scharfschalten“ zusätzlich nach Freigabe' "$HOOK_DIR/../skills/fertig/SKILL.md"
 # Runde 2 (M3b): Die Ausnahme „Merge = Scharfschalten“ steht widerspruchsfrei überall, die alten „nur“-Sätze nirgends mehr
 run_test_args "Sec32 R2 M3b: alte 'nur'-Sätze zu freigabe_noetig nirgends mehr" 1 grep -rlE 'freigabe_noetig: true. nur nach Schritt 6|freigabe_noetig: true. gibt es nur bei einem roten Security-Befund|ein unbehebbarer Security-Befund wartet auf das Ja' "$HOOK_DIR" "$HOOK_DIR/../skills" "$HOOK_DIR/../agents" "$HOOK_DIR/../../../docs" --exclude=test-runner.sh
 run_test_args "Sec32 R2 M3b: Merge = Scharfschalten in Agent, Skill (11, 38), fertig und Wache" 0 bash -c "grep -qF 'oder „Merge = Scharfschalten“ (Schritt 7)' '$HOOK_DIR/../agents/abnahme.md' && grep -qF 'vor dem Merge: unbehebbarer Security-Befund oder „Merge = Scharfschalten“' '$HOOK_DIR/../skills/abnahme/SKILL.md' && grep -qF 'nicht beheben lässt, oder „Merge = Scharfschalten“ (siehe unten)' '$HOOK_DIR/../skills/abnahme/SKILL.md' && grep -qF '(„Merge = Scharfschalten“), und das Ja kommt vor dem Merge' '$HOOK_DIR/../skills/fertig/SKILL.md' && grep -qF 'oder Merge = Scharfschalten, <sha>.freigabe' '$HOOK_DIR/pre-bash-guards.sh'"

@@ -13,6 +13,8 @@
 #   MERGES   Zahl der Teilbefehle der Form  gh [Flags] pr [Flags] merge …
 #   MENTION  1 = Merge in anderer Form (eval, bash -c, env, xargs, sudo,
 #              Variable statt gh, Alias, Text, Kommentar, Here-Doc …)
+#   POSITIV  1 = der ganze Befehl erfüllt die Positivliste (PLUGIN-033): Eine
+#              Erwähnung darin ist bloßer Text und darf frei sein.
 #   für den (ersten) Merge-Teilbefehl:
 #   M_DEPTH M_SEP UNSAFE GLOB FDR ASSIGN_OTHER GHREPO GHREPO_F PR PR_F REPO REPO_F
 #   MATCH MATCH_F AUTO ADMIN DISABLE_AUTO ERW STRENG CD=<flags>\t<ziel>
@@ -61,6 +63,9 @@ function endw(L) {
 # Teilbefehl beenden. Ein Zeilenumbruch ohne Wörter (z. B. nach &&) ändert den Trenner nicht.
 function endc(L, newsep) {
   endw(L)
+  # PLUGIN-033 (R3-3): Umleitung ohne Ziel – zsh liest /dev/fd/<0-1> als Glob, der Leser
+  # nähme sonst das erste Wort des nächsten Befehls (gh) als Dateiziel.
+  if (Rd[L] == 1 || Rd[L] == 3) { RD_OFFEN = 1; Rd[L] = 0 }
   if (Cc[L]) { Cc[L] = 0; Sep[L] = newsep }
   else if (newsep != "NL") Sep[L] = newsep
 }
@@ -335,13 +340,21 @@ function mentions(c,   k, all, m, toks, i, j, t, seenpr) {
   }
   return 0
 }
-function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m, kmm, t0, toks, havepr) {
+function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m, kmm, t0, toks, havepr, tq, tt, nt, q) {
   MERGES = 0; MENTION = 0; m = 0; RECHEN = 0; NEULESEN = 0
   for (c = 1; c <= ncmd; c++) {
     if (C_kind[c] == "X") {
       if (mentions(c)) MENTION = 1
       # v2.6.1: verschachtelter, ausgeführter Text (`…`, ${…:-$(…)}, <<E ohne Zitat)
       if (C_live[c]) {
+        # PLUGIN-033 (K-a, R3-4, Befund A): ausgeführter Text (`…`, <<E ohne Zitat, ${…})
+        # mit gh-artigem Wort – auch maskiert (g\h, g''h, "g"h) – oder Variable, und das
+        # Merge-Wort steht im Befehl: blocken ($(xargs gh pr), $(xargs $G pr)).
+        if (HASMERGE) {
+          tq = CW[c, 1]; gsub(/["'\\]/, "", tq)
+          nt = split(tq, tt, /[ \t\n;|&()`<>]+/)
+          for (q = 1; q <= nt; q++) if (ghtok(tt[q]) || tt[q] ~ /^\$[A-Za-z_{@*0-9]/) MENTION = 1
+        }
         if (CW[c, 1] ~ /(^|[^A-Za-z0-9_.-])(eval|source|trap|bash|sh|zsh|dash|ksh|mksh|busybox)([^A-Za-z0-9_.-]|$)/) NEULESEN = 1
         if (CW[c, 1] ~ /(^|[^A-Za-z0-9_.-])(let|integer|float|repeat)([^A-Za-z0-9_.-]|$)|\(\(/) RECHEN = 1
       }
@@ -407,7 +420,10 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
   if (HASMERGE && RECHEN && S ~ /\$\(|`/ && (HASGH || S ~ /\$[A-Za-z_{@*]/)) MENTION = 1
   # Shell liest Text neu (eval, bash -c, bash <<…) und nennt gh: blocken.
   if (HASMERGE && NEULESEN && HASGH) MENTION = 1
+  # PLUGIN-033 (R3-3): offene Umleitung bzw. zsh-Zahlenbereich <a-b> + gh/Merge-Wort
+  if ((RD_OFFEN || S ~ /<[0-9]*-[0-9]*>/) && (HASMERGE || HASGH)) MENTION = 1
   print "UNTERM=" UNTERM; print "MERGES=" MERGES; print "MENTION=" MENTION
+  print "POSITIV=" positiv()
   if (m) {
     print "M_DEPTH=" C_depth[m]; print "M_SEP=" C_sep[m]; print "FDR=" C_fdr[m]
     UNSAFE = 0; GLOB = 0; ASSIGN_OTHER = 0; GHREPO = ""; GHREPO_F = ""
@@ -471,4 +487,165 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
     print "ERW=" ERW; print "STRENG=" STRENG
   }
   print "OK=1"
+}
+
+# ---------- Positivliste (PLUGIN-033) ----------------------------------------
+# Statt die Shell-Grammatik nachzubauen (drei Security-Runden fanden 11 Abweichungen),
+# gilt eine Erwähnung des PR-Merge-Befehls nur dann als Text, wenn der GANZE Befehl
+# dieser festen Form entspricht:
+#  - Außerhalb von '…', "…" (ohne $ ` \ !) und Körpern von <<'WORT' nur die Zeichen
+#    A-Z a-z 0-9 _ . / , : = @ % + - , Leerzeichen, Tab, Zeilenumbruch, ; && || |,
+#    die Umleitungen >/dev/null 2>/dev/null 1>/dev/null 2>&1 und genau <<'WORT'.
+#  - Kein ( ) $ ` { } [ ] < > # \ * ? ~ ! ^ & & außerhalb davon, kein CR, keine Steuerzeichen.
+#  - Kommentar nur als ganze Zeile (# am Zeilenanfang), ohne ; & | < > ( ) $ ` \ ' " { } [ ] * ? ~ ! ^.
+#  - Jeder Befehl beginnt mit einem Wort der Datenbefehl-Liste, Optionen nur aus festen Listen;
+#    `--` beendet diese Prüfung nicht.
+# Alles andere mit Erwähnung blockt wie vor PLUGIN-029.
+function pv_endw() { if (PV_IN) { PV_N++; PW[PV_N] = PV_T; PQ[PV_N] = PV_Q; PV_IN = 0; PV_T = ""; PV_Q = 0 } }
+function pv_add(t, quoted) { PV_IN = 1; PV_T = PV_T t; if (quoted) PV_Q = 1 }
+function pv_end(   ok) { pv_endw(); ok = (PV_N == 0) ? 1 : pv_cmd(); PV_N = 0; return ok }
+function pv_opt(w) { return w ~ /^-/ }
+# Prüft den Befehl PW[1..PV_N] (PQ = Wort enthielt Zitate).
+function pv_cmd(   t, k, w, sub1, act, wert) {
+  t = PW[1]
+  # printf fehlt bewusst: zsh wertet %d-Argumente als Rechenausdruck aus ('a[$(…)]' läuft).
+  # rg fehlt bewusst: mehrere Programmstarter (--pre, --hostname-bin, -z, RIPGREP_CONFIG_PATH).
+  if (PQ[1] || t !~ /^(echo|cat|head|tail|wc|grep|egrep|fgrep|cd|pwd|true|git|gh)$/) return 0
+  if (t == "echo") { return 1 }
+  if (t == "pwd" || t == "true") return (PV_N == 1)
+  if (t == "cat") { for (k = 2; k <= PV_N; k++) if (pv_opt(PW[k])) return 0; return 1 }
+  if (t == "cd") { return PV_N <= 2 && (PV_N == 1 || !pv_opt(PW[2])) }
+  if (t == "wc") { for (k = 2; k <= PV_N; k++) if (pv_opt(PW[k]) && PW[k] !~ /^-[lcwm]+$/) return 0; return 1 }
+  if (t == "head" || t == "tail") {
+    for (k = 2; k <= PV_N; k++) {
+      if (PW[k] == "-n" && k < PV_N && PW[k + 1] ~ /^[0-9]+$/) { k++; continue }
+      if (pv_opt(PW[k]) && PW[k] !~ /^-[0-9]+$/) return 0
+    }
+    return 1
+  }
+  if (t ~ /^(grep|egrep|fgrep)$/) {
+    for (k = 2; k <= PV_N; k++) {
+      # `--` beendet die Prüfung nicht: es kann der Wert von -e sein (grep -e -- --pre …).
+      if (PW[k] == "--") continue
+      if (pv_opt(PW[k]) && PW[k] !~ /^-[cEFhHilLnoqrRsvwxe]+$/) return 0
+    }
+    return 1
+  }
+  if (t == "git") {
+    if (PV_N < 2 || PQ[2]) return 0
+    sub1 = PW[2]
+    if (sub1 == "commit") {
+      for (k = 3; k <= PV_N; k++) {
+        w = PW[k]
+        if (w == "-m") { if (k == PV_N) return 0; k++; continue }
+        if (w == "-F") { if (k == PV_N || PW[k + 1] != "-") return 0; k++; continue }
+        if (w ~ /^(-q|-a|--allow-empty|--quiet)$/) continue
+        if (pv_opt(w)) return 0
+      }
+      return 1
+    }
+    if (sub1 ~ /^(log|show|diff|status)$/) {
+      for (k = 3; k <= PV_N; k++) {
+        w = PW[k]
+        if (w == "-n" && k < PV_N && PW[k + 1] ~ /^[0-9]+$/) { k++; continue }
+        if (pv_opt(w) && w !~ /^(--oneline|--stat|--name-only|--name-status|--cached|--short|-p|-s|-[0-9]+)$/) return 0
+      }
+      return 1
+    }
+    return 0
+  }
+  if (t == "gh") {
+    k = 2
+    while (k <= PV_N && (PW[k] == "-R" || PW[k] == "--repo")) k += 2
+    if (k > PV_N || PQ[k] || PW[k] !~ /^(pr|issue)$/) return 0
+    k++
+    while (k <= PV_N && (PW[k] == "-R" || PW[k] == "--repo")) k += 2
+    if (k > PV_N || PQ[k] || PW[k] !~ /^(create|edit|comment|view|list|checks|diff|status)$/) return 0
+    for (k = k + 1; k <= PV_N; k++) {
+      w = PW[k]
+      if (w ~ /^(-t|--title|-b|--body|-F|--body-file|-B|--base|-H|--head|-R|--repo|-l|--label|--add-label|--remove-label|-a|--assignee|--json|-q|--jq|-s|--state|-L|--limit|-m|--milestone|-r|--reviewer)$/) {
+        if (k == PV_N) return 0
+        k++; continue
+      }
+      if (w ~ /^--(title|body|body-file|base|head|repo|label|json|jq|state|limit)=/) continue
+      if (w ~ /^(-d|--draft|--fill)$/) continue
+      if (pv_opt(w)) return 0
+    }
+    return 1
+  }
+  return 0
+}
+# Here-Doc-Körper ab Position i bis zur Zeile, die genau wort ist; liefert die Position danach (0 = offen).
+function pv_body(i, wort,   j, line) {
+  while (i <= N) {
+    j = index(substr(S, i), "\n")
+    line = j ? substr(S, i, j - 1) : substr(S, i)
+    i = j ? i + j : N + 1
+    if (line == wort) return i
+  }
+  return 0
+}
+function positiv(   i, ch, j, t, rest, hd, start) {
+  if (S ~ /\r/ || S ~ /[\001-\010\013-\037\177]/) return 0
+  PV_N = 0; PV_IN = 0; PV_T = ""; PV_Q = 0; hd = ""; start = 1
+  i = 1
+  while (i <= N) {
+    ch = substr(S, i, 1)
+    if (start && (ch == " " || ch == "\t")) { i++; continue }
+    if (start && ch == "#") {
+      j = index(substr(S, i), "\n"); t = j ? substr(S, i + 1, j - 2) : substr(S, i + 1)
+      if (t ~ /[;&|<>()$`\\'"{}\[\]*?~!^]/) return 0
+      i += length(t) + 1; continue
+    }
+    start = 0
+    if (ch == "\n") {
+      if (!pv_end()) return 0
+      i++
+      if (hd != "") { i = pv_body(i, hd); if (!i) return 0; hd = "" }
+      start = 1; continue
+    }
+    if (ch == " " || ch == "\t") { pv_endw(); i++; continue }
+    if (ch == ";") { if (!pv_end()) return 0; i++; continue }
+    if (ch == "&") { if (substr(S, i + 1, 1) != "&") return 0; if (!pv_end()) return 0; i += 2; continue }
+    if (ch == "|") {
+      if (substr(S, i + 1, 1) == "&") return 0
+      if (!pv_end()) return 0
+      i += (substr(S, i + 1, 1) == "|") ? 2 : 1; continue
+    }
+    if (ch == "'") {
+      j = index(substr(S, i + 1), "'"); if (!j) return 0
+      pv_add(substr(S, i + 1, j - 1), 1); i += j + 1
+      if (substr(S, i, 1) == "'") return 0            # '' (zsh RC_QUOTES liest es anders)
+      continue
+    }
+    if (ch == "\"") {
+      j = index(substr(S, i + 1), "\""); if (!j) return 0
+      t = substr(S, i + 1, j - 1); if (t ~ /[$`\\!]/) return 0
+      pv_add(t, 1); i += j + 1; continue
+    }
+    if (ch == "<") {
+      if (PV_IN || substr(S, i, 3) != "<<'" || hd != "") return 0
+      j = index(substr(S, i + 3), "'"); if (!j) return 0
+      t = substr(S, i + 3, j - 1); if (t !~ /^[A-Za-z_][A-Za-z0-9_]*$/) return 0
+      i += 3 + j; hd = t
+      if (i <= N && substr(S, i, 1) !~ /[ \t\n;|&]/) return 0
+      continue
+    }
+    if (ch == ">") {
+      if (PV_IN && (PV_Q || PV_T !~ /^[12]$/)) return 0
+      rest = substr(S, i + 1)
+      if (substr(rest, 1, 9) == "/dev/null") j = 10
+      else if (PV_T == "2" && substr(rest, 1, 2) == "&1") j = 3
+      else return 0
+      if (i + j <= N && substr(S, i + j, 1) !~ /[ \t\n;|&]/) return 0
+      PV_IN = 0; PV_T = ""; PV_Q = 0; i += j; continue
+    }
+    if (ch ~ /[A-Za-z0-9_.\/,:=@%+-]/) {
+      if (ch == "=" && !PV_IN) return 0              # zsh =wort
+      pv_add(ch, 0); i++; continue
+    }
+    return 0
+  }
+  if (hd != "") return 0
+  return pv_end()
 }

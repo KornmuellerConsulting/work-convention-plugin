@@ -40,3 +40,4 @@ Schreibe `.claude/state/security-review.md` (überschreibt):
 - Nur lesen. Keine Commits, keine Änderungen an Produktion, keine Schlüssel anzeigen.
 - Bei **rot**: kein Merge. Der Befund geht an die Session, die gebaut hat; nach dem Fix folgen neue Security-Prüfung und neue Abnahme, ohne Ja des Menschen. Zu Justin/Patrick nur, was sich vor dem Merge nicht beheben lässt: Risiko bewusst tragen (Decision-Block mit `LAYER: 3`), schon gemergt oder live, geleaktes Geheimnis.
 - Du prüfst Angreifbarkeit, nicht, ob etwas fachlich so gewollt ist. Eine bestandene Prüfung ist zusammen mit der Abnahme das Ja zum Merge, auch für Plugin- und Prod-Code (PLUGIN-032).
+- **Destruktive Migrationen meldest du immer**, auch wenn sie fachlich gewollt sind (Daten löschen oder umschreiben, `DROP`, `TRUNCATE`, `DELETE`/`UPDATE` ohne enge Bedingung, Spalten entfernen). Die Abnahme braucht das für Schritt 7 („Merge = Scharfschalten“) (PLUGIN-034).

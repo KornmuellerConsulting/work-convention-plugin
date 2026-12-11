@@ -13,7 +13,7 @@ argument-hint: "<pr-nummer>"
 **Zwei Wege, je nachdem, ob die Session eine HQ hat** (Regel vom 11.12.2026, PLUGIN-031). Wer gebaut hat, nimmt sich nie im eigenen Kontext ab.
 - **Mit HQ** (Unter-Session: ihr Brief nennt die Sprachrohr-Regel mit einer HQ-ID): wie oben. PR und SHA an die HQ, die HQ prüft und mergt.
 - **Ohne HQ** (Einzelsession: kein solcher Brief, z. B. <Partner> oder <Mensch> ohne HQ): Die Session, die gebaut hat, startet `work-convention:abnahme` und `work-convention:security-reviewer` selbst als Subagenten, jeden mit eigenem Scratch-Ordner und frischem Kontext. Sie gibt ihnen nur PR, SHA, Kriterien und Diff (dazu vorhandene Belege), nicht ihre eigene Einschätzung. Bei Nein behebt sie die Befunde und startet für den neuen SHA neue Subagenten. Bei Ja speichert sie Urteil und Status und mergt selbst. Freigabe-Fragen stellt sie dem Menschen selbst.
-Erkannt wird das am Brief, es gibt keine Einstellung dafür. Die Merge-Wache prüft nur Urteil und Status, nicht, wer sie geschrieben hat.
+Erkannt wird das am Brief, es gibt keine Einstellung dafür. **Im Zweifel gilt: mit HQ, zuerst an die startende Session melden.** (Brief nicht mehr sichtbar, etwa nach einer Compaction, aber die Session wurde gestartet; PLUGIN-034.) Die Merge-Wache prüft nur Urteil und Status, nicht, wer sie geschrieben hat.
 
 ## Ablauf
 1. **PR lesen:** `gh pr view <pr> --json number,url,title,body,headRefOid,baseRefName,files`. Merke `SHA=headRefOid`. Repo: `gh repo view --json nameWithOwner -q .nameWithOwner` → `REPO`. **Läuft die Session nicht im Ziel-Repo:** bei allen `gh`-Befehlen `-R <owner/repo>` angeben (auch beim Merge).
