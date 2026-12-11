@@ -74,8 +74,8 @@ senden() {
 lesen() {   # nur gültiges JSON; jeder Text (auch Schlüssel) auf [A-Za-z0-9._:@/-]{1,64}, sonst "?"
   { if [ -n "${USAGE_KANAL_DATEI:-}" ]; then cat "$USAGE_KANAL_DATEI" 2>/dev/null
     else local n; [ -n "$REPO" ] && n=$(kanal_nr) && [ -n "$n" ] && gh api "repos/$REPO/issues/$n/comments" --paginate --jq '.[].body' 2>/dev/null | sed -n 's/^wc-usage //p'; fi
-  } | jq -c 'def s: if test("^[A-Za-z0-9._:@/-]{1,64}$") then . else "?" end;
-      walk(if type == "string" then s elif type == "object" then with_entries(.key |= s) else . end)' 2>/dev/null
+  } | jq -R -c 'def s: if test("^[A-Za-z0-9._:@/-]{1,64}$") then . else "?" end;
+      fromjson? // empty | walk(if type == "string" then s elif type == "object" then with_entries(.key |= s) else . end)' 2>/dev/null
 }
 post() { printf '%s\n' "$2" > "$PA/$1.md"; }   # Postausgang: <art>-<version>.md
 

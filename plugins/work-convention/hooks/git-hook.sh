@@ -32,9 +32,10 @@ sichern)
     [ -f "$G/hooks/$h" ] && ! grep -q "$MARKE" "$G/hooks/$h" && { echo "⚠️  $G/hooks/$h ist nicht von uns – unverändert." >&2; exit 0; }
   done
   mkdir -p "$G/hooks"
-  for h in commit-msg pre-commit pre-push; do
-    printf '#!/usr/bin/env bash\n# %s\nexec bash "%s/hooks/git-hook.sh" %s "$@"\n' "$MARKE" "$ROOT" "$h" > "$G/hooks/$h.neu" \
-      && chmod +x "$G/hooks/$h.neu" && mv "$G/hooks/$h.neu" "$G/hooks/$h"
+  for h in commit-msg pre-commit pre-push; do   # nur schreiben, wenn sich der Wrapper ändert
+    w=$(printf '#!/usr/bin/env bash\n# %s\nexec bash "%s/hooks/git-hook.sh" %s "$@"\n' "$MARKE" "$ROOT" "$h")
+    [ "$(cat "$G/hooks/$h" 2>/dev/null)" = "$w" ] && [ -x "$G/hooks/$h" ] && continue
+    printf '%s\n' "$w" > "$G/hooks/$h.neu" && chmod +x "$G/hooks/$h.neu" && mv "$G/hooks/$h.neu" "$G/hooks/$h"
   done ;;
 *) echo "Aufruf: git-hook.sh commit-msg|pre-commit|pre-push|sichern [ordner]" >&2; exit 2 ;;
 esac

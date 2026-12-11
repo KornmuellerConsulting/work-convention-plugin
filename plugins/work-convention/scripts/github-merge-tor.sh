@@ -28,6 +28,7 @@ BODY=$(jq --arg b "refs/heads/$B" --argjson c "$CHECK" --argjson byp "$BYP" '{na
        {type: "non_fast_forward"}, {type: "deletion"}] | unique_by(.type))}' <<<"$ALT")
 echo "Repo $REPO, Branch $B, Ruleset: $([ -n "$ID" ] && echo "vorhanden (id $ID), wird ergänzt" || echo neu) · Tor: $ART"
 echo "$BODY" | jq -c '.rules[] | {type, checks: .parameters.required_status_checks?}'
+[ "$BOTS" = 1 ] && echo "⚠️  --bots-durchlassen: GitHub Actions (15368) darf ALLE Regeln umgehen (bypass_mode always) – jeder Workflow mit Schreibrecht könnte am Tor vorbei auf $B schreiben. Nur als Übergang, Pipelines auf PRs umstellen."
 [ "$DIREKT" -gt 0 ] && echo "⚠️  $DIREKT Direkt-Commits auf $B in 30 Tagen. Ohne --bots-durchlassen (bzw. Umbau der Pushes) werden sie künftig abgewiesen."
 [ "$ANW" = 1 ] || { echo "→ Probelauf. Mit --anwenden setzen (Admin)."; exit 0; }
 if [ -n "$ID" ]; then echo "$BODY" | gh api -X PUT "repos/$REPO/rulesets/$ID" --input - --jq '"✅ Ruleset aktualisiert: " + (.id|tostring)'
