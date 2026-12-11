@@ -31,6 +31,17 @@ Justin, 11.12.2026: „Ja, verschieben“. Die Prüflogik soll nicht mit jeder R
   - Gegenprobe gegen 34393c1: 17 rot. Verhaltens-Gegenprobe: Die alte Löschkette lässt schon im Normalfall alles liegen, `hq-alt.sh` verschiebt alles in die Sicherung.
 - **Nicht getestet:** ein echter HQ-Wechsel mit dem Skript, Windows-Git-Bash, ein Ordner auf einem anderen Laufwerk (dann bricht das Skript ab) und ob die App das Archivieren bei offenen Änderungen wirklich ablehnt.
 
+### PLUGIN-024: Wer baut, prüft nie sich selbst – die HQ (= Mutter-Session) nimmt ab
+Justin, 11.12.2026: Die HQ startet Abnahme + Security für ihre Unter-Sessions, sagt Ja oder Nein und fragt den Menschen selbst. Der Bauer prüft sich nie selbst. Nichts wird an eine andere HQ weitergereicht. Und: „eine HQ-Session [ist] genau das gleiche wie eine Mutter-Session. Mutter und HQ bedeutet das gleiche.“ (bisher PR #31)
+- `skills/abnahme`, `skills/fertig`, `skills/hq`, `docs/MERGE_TOR.md`: Der Bauer (Unter-Session oder Agent) meldet PR und SHA an seine HQ (= Mutter-Session). Die HQ startet `work-convention:abnahme` und `work-convention:security-reviewer`, jeden in einem eigenen Scratch-Ordner, und sagt Ja oder Nein. Bei Nein gehen die Befunde zurück an den Bauer, bei Ja speichert sie Urteil und Status und mergt. Braucht es eine Freigabe (Hooks, Skills, Agents, Skripte des Plugins, Außenwirkung, roter Security-Befund), fragt sie den Menschen selbst. Wer Unter-Sessions startet oder Agenten bauen lässt, ist ihre HQ.
+- `skills/uebergabe`, `skills/escalate`: „Mutter-/HQ-Session“ heißt jetzt „HQ (= Mutter-Session)“.
+- Der Security-Agent läuft immer parallel zur Abnahme, nicht nur bei riskanten Stellen. Pflichtsatz in jedem Brief an eine Unter-Session: „Du mergst nie selbst – deine Mutter nimmt ab.“
+- **Getestet:**
+  - 7 Tests prüfen die Textstellen in abnahme, fertig, hq und MERGE_TOR, „HQ (= Mutter-Session)“ in sechs Skill- bzw. Doku-Dateien und dass weder die alte Regel noch verworfene Zwischenstände irgendwo stehen („Kette hoch“, „direkte Mutter“, „Ebene 1“, „Mutter-/HQ“ …).
+  - Ein Muster-Selbsttest zeigt, dass das Suchmuster alle Altformen trifft.
+  - Gegenprobe gegen 83c57bf: 6 rot.
+- **Nicht getestet:** ein echter Ablauf HQ → Unter-Session → Abnahme nach der Regel; die private `~/.claude/CLAUDE.md` enthält noch „In HQ-Projekten nimmt die HQ ab und mergt.“
+
 ### Aus den früheren Runden von #30 weiterhin enthalten
 - Die Anleitung heißt bei Zeile 2 „Stimmigkeitsprüfung“. Unter-Sessions starten mit `use_worktree: true`, angepinnte Unter-Sessions werden nur abgekoppelt und nicht einsortiert.
 

@@ -79,10 +79,10 @@ Sonst wird nichts automatisch archiviert. Die App-Einstellungen `auto_archive_*`
 - **Bündeln:** Dinge für <Mensch> zuerst unter „Wartet auf <Mensch>“ sammeln. Dann gebündelt melden, wichtigstes zuerst, mit einer klaren Frage. Was sich nicht geändert hat, wird nicht wiederholt.
 - **HQ-Wechsel sind still:** Erfährt eine Session von einem HQ-Wechsel, egal ob im eigenen Projekt oder in einer anderen HQ, trägt sie die neue ID still ein (HQ.md, Memory, Listen) und erwähnt das <Mensch> gegenüber nicht. Gemeldet wird nur ein Fehler beim Wechsel.
 - **Neue Aufträge** (Übergaben von <Partner>, Issues, Einladungen) kommen als Nachricht. Sofort in „Offene Punkte“ eintragen und anfangen.
-- **Die HQ dirigiert, sie baut nicht selbst.** Bauen, Testen, Recherchieren machen Unter-Sessions bzw. Agenten; die HQ plant, verteilt, nimmt ab (`/abnahme`), mergt und hält HQ.md aktuell. So bleibt ihr Kontext klein.
+- **Die HQ dirigiert, sie baut nicht selbst.** Bauen, Testen, Recherchieren machen Unter-Sessions bzw. Agenten; die HQ plant, verteilt, nimmt die PRs ihrer Unter-Sessions ab, mergt und hält HQ.md aktuell. So bleibt ihr Kontext klein.
 - **Unter-Sessions** arbeiten in eigenen Worktrees, nie im HQ-Worktree: `start_session` immer mit `use_worktree: true`, nie `false` (sonst arbeitet sie im HQ-Worktree, und die App archiviert sie mit der HQ). Jeder Brief enthält den Block unten.
 - **Abschnitt je Projekt (<Mensch>, 10.12.2026):** <Abschnitt> = <Titel> ohne „HQ “, z. B. „Bewerbungspipeline“. Eigene Unter-Sessions hängen unter der HQ, solange sie laufen. Lose Sessions des Projekts, etwa nach einem Wechsel abgekoppelte, legt die HQ per `move_sessions` in diesen Abschnitt. Die HQ selbst bleibt angepinnt und kommt nicht in den Abschnitt, denn Einsortieren hebt den Pin auf.
-- **Merge-Tor:** Die HQ ist Hüterin des Merge-Tors ihres Projekts. Unter-Sessions bauen und öffnen PRs; die HQ führt `/abnahme <pr>` aus und mergt bei BESTANDEN. Bei NICHT BESTANDEN gehen die Befunde an die Unter-Session zurück. Der Mensch gibt nur bei Außenwirkung oder rotem Security-Befund zusätzlich frei. Gemergtes mit Beleg in HQ.md und gebündelt an den Menschen melden.
+- **Merge-Tor:** Wer Unter-Sessions startet, ist ihre HQ (= Mutter-Session). Für deren PRs startet die HQ Abnahme- und Security-Agent (`/abnahme <pr>`), schickt bei Nein die Befunde zurück, mergt bei Ja und fragt den Menschen bei Freigabe-Fragen selbst, gebündelt. Wer baut, prüft nie sich selbst. Nichts wird an eine andere HQ weitergereicht. Gemergtes mit Beleg in HQ.md und gebündelt an den Menschen melden.
 - **HQ.md nachziehen** nach jedem nennenswerten Schritt: Lage, Stand der Unter-Sessions, Entscheidungen, Zeitstempel.
 
 ## Vorlage HQ.md
@@ -119,6 +119,7 @@ Sprachrohr-Regel: Du bist Unter-Session der <Titel> (Session-ID <HQ-ID>).
 Fragen, Blocker, Zugänge und Ergebnisse schickst du per send_message an <HQ-ID>.
 Du fragst <Mensch> nie selbst und wartest nie in deiner Session auf <Mensch>.
 Akzeptanzkriterien (Ticket <PREFIX-nr>): <Liste>. Du testest mit Beleg, öffnest den PR über /fertig
-und meldest ihn der HQ. Du mergst nie selbst – die HQ nimmt mit /abnahme ab und mergt.
+und meldest mir PR und SHA. Bei Nein besserst du nach und meldest neu.
+Du mergst nie selbst – deine Mutter nimmt ab.
 ```
 Dazu im Brief: Ziel, Kontext, Dateien/Branch, Ticket, was „fertig“ heißt. Danach die Zeile in „Unter-Sessions“ eintragen.
