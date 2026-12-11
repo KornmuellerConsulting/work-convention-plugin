@@ -19,6 +19,16 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - 5 weitere Block-Tests und 9 Positivfälle (normale git-Befehle, auch `git merge`, `git grep -o`, `git log -O<datei>`, `-c user.name`).
   - Gegenprobe mit 2.10.4: 12 rot.
   - Repro-Lauf über 1188 Fälle (alle Ordner bis security-33-f947d9b und abnahme-33-f947d9b) mit rg und Snapshot: 0 Durchlässe.
+- **Nachbesserung nach Abnahme/Security #34 Runde 1** (Regel A und B waren nicht dicht, M1–M3):
+  - Angeklebtes gh zählt als gh (`-Ogh`, `-xgh`, `-ugh`), auch im Notfallweg (`GH_NAH`). Damit greifen Erwähnung, „Shell liest neu“ und „ausgeführter Text“ auch dafür.
+  - Regel A in neu gelesenem oder ausgeführtem Text (`bash -c`, `eval`, `trap`, `env -S`, `source`/`.`, `| sh`, Backticks, Here-Doc ohne Zitat, `xargs`): git, grep (oder Alias) und `-…O…`/`--op…` im Text genügen.
+  - Weitere Formen von Regel A: Alias ohne Rücksicht auf Groß/klein und mit `-O` im Wert, `git config alias.*`, `GIT_CONFIG_*`, `git-<cmd>` über Pfad, zsh `=git`, `--attr-source`/`--shallow-file` (grep irgendwo im Aufruf genügt), `xargs git`, Option aus Variable nach grep.
+  - Regel B prüft jetzt auf ein gh-artiges Wort, auch mit Flags vor `pr`, Zeilenumbruch oder angeklebt. Sie zählt nur echte Programmstarter je Unterbefehl, dazu `clone -u` und gefährliche `-c`-Schlüssel. Weg sind die Fehlalarme bei `git rebase origin/main && gh pr checks`, `git clean -fdx`, `git cherry-pick -x`, `git config user.name`, `git submodule update`, `git log --exclude` und `git -c user.name=x commit`.
+  - Höchstens 20 git-Wörter je Teilbefehl, sonst Block. So bleibt die Laufzeit linear (M3: 16 300 git-Wörter vorher 78 s).
+  - Getestet:
+    - Alle 233 Fälle aus Abnahme und Security #34 (ohne die großen, siehe PLUGIN-036) stehen im Runner als Block- oder Frei-Test mit Differenztest in bash, zsh und zsh+Snapshot. Frei-Fälle mergen nirgends, über 60 Block-Fälle mergen echt.
+    - Gegenprobe mit fc95682: 62 rot.
+    - Repro-Lauf über 1868 Fälle (alle Ordner bis security-34/abnahme-34): 0 Fehlalarme aus den Frei-Listen. Frei und mergend sind nur die 5 Fälle der bekannten Grenze „zur Laufzeit zusammengesetzt“, drei davon sind die Gegenstücke ohne git.
 - **Nicht dazu:** K1 (Herkunft der Session), Befehle nur aus Here-Doc oder Umleitung, Aliase aus dem Snapshot, Ausführung über vorher geschriebene git-Konfiguration.
 
 ## [2.10.4] — 2026-12-11

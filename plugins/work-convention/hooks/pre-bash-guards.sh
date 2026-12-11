@@ -223,7 +223,7 @@ if grep -qiE 'merge|(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)|(^|[^[:alnum:]_.-])
     # NACKT = grobe Sicht ohne Zitate und Maskierung – für Regeln ohne Parser.
     GH_NAH=""; GH_ROH=""
     grep -qi 'merge' <<<"$NACKT" && grep -q 'gh' <<<"$NACKT" && GH_ROH=1
-    if grep -qE '(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)' <<<"$NACKT" \
+    if grep -qE '(^|[^[:alnum:]_.-])(-[[:alnum:]]*)?gh([^[:alnum:]_.-]|$)' <<<"$NACKT" \
        && grep -qE '(^|[^[:alnum:]_-])merge([^[:alnum:]_-]|$)' <<<"$NACKT"; then
       GH_NAH=1
     fi
@@ -277,7 +277,9 @@ $_w" ;;
       elif [ "$GITEXEC" = 1 ]; then
         GRUND="git grep mit Pager-Option (-O…, --open-files-in-pager…) startet ein beliebiges Programm – blockt immer (PLUGIN-035). Ohne -O suchen."
       elif [ "$GITEXEC" = 2 ]; then
-        GRUND="git mit einer Option, die ein Programm startet (-c …, -x/--exec, --extcmd, difftool, rebase, bisect run …), zusammen mit gh pr – blockt (PLUGIN-035)."
+        GRUND="git mit einer Option, die ein Programm startet (-c core.pager/diff.external/alias…, rebase -x, difftool, bisect run, clone -u …), zusammen mit gh – blockt (PLUGIN-035)."
+      elif [ "$GITEXEC" = 3 ]; then
+        GRUND="Mehr als 20 git-Wörter in einem Befehl – die Merge-Wache prüft das nicht mehr einzeln und blockt (PLUGIN-035). Aufteilen."
       elif [ "$MENTION" = 1 ] && [ "$POSITIV" = 1 ] && [ "${MERGES:-0}" -eq 0 ]; then
         PRUEFEN=""                      # PLUGIN-033: Erwähnung in einem Befehl der Positivliste
       elif [ "$MENTION" = 1 ]; then

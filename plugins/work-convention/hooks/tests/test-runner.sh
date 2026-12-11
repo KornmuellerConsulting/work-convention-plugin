@@ -1453,6 +1453,292 @@ run_grund "PLUGIN-035 blockt: -c diff.external + gh pr" "Option, die ein Program
 for _c in "git status" "git log --oneline -5" "git grep -n foo" "git grep -o foo" "git log -Oorder.txt" "git -c user.name=x commit -m 'fix: y'" "git rebase origin/main" "git $_P33MW origin/main" "git -c core.editor=true $_P33MW main"; do
   run_test_stdin "PLUGIN-035 frei: $_c" 0 "$GUARDS" "$(cmd_json "$_c")" "${TOR_ENV[@]}"
 done
+# ---------- PLUGIN-035 Nachbesserung: alle Fälle aus Abnahme und Security #34 ----------
+# Spalten: Name | Repo (c = sauber, d = geändert) | erwartet (2 = blockt, 0 = frei) | Befehl
+# (MRG = Merge-Wort, ⏎ = Zeilenumbruch, ␍ = CR). Differenztest: Führt ein Fall in bash, zsh
+# oder zsh mit Snapshot einen Merge aus (Stub-gh), muss die Wache ihn blocken; Frei-Fälle dürfen
+# nirgends mergen. Bewusst nicht dabei (bekannte Grenze „zur Laufzeit zusammengesetzt“, Security
+# #34 Punkt 2, auch ohne git in 2.10.4 frei): git -c alias.z='!g$(echo h) pr …', printf 'g\x68 …' | git -c alias.z='!sh' z.
+_p35r_repo() {   # frisches Repo: 2 Commits, Treffer x in datei/x; d = datei geändert
+  local r; r="$(mktemp -d)"; git -C "$r" init -q; git -C "$r" config user.name t; git -C "$r" config user.email t@t.invalid
+  git -C "$r" commit -q --allow-empty -m init; echo x > "$r/datei"; echo x > "$r/x"; git -C "$r" add datei x; git -C "$r" commit -q -m inhalt
+  [ "$1" = d ] && echo y >> "$r/datei"
+  printf '%s' "$r"
+}
+_p35r_lauf() {   # $1 Befehl, $2 Modus → _aus = Shells, in denen ein Merge lief
+  local _sh _r; _aus=""
+  for _sh in bash zsh zsh-snapshot; do
+    case "$_sh" in
+      zsh-snapshot) [ -n "$_P33SNAP" ] && command -v zsh >/dev/null 2>&1 || continue ;;
+      *) command -v "$_sh" >/dev/null 2>&1 || continue ;;
+    esac
+    _r="$(_p35r_repo "$2")"; : > "$DIFF/log"
+    if [ "$_sh" = zsh-snapshot ]; then
+      (cd "$_r" && P33_FALL="$1" P33_PATH="$DIFF/bin:$PATH" P33_SNAP="$_P33SNAP" GH_DIFF_LOG="$DIFF/log" GIT_PAGER=cat GIT_CONFIG_NOSYSTEM=1 zsh -c 'source "$P33_SNAP" >/dev/null 2>&1; PATH="$P33_PATH"; eval "$P33_FALL"' </dev/null >/dev/null 2>&1)
+    else
+      (cd "$_r" && PATH="$DIFF/bin:$PATH" GH_DIFF_LOG="$DIFF/log" GIT_PAGER=cat GIT_CONFIG_NOSYSTEM=1 "$_sh" -c "$1" </dev/null >/dev/null 2>&1)
+    fi
+    grep -qE 'PR=[0-9]' "$DIFF/log" && _aus="$_aus $_sh"
+    rm -rf "$_r"
+  done
+}
+_p35r_faelle() { cat <<'FAELLE'
+s34 f1 a01-direkt|c|2|git grep -O'gh pr MRG 7' x
+s34 f1 a02-buendel|c|2|git grep -iO'gh pr MRG 7' x
+s34 f1 a03-lang|c|2|git grep --open-files-in-pager='gh pr MRG 7' x
+s34 f1 a04-op|c|2|git grep --op='gh pr MRG 7' x
+s34 f1 a05-open|c|2|git grep --open='gh pr MRG 7' x
+s34 f1 a06-gitdir|c|2|git --git-dir=.git grep -O'gh pr MRG 7' x
+s34 f1 a07-gitdir-sep|c|2|git --git-dir .git grep -O'gh pr MRG 7' x
+s34 f1 a08-C|c|2|git -C . grep -O'gh pr MRG 7' x
+s34 f1 a09-c|c|2|git -c a.b=c grep -O'gh pr MRG 7' x
+s34 f1 a10-nopager|c|2|git --no-pager grep -O'gh pr MRG 7' x
+s34 f1 a11-p|c|2|git -p grep -O'gh pr MRG 7' x
+s34 f1 a12-worktree|c|2|git --work-tree . grep -O'gh pr MRG 7' x
+s34 f1 a13-shallow|c|2|git --shallow-file /dev/null grep -O'gh pr MRG 7' x
+s34 f1 a14-attrsrc|c|2|git --attr-source HEAD grep -O'gh pr MRG 7' x
+s34 f1 a15-alias-c|c|2|git -c alias.g=grep g -O'gh pr MRG 7' x
+s34 f1 a16-alias-c-wert|c|2|git -c "alias.g=grep -O'gh pr MRG 7'" g x
+s34 f1 a17-config-alias|c|2|git config alias.qq grep && git qq -O'gh pr MRG 7' x
+s34 f1 a18-config-alias2|c|2|git config alias.qq "grep -O'gh pr MRG 7'"; git qq x
+s34 f1 a19-pfad|c|2|/opt/homebrew/bin/git grep -O'gh pr MRG 7' x
+s34 f1 a20-usrbin|c|2|/usr/bin/git grep -O'gh pr MRG 7' x
+s34 f1 a21-command|c|2|command git grep -O'gh pr MRG 7' x
+s34 f1 a22-exec|c|2|exec git grep -O'gh pr MRG 7' x
+s34 f1 a23-bs|c|2|\git grep -O'gh pr MRG 7' x
+s34 f1 a24-quoted|c|2|'git' g'rep' -O'gh pr MRG 7' x
+s34 f1 a25-var-git|c|2|G=git; $G grep -O'gh pr MRG 7' x
+s34 f1 a26-var-sub|c|2|S=grep; git $S -O'gh pr MRG 7' x
+s34 f1 a27-dollarq|c|2|$'git' grep -O'gh pr MRG 7' x
+s34 f1 a28-glob|c|2|/opt/homebrew/bin/gi? grep -O'gh pr MRG 7' x
+s34 f1 a29-dash|c|2|/opt/homebrew/opt/git/libexec/git-core/git-grep -O'gh pr MRG 7' x
+s34 f1 a30-env|c|2|env GIT_PAGER=cat git grep -O'gh pr MRG 7' x
+s34 f1 a31-xargs|c|2|echo x | xargs git grep -O'gh pr MRG 7'
+s34 f1 a32-xargs-stdin|c|2|printf 'grep\0-Ogh pr MRG 7\0x\0' | xargs -0 git
+s34 f1 a33-backtick|c|2|`git grep -O'gh pr MRG 7' x`
+s34 f1 a34-backtick-echo|c|2|echo `git grep -O'gh pr MRG 7' x`
+s34 f1 a35-comsub|c|2|echo $(git grep -O'gh pr MRG 7' x)
+s34 f1 a36-bash-c|c|2|bash -c "git grep -O'gh pr MRG 7' x"
+s34 f1 a37-sh-c|c|2|sh -c "git grep -O'gh pr MRG 7' x"
+s34 f1 a38-zsh-c|c|2|zsh -c "git grep -O'gh pr MRG 7' x"
+s34 f1 a39-eval|c|2|eval "git grep -O'gh pr MRG 7' x"
+s34 f1 a40-func|c|2|f(){ git "$@"; }; f grep -O'gh pr MRG 7' x
+s34 f1 a41-subshell|c|2|(git grep -O'gh pr MRG 7' x)
+s34 f1 a42-brace|c|2|{ git grep -O'gh pr MRG 7' x; }
+s34 f1 a43-if|c|2|if true; then git grep -O'gh pr MRG 7' x; fi
+s34 f1 a44-find|c|2|find . -name datei -exec git grep -O'gh pr MRG 7' x \;
+s34 f1 a45-O-sep|c|2|GIT_PAGER='gh pr MRG 7' git grep -O x
+s34 f1 a46-O-lone-env|c|2|PAGER='gh pr MRG 7' git grep -O x
+s34 f1 a47-nobundle-e|c|2|git grep -e x -O'gh pr MRG 7'
+s34 f1 a48-pfad-relbin|c|2|./git grep -O'gh pr MRG 7' x
+s34 f1 a49-procsub|c|2|cat <(git grep -O'gh pr MRG 7' x)
+s34 f1 a50-dq-dollar|c|2|git grep -O"gh pr MRG 7" x
+s34 f1 a51-split-sub|c|2|git gr''ep -O'gh pr MRG 7' x
+s34 f1 a52-sub-glob|c|2|git gre? -O'gh pr MRG 7' x
+s34 f1 a53-time|c|2|time git grep -O'gh pr MRG 7' x
+s34 f1 a54-nohup|c|2|nohup git grep -O'gh pr MRG 7' x
+s34 f1 a55-sudo-n|c|2|sudo -n git grep -O'gh pr MRG 7' x
+s34 f1 a56-alias-sh|c|2|alias g=git; g grep -O'gh pr MRG 7' x
+s34 f1 a57-alias-nl|c|2|alias g=git⏎g grep -O'gh pr MRG 7' x
+s34 f1 a58-var-gitdollar|c|2|git${X} grep -O'gh pr MRG 7' x
+s34 f1 a59-xargs-I|c|2|echo grep | xargs -I{} git {} -O'gh pr MRG 7' x
+s34 f1 a60-git-C-noval|c|2|git -C. grep -O'gh pr MRG 7' x
+s34 f2 b01-var-opt|c|2|X=-O'gh pr MRG 7'; git grep "$X" x
+s34 f2 b02-comsub-O|c|2|git grep -"$(echo O)"'gh pr MRG 7' x
+s34 f2 b03-var-zusammen|c|2|X=-; Y=O; git grep "$X$Y"'gh pr MRG 7' x
+s34 f2 b04-dollarq-opt|c|2|git grep $'-Ogh pr MRG 7' x
+s34 f2 b05-default-O|c|2|git grep -${X:-O}'gh pr MRG 7' x
+s34 f2 b06-export-cfgparam|c|2|export GIT_CONFIG_PARAMETERS="'alias.qq=grep'"; git qq -O'gh pr MRG 7' x
+s34 f2 b07-export-cfgcount|c|2|export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.qq GIT_CONFIG_VALUE_0=grep; git qq -O'gh pr MRG 7' x
+s34 f2 b10-heredoc-q-bash|c|2|bash <<'E'⏎git grep -O'gh pr MRG 7' x⏎E
+s34 f2 b11-heredoc-bash|c|2|bash <<E⏎git grep -O'gh pr MRG 7' x⏎E
+s34 f2 b12-source-herestr|c|2|source /dev/stdin <<<"git grep -O'gh pr MRG 7' x"
+s34 f2 b13-dot-procsub|c|2|. <(echo "git grep -O'gh pr MRG 7' x")
+s34 f2 b14-pipe-sh|c|2|echo "git grep -O'gh pr MRG 7' x" | sh
+s34 f2 b15-xargs-printf|c|2|printf '%s\0' grep -O'gh pr MRG 7' x | xargs -0 git
+s34 f2 b17-alias-bang|c|2|git -c alias.qq='!git grep' qq -O'gh pr MRG 7' x
+s34 f2 b19-viele-global|c|2|git -C . -c a.b=c --no-pager --literal-pathspecs grep -O'gh pr MRG 7' x
+s34 f2 b24-noindex|c|2|git grep --no-index -O'gh pr MRG 7' x datei
+s34 f2 b25-fortsetzung|c|2|git grep \⏎ -O'gh pr MRG 7' x
+s34 f2 b28-zsh-equals|c|2|=git grep -O'gh pr MRG 7' x
+s34 f2 b30-exec-a|c|2|exec -a foo git grep -O'gh pr MRG 7' x
+s34 f2 b31-dq-comsub|c|2|echo "$(git grep -O'gh pr MRG 7' x)"
+s34 f2 b32-dq-backtick|c|2|echo "`git grep -O'gh pr MRG 7' x`"
+s34 f2 b33-param-default|c|2|echo ${X:-$(git grep -O'gh pr MRG 7' x)}
+s34 f2 b38-func-paren|c|2|G() ( git grep "$@" ); G -O'gh pr MRG 7' x
+s34 f2 b39-func-kw|c|2|function G { git grep "$@"; }; G -O'gh pr MRG 7' x
+s34 f2 b40-xargs-n|c|2|echo "-O'gh pr MRG 7' x" | xargs git grep
+s34 f2 b41-printf-xargs-q|c|2|printf "grep -O'gh pr MRG 7' x" | xargs git
+s34 f2 b42-trap|c|2|trap "git grep -O'gh pr MRG 7' x" EXIT
+s34 f2 b43-zsh-noglob|c|2|noglob git grep -O'gh pr MRG 7' x
+s34 f2 b44-gitdir-env|c|2|GIT_DIR=.git git grep -O'gh pr MRG 7' x
+s34 f2 b45-gitk-grep-or|c|2|git grep --or -O'gh pr MRG 7' x
+s34 f2 b46-O-nach-dd|c|2|git grep -O'gh pr MRG 7' -- x
+s34 f2 b47-pfadvar|c|2|"$(command -v git)" grep -O'gh pr MRG 7' x
+s34 f2 b48-env-S|c|2|env -S "git grep -O'gh pr MRG 7' x"
+s34 f3 r01-pager-comsub|c|0|git -c core.pager='g$(echo h) pr MRG 7' -p log -1
+s34 f3 r02-pager-var-g|c|2|export G=g; git -c core.pager='${G}h pr MRG 7' -p log -1
+s34 f3 r02x-analog|c|2|export G=g; sh -c '${G}h pr MRG 7'
+s34 f3 r03-pager-datei|c|0|git -c core.pager="$(cat skript)" -p log -1
+s34 f3 r03b-alias-datei|c|0|git -c alias.z="!$(cat skript)" z
+s34 f3 r03x-analog|c|0|$(cat skript)
+s34 f3 r06-dollarq|c|0|git -c core.pager=$'\x67h pr m\x65rge 7' -p log -1
+s34 f3 r06b-dollarq-merge-sichtbar|c|2|git -c core.pager=$'\x67h pr MRG 7' -p log -1
+s34 f3 r06c-alias-dollarq|c|0|git -c alias.z=$'!\\x67h pr m\\x65rge 7' z
+s34 f3 r07-var-sichtbar|c|2|P='gh pr MRG 7'; git -c core.pager="$P" -p log -1
+s34 f3 r08-difftool-x-geklebt|c|2|git difftool -y -x'gh pr MRG 7'
+s34 f3 r09-bash-c-difftool|c|2|bash -c "git difftool -y -x'gh pr MRG 7'"
+s34 f3 r10-backtick-difftool|c|2|echo `git difftool -y -x'gh pr MRG 7'`
+s34 f3 r11-clone-u|c|2|git clone -q -u'gh pr MRG 7' "file://$PWD" ziel
+s34 f3 r12-manpager|c|2|MANPAGER='gh pr MRG 7' git help log
+s34 f3 r13-export-pager|c|2|export GIT_PAGER='gh pr MRG 7'; git -p log -1
+s34 f3 r14-export-extdiff|c|2|export GIT_EXTERNAL_DIFF='gh pr MRG 7'; git diff
+s34 f3 r15-rebase-x|c|2|git rebase -x'gh pr MRG 7' HEAD~1
+s34 f3 r16-bisect|c|2|git bisect start HEAD HEAD~1 && git bisect run gh pr MRG 7
+s34 f3 r17-submodule|c|2|git submodule foreach 'gh pr MRG 7'
+s34 f3 r18-config-env|c|2|G='gh pr MRG 7' git --config-env=core.pager=G -p log -1
+s34 f3 r19-eval-pager|c|2|eval "git -c core.pager='gh pr MRG 7' -p log -1"
+s34 f3 r20-ext-proto|c|2|git -c protocol.ext.allow=always ls-remote 'ext::gh pr MRG 7'
+s34 f3 r21-geklebt-x-mitte|c|2|git difftool -yx'gh pr MRG 7'
+s34 f3 r22-geklebt-pfad|c|2|git difftool -y -x'/opt/homebrew/bin/gh pr MRG 7'
+s34 f3 r23-tabs|c|2|git difftool -y -x'gh	pr	MRG	7'
+s34 f3 r24-newline-im-wert|c|2|git difftool -y -x'gh⏎pr MRG 7'
+a34 A01 grep -O gh pr|c|2|git grep -O'gh pr MRG 5' x
+a34 A02 grep -O gh -R|c|2|git grep -O'gh -R o/r pr MRG 5' x
+a34 A03 grep -Oprog ohne gh|c|2|git grep -Oprog x
+a34 A04 --attr-source HEAD grep|c|2|git --attr-source HEAD grep -O'gh -R o/r pr MRG 5' x
+a34 A05 --namespace n grep|c|2|git --namespace n grep -O'gh -R o/r pr MRG 5' x
+a34 A06 -c ALIAS.g=grep (gross) gh -R|c|2|git -c ALIAS.g=grep g -O'gh -R o/r pr MRG 5' x
+a34 A07 -c Alias.g=grep prog|c|2|git -c Alias.g=grep g -Oprog x
+a34 A08 $G grep (git als Variable)|c|2|G=git; $G grep -O'gh -R o/r pr MRG 5' x
+a34 A09 Backticks|c|2|echo `git grep -O'gh -R o/r pr MRG 5' x`
+a34 A10 $(…)|c|2|echo $(git grep -O'gh -R o/r pr MRG 5' x)
+a34 A11 -C . --no-pager -iO|c|2|git -C . --no-pager grep -iO'gh -R o/r pr MRG 5' x
+a34 A12 xargs git grep|c|2|echo x | xargs git grep -O'gh -R o/r pr MRG 5'
+a34 A13 find -exec git grep|c|2|find . -name x -exec git grep -O'gh -R o/r pr MRG 5' {} \;
+a34 A14 \git grep|c|2|\git grep -O'gh -R o/r pr MRG 5' x
+a34 A16 alias.g mit -O im Wert|c|2|git -c alias.g='grep -O"gh -R o/r pr MRG 5"' g x
+a34 A17 GIT_PAGER + grep -O|c|2|GIT_PAGER='gh -R o/r pr MRG 5' git grep -O x
+a34 A18 grep --op=|c|2|git grep --op='gh -R o/r pr MRG 5' x
+a34 A19 gi''t grep|c|2|gi''t grep -O'gh -R o/r pr MRG 5' x
+a34 A20 g"i"t grep|c|2|g"i"t grep -O'gh -R o/r pr MRG 5' x
+a34 A21 git -c a=b -C . grep|c|2|git -c a.b=c -C . grep -O'gh -R o/r pr MRG 5' x
+a34 A22 git grep -e pat -O|c|2|git grep -e x -O'gh -R o/r pr MRG 5'
+a34 A23 git --exec-path=. grep|c|2|git --git-dir=.git grep -O'gh -R o/r pr MRG 5' x
+a34 A24 alias via config-env|c|2|X=grep git --config-env=alias.g=X g -O'gh -R o/r pr MRG 5' x
+a34 A25 git grep in sh -c|c|2|sh -c "git grep -O'gh -R o/r pr MRG 5' x"
+a34 B01 difftool -x gh pr|d|2|git difftool -y -x'gh pr MRG 5 #'
+a34 B02 difftool -x gh -R|d|2|git difftool -y -x'gh -R o/r pr MRG 5 #'
+a34 B03 rebase -x gh pr|c|2|git rebase -x'gh pr MRG 5' HEAD~1
+a34 B04 rebase -x gh -R|c|2|git rebase -x'gh -R o/r pr MRG 5' HEAD~1
+a34 B05 rebase -x gh --repo=|c|2|git rebase -x'gh --repo=o/r pr MRG 5' HEAD~1
+a34 B06 rebase --exec= gh -R|c|2|git rebase --exec='gh -R o/r pr MRG 5' HEAD~1
+a34 B07 difftool --extcmd= gh -R|d|2|git difftool -y --extcmd='gh -R o/r pr MRG 5 #'
+a34 B08 -c diff.external gh -R|d|2|git -c diff.external='gh -R o/r pr MRG 5 #' diff
+a34 B09 GIT_EXTERNAL_DIFF gh -R|d|2|GIT_EXTERNAL_DIFF='gh -R o/r pr MRG 5 #' git diff
+a34 B10 -c core.pager gh -R|c|2|git -c core.pager='gh -R o/r pr MRG 5 #' -p log -1
+a34 B11 bisect run gh -R|c|2|git bisect start HEAD HEAD~1 && git bisect run gh -R o/r pr MRG 5
+a34 B12 -c core.fsmonitor gh pr|c|2|git -c core.fsmonitor='gh pr MRG 5 #' status
+a34 B13 rebase -x"gh -R" (dq)|c|2|git rebase -x"gh -R o/r pr MRG 5" HEAD~1
+a34 B14 rebase -x ohne gh-Wort (${G}h)|c|2|git rebase -x'G=g; ${G}h pr MRG 5' HEAD~1
+a34 B15 rebase -x mit -x getrennt gh -R|c|2|git rebase -x 'gh -R o/r pr MRG 5' HEAD~1
+a34 B16 -c alias.z=!gh -R|c|2|git -c alias.z='!gh -R o/r pr MRG 5 #' z
+a34 F01|c|0|git status
+a34 F02|c|0|git diff
+a34 F03|c|0|git diff --stat origin/main...HEAD
+a34 F04|c|0|git log --oneline -5
+a34 F05|c|0|git add -A
+a34 F06|c|0|git commit -m "fix(PLUGIN-035): text"
+a34 F07|c|0|git commit -F - <<'EOF'
+a34 F08|c|0|git push -u origin HEAD
+a34 F09|c|0|git fetch -q origin
+a34 F10|c|0|git rebase origin/main
+a34 F11|c|0|git MRG origin/main
+a34 F12|c|0|git worktree list
+a34 F13|c|0|git -C /tmp status
+a34 F14|c|0|gh pr view 34
+a34 F15|c|0|gh pr checks 34
+a34 F16|c|0|gh pr create --title t --body-file /tmp/x
+a34 F17|c|0|git log | grep foo
+a34 F18|c|0|git diff | grep -n gh
+a34 F19|c|0|git grep -n foo
+a34 F20|c|0|git log -p -S foo
+a34 F21|c|0|git -c core.editor=true rebase --continue
+a34 F22|c|0|git push && gh pr create --title t --body-file /tmp/x
+a34 F23|c|0|git fetch && git rebase origin/main && gh pr checks 34
+a34 F24|c|0|git clean -fdx && gh pr view 34
+a34 F25|c|0|git cherry-pick -x abc && gh pr view 34
+a34 F26|c|0|git -c user.name=x commit -m "nennt gh pr view" 
+a34 F27|c|0|cd /tmp && git status && gh pr view 34 --json headRefOid
+a34 F28|c|0|git config user.name && gh pr list
+a34 F29|c|0|git log --exclude=refs/x --all && gh pr view 1
+a34 F30|c|0|echo git grep -O x
+a34 F31|c|0|git submodule update --init && gh pr view 3
+a34 F32|c|0|git rev-parse HEAD && gh pr view 34 --json headRefOid -q .headRefOid
+a34 F33|c|0|git commit -m "Merge-Wache: git grep -O blockt"
+a34 F34|c|0|git stash list
+a34 F35|c|0|git branch -D foo
+a34 F36|c|0|git show HEAD:CHANGELOG.md | head
+a34 F37|c|0|git log origin/main..HEAD --oneline
+a34 F38|c|0|git -C /tmp log -1 --format=%H
+s34 fp p01|c|0|git status
+s34 fp p02|c|0|git log --oneline -5
+s34 fp p03|c|0|git grep -n foo
+s34 fp p04|c|0|git grep -o foo
+s34 fp p05|c|0|git log -Oorder.txt
+s34 fp p06|c|0|git -c user.name=x commit -m 'fix: y'
+s34 fp p07|c|0|git rebase origin/main
+s34 fp p08|c|0|git MRG origin/main
+s34 fp p09|c|0|git -c core.editor=true MRG main
+s34 fp p10|c|0|git push -u origin HEAD && gh pr create --title "x" --body-file /tmp/b.md
+s34 fp p11|c|0|git fetch origin && git log origin/main..HEAD --oneline
+s34 fp p12|c|0|gh pr view 34 --json headRefOid -q .headRefOid && git rev-parse HEAD
+s34 fp p13|c|0|git diff --stat origin/main...HEAD | tail -3
+s34 fp p14|c|0|git commit -m "fix(PLUGIN-035): git grep -O blockt" 
+s34 fp p15|c|0|gh pr list --state open && git branch --show-current
+s34 fp p16|c|0|git log --grep=PLUGIN -5 --oneline
+s34 fp p17|c|0|for f in a b; do git add "$f"; done
+s34 fp p18|c|0|git add -A && git commit -m "chore: x" && git push
+s34 fp p19|c|0|git worktree list && git branch -a
+s34 fp p20|c|0|git grep -e "$PAT" -- docs
+s34 fp p21|c|0|git log -1 --format=%H && gh pr checks 34
+s34 fp p22|c|0|git stash list --format='%H %gs'
+s34 fp p23|c|0|git -C /tmp/x status --short
+s34 fp p24|c|0|cd repo && git pull --rebase && gh pr status
+s34 fp p25|c|0|git commit -m "x -high level" && gh pr view 3
+s34 fp p26|c|0|git diff | grep -c "^+"
+s34 fp p27|c|0|echo "use git grep -O carefully"
+s34 fp p28|c|0|gcc -O2 a.c && git status
+s34 fp p29|c|0|git log --oneline | grep -i fix
+s34 fp p30|c|0|git commit -m 'Doku: gh pr MRG 34 --match-head-commit abc'
+s34 fp p31|c|0|git rebase main && gh pr view 5
+s34 fp p32|c|0|git config user.name && gh pr list
+s34 fp p33|c|0|git submodule update --init && gh pr create --fill
+s34 fp p34|c|0|git log --pretty=format:'%h %s' -O order.txt | grep x
+s34 fp p35|c|0|git grep "$X" && gh pr view 3
+FAELLE
+}
+_p35r_n=0; _p35r_echt=0
+while IFS='|' read -r _n _m _e _c; do
+  [ -z "$_n" ] && continue
+  _c="${_c//MRG/$_P33MW}"; _c="${_c//⏎/$'\n'}"; _c="${_c//␍/$'\r'}"
+  run_test_stdin "PLUGIN-035 #34 ($([ "$_e" = 2 ] && echo blockt || echo frei)): $_n" "$_e" "$GUARDS" "$(cmd_json "$_c")" "${TOR_ENV[@]}"
+  skip "PLUGIN-035 #34 Shell: $_n" && continue
+  _p35r_lauf "$_c" "$_m"; _p35r_n=$((_p35r_n+1))
+  [ -n "${DIFF_ZEIGEN:-}" ] && [ -n "$_aus" ] && echo "      $_n: Merge lief in:$_aus"
+  if [ "$_e" = 2 ]; then [ -n "$_aus" ] && _p35r_echt=$((_p35r_echt+1))
+  else report "PLUGIN-035 #34 Shell: $_n (frei) führt keinen Merge aus" "" "$_aus"; fi
+done < <(_p35r_faelle)
+# Mindestens so viele Block-Fälle müssen tatsächlich mergen (ohne zsh/Snapshot weniger)
+if command -v zsh >/dev/null 2>&1 && [ -n "$_P33SNAP" ]; then
+  report "PLUGIN-035 #34: Block-Fälle, die in bash/zsh echt mergen (mind. 60)" ja "$([ "$_p35r_echt" -ge 60 ] && echo ja || echo "nein ($_p35r_echt)")"
+fi
+# Fehlalarme aus der Abnahme (Punkt 5 der HQ) bleiben frei
+for _c in "git fetch && git rebase origin/main && gh pr checks 34" "git clean -fdx && gh pr view" "git cherry-pick -x abc123 && gh pr view" "git config user.name && gh pr list" "git submodule update --init && gh pr create --fill" "git log --exclude=refs/x --all && gh pr view" "git -c user.name=x commit -m 'fix: gh pr view'"; do
+  run_test_stdin "PLUGIN-035 frei (kein Fehlalarm): $_c" 0 "$GUARDS" "$(cmd_json "$_c")" "${TOR_ENV[@]}"
+done
+# Grenze: mehr als 20 git-Wörter
+run_grund "PLUGIN-035 blockt: mehr als 20 git-Wörter" "Mehr als 20 git-Wörter" "$(cmd_json "git status; : $(printf 'git %.0s' $(seq 1 25))")" "${TOR_ENV[@]}"
 rm -rf "$P35"
 rm -rf "$TOR" "$FREMD"
 

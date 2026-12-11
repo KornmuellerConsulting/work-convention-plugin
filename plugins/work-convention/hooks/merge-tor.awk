@@ -16,9 +16,11 @@
 #   POSITIV  1 = der ganze Befehl erfüllt die Positivliste (PLUGIN-033): Eine
 #              Erwähnung darin ist bloßer Text und darf frei sein.
 #   GITEXEC  1 = git grep mit Pager-Option (-O…, --open-files-in-pager…): startet ein
-#              beliebiges Programm, blockt immer. 2 = git mit einer Option, die ein
-#              Programm startet (-c, -x, --exec, difftool, bisect run …), und „gh … pr“
-#              im Befehl, auch angeklebt (-x'gh pr …'). (PLUGIN-035)
+#              beliebiges Programm, blockt immer (auch in neu gelesenem Text, über Alias,
+#              xargs, Variable nach grep). 2 = git mit einer Option, die ein Programm
+#              startet (gefährliches -c, rebase -x, difftool, bisect run, clone -u …), und
+#              ein gh-artiges Wort im Befehl, auch angeklebt. 3 = mehr als 20 git-Wörter
+#              in einem Teilbefehl (Grenze für lineare Laufzeit). (PLUGIN-035)
 #   für den (ersten) Merge-Teilbefehl:
 #   M_DEPTH M_SEP UNSAFE GLOB FDR ASSIGN_OTHER GHREPO GHREPO_F PR PR_F REPO REPO_F
 #   MATCH MATCH_F AUTO ADMIN DISABLE_AUTO ERW STRENG CD=<flags>\t<ziel>
@@ -39,6 +41,8 @@ END {
   # gh-artiges Token irgendwo (auch Pfad, g[h], g?, g*)
   HASGH = (T ~ /(^|[^A-Za-z0-9_.-])(gh|[gh?*\[\]][gh?*\[\]][gh?*\[\]]*)([^A-Za-z0-9_.-]|$)/ && \
            T ~ /(^|[^A-Za-z0-9_.-])(gh|[g?*\[][^ \t\n]*[h?*\]]|[?*][h?*])([^A-Za-z0-9_.-]|$)/)
+  # PLUGIN-035 (Security #34 M1): angeklebtes gh zählt (-Ogh, -xgh, -ugh)
+  if (T ~ /(^|[^A-Za-z0-9_.-])-[A-Za-z0-9]*gh([^A-Za-z0-9_.-]|$)/) HASGH = 1
   RECHEN_T = 0                     # Rechenauswertung, vom Leser gesehen (nicht in '…'/<<'E')
   NEULESEN_T = 0                   # zsh ${(e)…}
   tok(1, 0, 0, 0)
@@ -289,7 +293,7 @@ function isfalse(v) { return v ~ /^(0|f|F|false|FALSE|False)$/ }
 # gh-artiges Token in freiem Text: "/usr/bin/gh", "=gh", "(gh", "gh;" …
 function ghtok(t) {
   sub(/[^A-Za-z0-9_.-]+$/, "", t); sub(/^.*[^A-Za-z0-9_.-]/, "", t)
-  return t == "gh"
+  return t == "gh" || t ~ /^-[A-Za-z0-9]*gh$/   # PLUGIN-035: -Ogh, -xgh, -ugh
 }
 function clean(t) { sub(/[^A-Za-z0-9_.=\/-]+$/, "", t); return t }
 # ${X:-merge}, ${X-pr}, ${X:=gh}, ${X/a/merge} -> der Teil, den die Shell einsetzt,
@@ -344,13 +348,14 @@ function mentions(c,   k, all, m, toks, i, j, t, seenpr) {
   }
   return 0
 }
-function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m, kmm, t0, toks, havepr, tq, tt, nt, q) {
+function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m, kmm, t0, toks, havepr, tq, tt, nt, q, gw, gp) {
   MERGES = 0; MENTION = 0; m = 0; RECHEN = 0; NEULESEN = 0
   for (c = 1; c <= ncmd; c++) {
     if (C_kind[c] == "X") {
       if (mentions(c)) MENTION = 1
       # v2.6.1: verschachtelter, ausgeführter Text (`…`, ${…:-$(…)}, <<E ohne Zitat)
       if (C_live[c]) {
+        LIVE = 1                       # PLUGIN-035: ausgeführter Text im Befehl
         # PLUGIN-033 (K-a, R3-4, Befund A): ausgeführter Text (`…`, <<E ohne Zitat, ${…})
         # mit gh-artigem Wort – auch maskiert (g\h, g''h, "g"h) – oder Variable, und das
         # Merge-Wort steht im Befehl: blocken ($(xargs gh pr), $(xargs $G pr)).
@@ -364,7 +369,19 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
       }
       continue
     }
-    for (k = 1; k <= C_nw[c]; k++) if (CF[c, k] !~ /[$g]/ && wortname(CW[c, k]) == "git") gitscan(c, k)
+    # PLUGIN-035: git und git-<cmd> (auch über Pfad, zsh =git); höchstens 20 je Teilbefehl,
+    # sonst Grenze (GITEXEC 3) – so bleibt die Laufzeit linear (Security #34 M3).
+    GITN = 0
+    # git nur als Argument eines reinen Datenbefehls (echo git grep -O …) wird nicht ausgeführt
+    gp = befehlswort(c, nassign(c) + 1)
+    if (gp && CF[c, gp] !~ /[$g]/ && wortname(CW[c, gp]) ~ /^(echo|printf|cat|head|tail|wc|ls|cd|pwd|true|test|\[|grep|egrep|fgrep|man|which|type|whereis|gh)$/) GITN = 99
+    if (GITN < 99) for (k = 1; k <= C_nw[c]; k++) {
+      if (CF[c, k] ~ /[$g]/) continue
+      gw = wortname(CW[c, k]); sub(/^=/, "", gw)
+      if (gw !~ /^git(-[a-z][a-z0-9-]*)?$/) continue
+      if (++GITN > 20) { GITGRENZE = 1; break }
+      gitscan(c, k, gw)
+    }
     na = nassign(c); w0 = na + 1
     if (w0 > C_nw[c]) continue
     # v2.6.1: Rechenauswertung und Shells, die Text neu einlesen. Das Befehlswort
@@ -429,7 +446,17 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
   if ((RD_OFFEN || S ~ /<[0-9]*-[0-9]*>/) && (HASMERGE || HASGH)) MENTION = 1
   print "UNTERM=" UNTERM; print "MERGES=" MERGES; print "MENTION=" MENTION
   print "POSITIV=" positiv()
-  print "GITEXEC=" (GITEXEC ? 1 : ((GITPROG && (HASGH || T ~ /gh[ \t]+pr[ \t]/)) ? 2 : 0))
+  # PLUGIN-035 (Security #34 M1): Text, den eine Shell neu liest oder ausführt (bash -c, eval,
+  # trap, env -S, source/., | sh, Backticks, <<E ohne Zitat, xargs …), sieht gitscan nicht als
+  # Teilbefehl. Steht darin git, grep (oder ein Alias) und eine Option -…O…/--op…: Regel A.
+  TL = tolower(T)
+  GITW = (T ~ /(^|[^A-Za-z0-9_.-])git(-[a-z][a-z0-9-]*)?([^A-Za-z0-9_.-]|$)/)
+  if (GITW && (NEULESEN || NEULESEN_T || LIVE || T ~ /(^|[^A-Za-z0-9_.-])(xargs|parallel)([^A-Za-z0-9_.-]|$)/) && \
+      TL ~ /(^|[^a-z0-9_.-])(git-)?grep([^a-z0-9_.-]|$)|alias\.|git_config_(parameters|count|key_)/ && \
+      T ~ /(^|[^A-Za-z0-9_.-])(-[A-Za-z0-9]*O|--op)/) GITEXEC = 1
+  # Umgebung, die git ein Programm starten lässt (auch per export in einem eigenen Teilbefehl)
+  if (GITW && T ~ /(^|[^A-Za-z0-9_])(GIT_(PAGER|EXTERNAL_DIFF|EDITOR|SEQUENCE_EDITOR|SSH|SSH_COMMAND|ASKPASS|PROXY_COMMAND|CONFIG_[A-Z_0-9]+|EXEC_PATH|TEMPLATE_DIR)|PAGER|EDITOR|VISUAL|LESSOPEN|LESSCLOSE|MANPAGER|BROWSER|SSH_ASKPASS)=/) GITPROG = 1
+  print "GITEXEC=" (GITGRENZE ? 3 : (GITEXEC ? 1 : ((GITPROG && HASGH) ? 2 : 0)))
   if (m) {
     print "M_DEPTH=" C_depth[m]; print "M_SEP=" C_sep[m]; print "FDR=" C_fdr[m]
     UNSAFE = 0; GLOB = 0; ASSIGN_OTHER = 0; GHREPO = ""; GHREPO_F = ""
@@ -664,24 +691,57 @@ function positiv(   i, ch, j, t, rest, hd, start) {
 #    diff.external, alias.*, core.fsmonitor, gpg.program …), Zuweisungen GIT_*=/PAGER=
 #    davor, -x…/--exec…/--extcmd…/--ext-diff/--output/--tool, Unterbefehle difftool,
 #    mergetool, bisect, submodule, rebase, filter-branch, config, send-email.
-function gitscan(c, k0,   k, w, sub1, alias, unk, grepish) {
-  sub1 = ""; alias = 0; unk = 0
-  for (k = 1; k < k0; k++) if (CW[c, k] ~ /^(GIT_[A-Z_]+|PAGER|EDITOR|VISUAL|LESSOPEN|LESS)=/) GITPROG = 1
-  for (k = k0 + 1; k <= C_nw[c]; k++) {
+function gitkey_gefaehrlich(key) {   # Konfigurationsschlüssel, die ein Programm starten
+  key = tolower(key)
+  return key ~ /^(alias\.|core\.(pager|editor|fsmonitor|sshcommand|hookspath|askpass|gitproxy)|pager\.|sequence\.editor|diff\.|difftool\.|merge\.|mergetool\.|filter\.|gpg\.|credential|uploadpack\.|receivepack\.|remote\.|protocol\.|url\.|include|man\.|web\.|browser\.|interactive\.|sendemail\.)/
+}
+function gitalias_wert(v) {   # -c alias.x=<wert>: grep mit -O im Wert?
+  if (tolower(v) !~ /^alias\./) return
+  ALIAS_C = 1
+  if (v ~ /grep/ && v ~ /(^|[^A-Za-z0-9_.-])(-[A-Za-z0-9]*O|--op)/) GITEXEC = 1
+}
+# git c ab Wort k0 (gw = Befehlsname, git oder git-<cmd>):
+#  - GITEXEC = 1 (Regel A, immer): grep – oder ein Alias im Befehl (-c alias.*, git config alias.*,
+#    GIT_CONFIG_*) oder ein unklarer Unterbefehl – mit -…O…/--op…; eine Variable bzw. $(…)/Platz-
+#    halter nach grep; git mit Argumenten aus stdin (xargs/parallel davor).
+#  - GITPROG = 1 (Regel B, mit gh-Wort): Optionen und Unterbefehle, die ein Programm starten.
+function gitscan(c, k0, gw,   k, w, sub1, alias, unk, grepish, xa, key, j) {
+  sub1 = ""; unk = 0; xa = 0
+  alias = (ALIAS_C || T ~ /GIT_CONFIG_(PARAMETERS|COUNT|KEY_)/ || tolower(T) ~ /(^|[^a-z0-9_])alias\./)
+  for (k = 1; k < k0; k++) {
+    if (CW[c, k] ~ /^(GIT_[A-Z_0-9]+|PAGER|EDITOR|VISUAL|LESSOPEN|LESS|MANPAGER|BROWSER|SSH_ASKPASS)=/) GITPROG = 1
+    if (wortname(CW[c, k]) ~ /^(xargs|parallel)$/) xa = 1
+  }
+  if (gw ~ /^git-/) { sub1 = substr(gw, 5); k = k0 }
+  else for (k = k0 + 1; k <= C_nw[c]; k++) {
     w = CW[c, k]
-    if (w ~ /^(-C|--git-dir|--work-tree|--namespace|--exec-path|--super-prefix)$/) { k++; continue }
-    if (w == "-c" || w == "--config-env") { GITPROG = 1; if (CW[c, k + 1] ~ /^alias\./) alias = 1; k++; continue }
-    if (w ~ /^(-c.|--config-env=)/) { GITPROG = 1; if (w ~ /alias\./) alias = 1; continue }
+    if (w ~ /^(-C|--git-dir|--work-tree|--namespace|--exec-path|--super-prefix|--shallow-file|--attr-source|--list-cmds)$/) { k++; continue }
+    if (w == "-c") { key = CW[c, k + 1]; if (gitkey_gefaehrlich(key)) GITPROG = 1; gitalias_wert(key); if (tolower(key) ~ /^alias\./) alias = 1; k++; continue }
+    if (w == "--config-env") { key = CW[c, k + 1]; if (gitkey_gefaehrlich(key)) GITPROG = 1; if (tolower(key) ~ /^alias\./) alias = 1; k++; continue }
+    if (w ~ /^-c./) { key = substr(w, 3); if (gitkey_gefaehrlich(key)) GITPROG = 1; gitalias_wert(key); if (tolower(key) ~ /^alias\./) alias = 1; continue }
+    if (w ~ /^--config-env=/) { key = substr(w, 14); if (gitkey_gefaehrlich(key)) GITPROG = 1; if (tolower(key) ~ /^alias\./) alias = 1; continue }
     if (w ~ /^-/) continue
     sub1 = w; if (CF[c, k] ~ /[$g]/) unk = 1
     break
   }
-  if (sub1 == "") return
-  grepish = (sub1 == "grep" || alias || unk)
-  if (sub1 ~ /^(difftool|mergetool|bisect|submodule|rebase|filter-branch|config|send-email|instaweb|daemon)$/) GITPROG = 1
+  if (sub1 == "") { if (xa) GITEXEC = 1; if (k0 > 1) GITPROG = 1; return }   # xargs git: alles aus stdin
+  grepish = (sub1 == "grep" || alias || unk || xa)
+  # Regel A: grep irgendwo in diesem git-Aufruf (unbekannte globale Option mit Wert davor)
+  for (j = k0 + 1; j <= C_nw[c]; j++) if (CW[c, j] == "grep") grepish = 1
+  if (sub1 ~ /^(difftool|mergetool|filter-branch|instaweb|daemon|send-email)$/) GITPROG = 1
+  if (sub1 == "config") {
+    for (j = k + 1; j <= C_nw[c]; j++) if (CW[c, j] !~ /^-/) { if (gitkey_gefaehrlich(CW[c, j])) GITPROG = 1; gitalias_wert(CW[c, j] "=" CW[c, j + 1]); break }
+  }
   for (k = k + 1; k <= C_nw[c]; k++) {
     w = CW[c, k]
     if (grepish && (w ~ /^-[A-Za-z0-9]*O/ || w ~ /^--op/)) GITEXEC = 1
-    if (w ~ /^-[A-Za-z0-9]*x/ || w ~ /^--(ex|tool|output|upload-pack|receive-pack)/) GITPROG = 1
+    # Variable/$(…)/Platzhalter nach grep: als Option (-…) Regel A, sonst Regel B mit Merge-Wort
+    if (grepish && CF[c, k] ~ /[$g]/) { if (w ~ /^-/) GITEXEC = 1; else if (HASMERGE) GITPROG = 1 }
+    if (sub1 == "rebase" && (w ~ /^-[A-Za-z0-9]*x/ || w ~ /^--exe?c?(=|$)/)) GITPROG = 1
+    if (sub1 == "bisect" && w == "run") GITPROG = 1
+    if (sub1 == "submodule" && w == "foreach") GITPROG = 1
+    if (sub1 == "clone" && (w ~ /^-[A-Za-z0-9]*u/ || w ~ /^--(up|upload-pack)/)) GITPROG = 1
+    if (sub1 ~ /^(fetch|pull|ls-remote|archive)$/ && w ~ /^--(up|upload-pack|exec)/) GITPROG = 1
+    if (sub1 == "push" && w ~ /^--(rec|receive-pack|exec)/) GITPROG = 1
   }
 }
