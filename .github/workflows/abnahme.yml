@@ -68,7 +68,7 @@ jobs:
             --model opus --effort xhigh --max-turns 30
             --permission-mode default --setting-sources user --tools "Read,Grep,Glob"
             --allowedTools "Read(./**),Grep(./**),Glob(./**)"
-            --disallowedTools "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(//proc/**),Read(//sys/**),Read(//dev/**),Read(//run/**),Read(//home/runner/work/_temp/**),Read(./.git/**)"
+            --disallowedTools "mcp__*,Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(//proc/**),Read(//sys/**),Read(//dev/**),Read(//run/**),Read(//home/runner/work/_temp/**),Read(./.git/**)"
             --json-schema '{"type":"object","required":["ampel","befunde","unbehebbar"],"properties":{"ampel":{"type":"string","enum":["gruen","gelb","rot"]},"unbehebbar":{"type":"boolean"},"befunde":{"type":"array","items":{"type":"string"}},"nicht_geprueft":{"type":"array","items":{"type":"string"}}}}'
 
   pruefung:
@@ -102,7 +102,7 @@ jobs:
             --model ${{ needs.stufe1.outputs.modell }} --effort ${{ needs.stufe1.outputs.denk }} --max-turns ${{ needs.stufe1.outputs.turns }}
             --permission-mode default --setting-sources user --tools "Read,Grep,Glob"
             --allowedTools "Read(./**),Grep(./**),Glob(./**)"
-            --disallowedTools "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(//proc/**),Read(//sys/**),Read(//dev/**),Read(//run/**),Read(//home/runner/work/_temp/**),Read(./.git/**)"
+            --disallowedTools "mcp__*,Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch,Task,Agent,Read(//proc/**),Read(//sys/**),Read(//dev/**),Read(//run/**),Read(//home/runner/work/_temp/**),Read(./.git/**)"
             --json-schema '{"type":"object","required":["pass","freigabe_noetig","kriterien","befunde"],"properties":{"pass":{"type":"boolean"},"freigabe_noetig":{"type":"boolean"},"grund_freigabe":{"type":"string"},"scharfschalten_ja":{"type":"array","items":{"type":"string"}},"kriterien":{"type":"array","items":{"type":"object","required":["kriterium","status"],"properties":{"ticket":{"type":"string"},"kriterium":{"type":"string"},"status":{"type":"string","enum":["erfuellt","nicht_erfuellt","nicht_pruefbar"]},"beleg":{"type":"string"}}}},"befunde":{"type":"array","items":{"type":"string"}},"nicht_geprueft":{"type":"array","items":{"type":"string"}}}}'
 
   urteil:
