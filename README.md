@@ -20,20 +20,20 @@ claude plugin marketplace add KornmuellerConsulting/work-convention-plugin
 claude plugin install work-convention@kornmueller-empire
 claude plugin configure work-convention@kornmueller-empire   # operator, ntfy, prod_kennungen …
 ```
-Auto-Update: `/plugin` → Marketplaces → kornmueller-empire → Enable auto-update. Prüfen: `bash <plugin>/scripts/healthcheck.sh` (braucht Claude Code ≥ 2.1.295).
+Auto-Update: `/plugin` → Marketplaces → kornmueller-empire → Enable auto-update. Prüfen: `bash <plugin>/scripts/healthcheck.sh` (braucht Claude Code ≥ 2.1.328).
 
 ## Beweise
 | Was | Wie |
 |---|---|
 | Tor nicht fälschbar (wo Workflow und Ruleset liegen) | [`gegenprobe.sh`](.github/abnahme/gegenprobe.sh) mit dem Session-Token, [`angriffstest.sh`](.github/abnahme/angriffstest.sh) in jeder CI |
-| Hooks und Tor tun, was sie sollen | `bash plugins/work-convention/hooks/tests/test-runner.sh`, `bash .github/abnahme/test-tor.sh` (beide in jeder CI) |
+| Hooks und Tor tun, was sie sollen | `bash plugins/work-convention/hooks/tests/test-runner.sh`, `bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh`, `bash .github/abnahme/test-tor.sh` (alle in jeder CI) |
 | Plugin wirkt besser als ohne | `claude plugin eval plugins/work-convention` (Ablation gegen die Baseline ohne Plugin, [evals/](plugins/work-convention/evals)); vor jedem Release lokal, nicht in CI: PR-Läufe haben kein Abo-Token, und jeder Lauf kostet Kontingent |
 
 ## Aufbau
 ```
 .github/workflows/abnahme.yml   Merge-Tor        .github/abnahme/   Stufe 1, Urteil, Angriffs- und Gegenprobe
 plugins/work-convention/
-  hooks/    session-start.sh · guards.sh · merge-komfort.sh · post-tool-state.sh · git-hook.sh · usage-meldung.sh · notification-push.sh
+  hooks/    session-start.sh · guards.sh · post-tool-state.sh · git-hook.sh · usage-meldung.sh · notification-push.sh · uebergang/ (Merge-Wache v2.10.4 für Repos ohne Tor)
   skills/   10 Skills            agents/   9 Subagents            scripts/   healthcheck, Ruleset, notify, statusline
   evals/    4 Fälle für claude plugin eval
 ```

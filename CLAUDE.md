@@ -16,7 +16,8 @@ Public Plugin-Repo (dieses, MIT) + privates Apps-Repo, beide bei `KornmuellerCon
 plugins/work-convention/
   .claude-plugin/plugin.json           Manifest + userConfig
   hooks/hooks.json                     8 Registrierungen auf 6 Ereignissen
-  hooks/*.sh                           session-start, guards, merge-komfort, post-tool-state, git-hook, usage-meldung, notification-push
+  hooks/*.sh                           session-start, guards, post-tool-state, git-hook, usage-meldung, notification-push
+  hooks/uebergang/                     Merge-Wache aus v2.10.4 für Repos ohne Tor (fällt weg, wenn alle ein Tor haben)
   agents/*.md                          9 Subagents, alle mit Modell-Pin (docs/MODEL_ROUTING.md)
   skills/<name>/SKILL.md               10 Skills
   scripts/                             healthcheck.sh, github-merge-tor.sh, usage-bericht.sh, notify*.sh, statusline.sh
@@ -56,8 +57,8 @@ Beide gleichberechtigt und Admin in Plugin- und Apps-Repo. Wer an einem Rechner 
 ## Wichtige NICHTs
 - ❌ Nicht im Plugin-Cache (`~/.claude/plugins/cache/...`) editieren.
 - ❌ Keine App-spezifischen Tokens oder Kennungen im Plugin-Code – das Repo ist public.
-- ❌ Den Merge-Tor nicht lokal nachbauen: Sicherheit liegt im Ruleset + `abnahme.yml`, lokal nur Komfort.
+- ❌ Den Merge-Tor nicht lokal nachbauen: Sicherheit liegt im Ruleset + `abnahme.yml`. Lokal nur das Übergangsmodul (alte Wache, unverändert) für Repos ohne Tor.
 - ❌ Kein `npm run build` – das Repo verteilt nur Konventionen.
 
 ## Aktuelle Version
-**v3.0.0** (2026-12-11, MIGRATE-026): Merge-Tor auf GitHub, Wache abgebaut, HQ ohne Wechsel, Prüftiefe nach Risiko (Code: Opus, Security xhigh), Eval-Suite. Details und Historie: [CHANGELOG.md](CHANGELOG.md), Arbeitsweise: [docs/WORKING_AGREEMENT.md](docs/WORKING_AGREEMENT.md).
+**v3.0.0** (2026-12-11, MIGRATE-026): Merge-Tor auf GitHub, alte Wache nur noch als Übergang, HQ ohne Wechsel, Prüftiefe nach Risiko (Code: Opus, Security xhigh), Eval-Suite. Details und Historie: [CHANGELOG.md](CHANGELOG.md), Arbeitsweise: [docs/WORKING_AGREEMENT.md](docs/WORKING_AGREEMENT.md).

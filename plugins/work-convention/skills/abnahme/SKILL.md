@@ -13,8 +13,21 @@ Die Abnahme macht GitHub: Der Workflow `abnahme.yml` (aus `main`, nicht fälschb
 2. **`abnahme` grün:** Merge erlaubt – Einzel-PR `gh pr merge <pr> --squash --delete-branch --match-head-commit <sha>`, Sammel-PR **immer** `--merge` (nie Squash: ein Commit je Ticket bleibt einzeln rücknehmbar). PRs aus Forks nie mergen. Danach dem Menschen gebündelt melden, was vor dem Scharfschalten sein Ja braucht (Abschnitt „Scharfschalten braucht ein Ja“ der Zusammenfassung).
 3. **`abnahme` rot:** Zusammenfassung lesen (`gh run view <run-id>` des Jobs „pruefung“; Abschnitte Kriterien, Befunde, Nicht geprüft). Befunde an den Bauer (`send_message`) bzw. selbst beheben, pushen; der neue Commit wird neu geprüft. Kein zweiter Weg am Tor vorbei.
 4. **`freigabe` wartet:** Nur der Mensch gibt frei (Actions → Run → „Review deployments“). Mit Grund melden: „Merge = Scharfschalten“, Änderung am Tor (`.github/`, Prüf-Agents) oder unbehebbarer Security-Befund.
-5. **Repo ohne Tor-Workflow** (kein `.github/workflows/abnahme.yml`, z. B. apps – nur in diesem Fall): Übergangsweg, **fälschbar wie vor v3**, denn eine Session setzt den Status. Erst selbst deterministisch prüfen: Tests des Repos laufen lassen und `gitleaks git --log-opts=<basis>..<sha>`, beide Ausgaben festhalten. Dann `work-convention:abnahme` und, bei Code/Außenwirkung, `work-convention:security-reviewer` als Subagenten mit frischem Kontext (nur lesend), mit PR, SHA, Kriterien, Diff (`gh pr diff`), Belegen und den Test- und gitleaks-Ausgaben. Bei BESTANDEN und grüner Security: `gh api repos/<owner>/<repo>/statuses/<sha> -f state=success -f context=abnahme -f description="lokal, ohne Tor-Workflow"`, sonst `failure` und Befunde zurück. Im Bericht an den Menschen „lokal abgenommen, ohne Tor-Workflow“ nennen und den Workflow für das Repo vorschlagen (docs/MERGE_TOR.md, „Für andere Repos“).
+5. **Repo ohne Tor** (auf GitHub kein `abnahme.yml` im Default-Branch oder kein Ruleset-Check `abnahme` von GitHub Actions, z. B. apps – nur in diesem Fall): Übergangsweg wie v2.10.4, **fälschbar wie vor v3**, denn eine Session setzt den Status. Die lokale Merge-Wache (`hooks/uebergang/`) verlangt Urteilsdatei **und** Status.
+   1. Selbst deterministisch prüfen: Tests des Repos und `gitleaks git --log-opts=<basis>..<sha>`, beide Ausgaben festhalten.
+   2. `work-convention:abnahme` und, bei Code/Außenwirkung, `work-convention:security-reviewer` als Subagenten mit frischem Kontext (nur lesend), mit PR, SHA, Kriterien, Diff (`gh pr diff`), Belegen und den Test- und gitleaks-Ausgaben. Der Agent `abnahme` liefert einen JSON-Block.
+   3. Urteil speichern (gilt nur für genau diesen Commit):
+      ```bash
+      SLUG=$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]' | sed 's#/#__#')
+      Z="$HOME/.claude/work-convention/abnahme/$SLUG"; mkdir -p "$Z"
+      # JSON des Agenten (Datei $J) mit dem Feld, das die Wache liest:
+      jq '. + {ergebnis: (if .pass == true then "BESTANDEN" else "NICHT_BESTANDEN" end)}' "$J" > "$Z/$SHA.json"
+      # Läuft die Session im Ziel-Repo, zusätzlich:
+      D="$(git rev-parse --path-format=absolute --git-common-dir)/abnahme"; mkdir -p "$D"; cp "$Z/$SHA.json" "$D/"
+      ```
+   4. Verlangt das Urteil `freigabe_noetig: true` (unbehebbarer roter Befund oder „Merge = Scharfschalten“): erst das Ja des Menschen für genau diesen PR, dann `echo "<operator> $(date -u +%FT%TZ)" > "$Z/$SHA.freigabe"`.
+   5. Status: `gh api repos/<owner>/<repo>/statuses/$SHA -f state=<success|failure> -f context=abnahme -f description="lokal, ohne Tor"` – `success` nur bei BESTANDEN, grüner Security und (kein `freigabe_noetig` oder Freigabe liegt vor). Im Bericht an den Menschen „lokal abgenommen, ohne Tor“ nennen und das Tor für das Repo vorschlagen (docs/MERGE_TOR.md, „Übergang“).
 
 ## Harte Regeln
-- Nie `--admin`, nie `--no-verify`, nie Merge per API. Einen Status von Hand nur im Übergangsweg (Schritt 5), nie in einem Repo mit Tor-Workflow.
+- Nie `--admin`, nie `--no-verify`, nie Merge per API. Einen Status von Hand nur im Übergangsweg (Schritt 5), nie in einem Repo mit Tor.
 - Ein roter Security-Befund heißt beheben und neu prüfen lassen, kein Ja des Menschen; zu ihm nur, was sich vor dem Merge nicht beheben lässt.
