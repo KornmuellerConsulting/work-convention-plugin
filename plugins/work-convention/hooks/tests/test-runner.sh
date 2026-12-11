@@ -787,7 +787,62 @@ run_test_args "v2.2 post-tool-state: PostToolUseFailure setzt nach 3x das Flag" 
 # ntfy ohne Topic -> exit 1 (kein Netz noetig); Notification-Hook blockt nie
 run_test_args "v2.2 notify-ntfy: ohne Topic kein Versand (exit 1)" 1 env -u NTFY_TOPIC_JUSTIN -u NTFY_TOPIC_PATRICK bash "$PLUGIN_DIR/scripts/notify-ntfy.sh" 3 t b
 run_test_stdin "v2.2 notification-push: abgeschaltet -> exit 0" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x"}' CLAUDE_PLUGIN_OPTION_PUSH_WENN_WARTET=false CLAUDE_PROJECT_DIR="$V22"
-run_test_stdin "v2.2 notification-push: ohne Topics -> exit 0 (blockt nie)" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x","notification_type":"permission_prompt"}' CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR"
+run_test_stdin "v2.2 notification-push: ohne Topics -> exit 0 (blockt nie)" 0 "$HOOK_DIR/notification-push.sh" '{"message":"x","notification_type":"permission_prompt"}' CLAUDE_PROJECT_DIR="$V22" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" WC_WARTEN_SEK=0
+# v2.10.5 (PLUGIN-039): Push erst, wenn die Session nach der Wartezeit noch wartet.
+# Trockenlauf: notify.sh ist ein Stub, der nur mitschreibt (kein Versand).
+W39="$(mktemp -d)"; mkdir -p "$W39/root/scripts"
+printf '#!/usr/bin/env bash\nprintf "%%s|%%s|%%s\\n" "$1" "$2" "$3" >> "$W39_LOG"\n' > "$W39/root/scripts/notify.sh"
+_w39() { # <fall> <json> → Hook für Projekt $W39/<fall>, Transkript $W39/<fall>/t.jsonl
+  printf '%s' "$2" | env CLAUDE_PROJECT_DIR="$W39/$1" CLAUDE_PLUGIN_ROOT="$W39/root" W39_LOG="$W39/$1/push.log" \
+    WC_WARTEN_SEK=4 WC_WARTEN_GNADE=0 bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
+}
+_w39n() { # Notification-Ereignis
+  mkdir -p "$W39/$1"; [ -f "$W39/$1/t.jsonl" ] || { : > "$W39/$1/t.jsonl"; touch -t 202001010000 "$W39/$1/t.jsonl"; }
+  _w39 "$1" "$(printf '{"hook_event_name":"Notification","session_id":"s-%s","cwd":"/x/wt-%s","transcript_path":"%s","notification_type":"%s","message":"Claude needs your permission"}' "$1" "$1" "$W39/$1/t.jsonl" "$2")"
+}
+_w39t() { # PreToolUse <fall> <tool> <id>; data-flow-record nennt die ID schon beim Start
+  mkdir -p "$W39/$1"; printf '{"type":"data-flow-records","records":[{"tool_name":"%s","tool_use_id":"%s"}]}\n' "$2" "$3" >> "$W39/$1/t.jsonl"
+  _w39 "$1" "$(printf '{"hook_event_name":"PreToolUse","session_id":"s-%s","cwd":"/x/wt-%s","transcript_path":"%s","tool_name":"%s","tool_use_id":"%s","tool_input":{}}' "$1" "$1" "$W39/$1/t.jsonl" "$2" "$3")"
+}
+_w39r() { printf '{"type":"user","message":{"content":[{"tool_use_id":"%s","type":"tool_result","content":"ok"}]}}\n' "$2" >> "$W39/$1/t.jsonl"; }
+_w39n offen permission_prompt
+_w39n doppelt permission_prompt
+_w39n erteilt permission_prompt
+_w39n auth auth_success
+_w39t mcpoffen mcp__Claude_Browser__preview_start toolu_A1
+_w39t mcperledigt mcp__Claude_Browser__preview_start toolu_B1
+_w39t frage AskUserQuestion toolu_F1
+_w39t bash Bash toolu_C1
+_w39t build mcp__Claude_Code_iOS_Simulator__build toolu_D1
+_w39t neu mcp__ccd_session_mgmt__list_sessions toolu_E1
+printf '{"hook_event_name":"Notification","session_id":"s-aus","notification_type":"permission_prompt"}' | env CLAUDE_PROJECT_DIR="$W39/aus" CLAUDE_PLUGIN_ROOT="$W39/root" \
+  W39_LOG="$W39/aus.log" WC_WARTEN_SEK=1 CLAUDE_PLUGIN_OPTION_PUSH_WENN_WARTET=false bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
+run_test_args "v2.10.5 notification-push: kein Sofort-Push" 1 test -s "$W39/offen/push.log"
+run_test_args "v2.10.5 notification-push: Prüfer-Marker angelegt" 0 test -f "$W39/offen/.claude/state/warten-s-offen"
+run_test_args "v2.10.5 notification-push: Nicht-MCP-Werkzeug (Bash) -> kein Marker" 1 test -e "$W39/bash/.claude/state/warten-s-bash"
+run_test_args "v2.10.5 notification-push: *__build -> kein Marker" 1 test -e "$W39/build/.claude/state/warten-s-build"
+# zweites Ereignis derselben Session, solange der Prüfer läuft: ein Prüfer, ein Push
+_w39n doppelt idle_prompt
+perl -e 'select(undef,undef,undef,1.2)'
+_w39r mcperledigt toolu_B1                       # MCP-Ergebnis kam nach 1 s
+echo '{"type":"tool_result"}' >> "$W39/erteilt/t.jsonl"   # Freigabe nach gut 1 s erteilt
+_w39r neu toolu_E1; _w39t neu mcp__Claude_Browser__preview_start toolu_E2   # 1. Aufruf fertig, 2. hängt
+perl -e 'select(undef,undef,undef,5.3)'
+_w39z() { wc -l < "$W39/$1/push.log" 2>/dev/null | tr -d ' '; }
+run_test_args "v2.10.5 notification-push: wartet noch nach Wartezeit -> genau ein Push" 0 test "$(_w39z offen)" = 1
+run_test_args "v2.10.5 notification-push: Push-Text nennt Worktree, Typ und Wartezeit" 0 grep -q '^warten|Claude wartet: wt-offen (permission_prompt)|Claude needs your permission (seit [0-9] min)$' "$W39/offen/push.log"
+run_test_args "v2.10.5 notification-push: zweites Ereignis -> trotzdem genau ein Push" 0 test "$(_w39z doppelt)" = 1
+run_test_args "v2.10.5 notification-push: Freigabe vorher erteilt -> kein Push" 1 test -s "$W39/erteilt/push.log"
+run_test_args "v2.10.5 notification-push: MCP-Aufruf ohne Ergebnis (App-Freigabe) -> genau ein Push" 0 test "$(_w39z mcpoffen)" = 1
+run_test_args "v2.10.5 notification-push: Push-Text nennt das MCP-Werkzeug" 0 grep -q '^warten|Claude wartet: wt-mcpoffen|Claude_Browser__preview_start läuft ohne Ergebnis' "$W39/mcpoffen/push.log"
+run_test_args "v2.10.5 notification-push: MCP-Ergebnis vor der Wartezeit -> kein Push" 1 test -s "$W39/mcperledigt/push.log"
+run_test_args "v2.10.5 notification-push: AskUserQuestion ohne Antwort -> genau ein Push" 0 test "$(_w39z frage)" = 1
+run_test_args "v2.10.5 notification-push: 1. MCP fertig, 2. hängt -> genau ein Push für den zweiten" 0 bash -c "test \"\$(wc -l < '$W39/neu/push.log' | tr -d ' ')\" = 1 && grep -q 'preview_start' '$W39/neu/push.log'"
+run_test_args "v2.10.5 notification-push: auth_success -> kein Push, kein Marker" 1 test -e "$W39/auth/.claude/state/warten-s-auth"
+run_test_args "v2.10.5 notification-push: abgeschaltet -> kein Push" 1 test -e "$W39/aus.log"
+run_test_args "v2.10.5 hooks.json: PreToolUse mcp__.*|AskUserQuestion -> notification-push.sh" 0 bash -c "jq -e '.hooks.PreToolUse[] | select(.matcher==\"mcp__.*|AskUserQuestion\") | .hooks[0].command | test(\"starter.sh. notification-push.sh\$\")' '$HOOK_DIR/hooks.json' >/dev/null"
+run_test_args "v2.10.5 notification-push: Marker und PID-Datei nach dem Prüfen weg" 1 bash -c "ls '$W39'/*/.claude/state/warten-* 2>/dev/null | grep -q ."
+rm -rf "$W39"
 # Agenten-Set v2.2
 run_test_args "v2.2 agents: scout entfernt" 1 test -f "$HOOK_DIR/../agents/scout.md"
 run_test_args "v2.2 agents: tester vorhanden" 0 test -f "$HOOK_DIR/../agents/tester.md"

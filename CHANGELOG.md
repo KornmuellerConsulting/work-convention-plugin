@@ -7,6 +7,31 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.5] — 2026-12-11
+
+### Fixed: Push, wenn eine Session auf eine Freigabe wartet – auch bei Freigaben der App (PLUGIN-039)
+- **Ursache (belegt am Transkript von MACP-007):**
+  - MACP-007 lief im Bypass-Modus und hing dreimal am App-eigenen Freigabe-Dialog von `mcp__Claude_Browser__preview_start`: 10:06→13:00 UTC (173 min), 13:02→13:15 und 13:47→14:19.
+  - Claude Code sieht dabei nur einen laufenden MCP-Aufruf. Ein Notification-Ereignis kommt nie, `notification-push.sh` lief also gar nicht. Im `notify.log` des Haupt-Checkouts steht am 11.12. nur ein `warten` um 09:16, vor dem Start von MACP-007.
+  - ntfy-Topic, `push_wenn_wartet` und `notify.sh` waren in Ordnung: Der Eintrag um 09:16 zeigt `ntfy=1`.
+- **`hooks/notification-push.sh`:**
+  - Neu auch am `PreToolUse` von `mcp__.*` und `AskUserQuestion`. Steht nach 5 min zur `tool_use_id` noch kein `tool_result` im Transkript, geht genau ein Push („<Werkzeug> läuft ohne Ergebnis – Freigabe in der App nötig?“). `*__build` ist ausgenommen.
+  - Notification-Ereignisse pushen ebenfalls erst nach 5 min und nur, wenn das Transkript seitdem still ist. Wurde vorher freigegeben, geht kein Push. `auth_success` löst keinen aus.
+  - Je Session läuft ein abgekoppelter Prüfer (perl `setsid`, Marker `.claude/state/warten-<session>`). Ein neues Ereignis verschiebt die Frist auf „neues Ereignis + 5 min“.
+  - Der Titel nennt den Worktree (`cwd`), nicht den Haupt-Checkout.
+  - `stat -c` vor `stat -f`, weil `stat -f` unter Linux das Dateisystem abfragt.
+  - Für Tests: `WC_WARTEN_SEK`, `WC_WARTEN_GNADE`.
+- **`hooks.json`:** neue Registrierung `PreToolUse` `mcp__.*|AskUserQuestion`, jetzt 15. Die neue Registrierung braucht einen Neustart bzw. `/reload-plugins`.
+- **Keine Cron-Wache in der HQ:** Der Hook deckt den Fall deterministisch und ohne Tokens ab. Eine Wache alle 2 min hätte je Lauf einen Turn der HQ verbraucht.
+- **Tests:** Trockenlauf mit einem Stub für `notify.sh`, 16 Fälle:
+  - Notification: genau ein Push, wenn die Session noch wartet; keiner, wenn vorher freigegeben wurde; ein Push bei doppeltem Ereignis.
+  - MCP-Werkzeug ohne Ergebnis: genau ein Push. Mit Ergebnis: keiner.
+  - Erster MCP-Aufruf fertig, zweiter hängt: ein Push für den zweiten.
+  - AskUserQuestion: ein Push.
+  - Bash und `*__build`: kein Marker.
+  - `auth_success` und „abgeschaltet“: kein Push.
+  - Marker und PID-Datei sind danach weg.
+
 ## [2.10.4] — 2026-12-11
 
 ### Changed: Texte zu Freigabe und Herkunft geschärft (PLUGIN-034)
