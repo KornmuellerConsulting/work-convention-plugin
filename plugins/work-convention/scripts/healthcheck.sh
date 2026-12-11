@@ -30,6 +30,7 @@ echo "═══ Rechner ═══"
 GHH=$(cat "${CLAUDE_PLUGIN_DATA:-$HOME/.claude/work-convention}/gh-im-hook" 2>/dev/null)
 if [ -x "$HOME/.local/bin/gh" ]; then
   [ "$GHH" = "$HOME/.local/bin/gh" ] && ok "Hooks finden den gh-Wrapper" || warn "Hooks sehen gh unter '${GHH:-?}', nicht den Wrapper ~/.local/bin/gh – PATH in ~/.zshrc prüfen, App neu starten"
+else warn "kein gh-Wrapper ~/.local/bin/gh – Sessions nutzen sonst das globale gh (Einrichten B6)"
 fi
 US="$HOME/.claude/settings.json"
 case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in opus*|claude-opus*) ok "Modell Opus" ;; *) warn "Modell nicht Opus (vereinbart: \"model\": \"opus\" in $US)" ;; esac
@@ -37,7 +38,11 @@ case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in opus*|claude-opus*) ok "M
 [ -n "${CLAUDE_PLUGIN_OPTION_OPERATOR:-$(jq -r '.pluginConfigs["work-convention@kornmueller-empire"].options.operator // empty' "$US" 2>/dev/null)}" ] || grep -qsE '^CURRENT_OPERATOR="?(justin|patrick)' "$APP/.env" \
   && ok "Operator gesetzt" || warn "Operator fehlt: claude plugin configure work-convention@kornmueller-empire"
 
-# Admin-Reste: kein gh-Login und kein github.com-Eintrag im Schlüsselbund (nur Exit-Code/Leere, nie der Wert)
+# Admin-Reste: kein gh-Login, kein github.com-Eintrag im Schlüsselbund, keine weiteren Ablagen (nur Exit-Code/Leere, nie der Wert)
+grep -qs 'github\.com' "$HOME/.git-credentials" && warn ".git-credentials im Home enthält github.com – Datei löschen (Einrichten B9)" || ok "keine .git-credentials für github.com im Home"
+grep -qi manager <<<"$(git config --global --get-all credential.helper 2>/dev/null)" && warn "Git Credential Manager als globaler Helfer – entfernen (Einrichten B7/B9)"
+RC=$(grep -lsE '^[[:space:]]*(export[[:space:]]+)?(GH_TOKEN|GITHUB_TOKEN)=' "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.zprofile" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" | tr '\n' ' ')
+[ -z "$RC" ] && ok "kein GH_TOKEN/GITHUB_TOKEN in Shell-Startdateien" || warn "GH_TOKEN/GITHUB_TOKEN gesetzt in: $RC– entfernen, Token nur über den Wrapper (Einrichten B)"
 ECHT=$(type -ap gh 2>/dev/null | grep -v "$HOME/.local/bin/gh" | head -1)
 if [ -n "$ECHT" ] && env -u GH_TOKEN -u GITHUB_TOKEN "$ECHT" auth status >/dev/null 2>&1; then warn "gh ist noch angemeldet (Admin-Login) – gh auth logout für jedes Konto (Einrichten B)"; else ok "kein gh-Login (Admin-Token nicht auf dem Rechner)"; fi
 if [ -x "$(git --exec-path 2>/dev/null)/git-credential-osxkeychain" ]; then
@@ -53,7 +58,7 @@ else warn "kein git-Repo – git-Hooks übersprungen"; fi
 R=$(git -C "$APP" remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/]##; s#\.git$##')
 if [ -n "$R" ] && command -v gh >/dev/null; then
   N=$(GH_REPO="$R" gh api "repos/$R/rules/branches/main" --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[] | select(.context=="abnahme" and .integration_id==15368)] | length' 2>/dev/null)
-  [[ "$N" =~ ^[0-9]+$ ]] && [ "$N" -ge 1 ] && ok "Merge-Tor: Ruleset verlangt abnahme von GitHub Actions" || warn "Merge-Tor in $R nicht hart (docs/MERGE_TOR.md, Abschnitt Für andere Repos)"
+  [[ "$N" =~ ^[0-9]+$ ]] && [ "$N" -ge 1 ] && ok "Merge-Tor: Ruleset verlangt abnahme von GitHub Actions" || warn "Merge-Tor in $R nicht hart (docs/MERGE_TOR.md, Abschnitt „Übergang und Repos ohne Tor“)"
   # Session-Token: Recht auf Administration oder Deployments öffnet das Tor. Commit-Status ist erlaubt (im Übergangsweg
   # nötig, im Tor-Repo wirkungslos: das Ruleset verlangt GitHub Actions). Proben ohne Wirkung; 403 = kein Recht.
   SC=$(GH_REPO="$R" gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: *//p')
@@ -68,7 +73,7 @@ if [ -n "$R" ] && command -v gh >/dev/null; then
          || warn "Session-Token:$F – entziehen bzw. prüfen (docs/MERGE_TOR.md, Einrichten B)" ;;
   esac
   FP=$(GH_REPO="$R" gh api "repos/$R/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy 2>/dev/null)
-  case "$FP" in all_external_contributors) ok "Fork-PRs: Freigabe für alle externen Beitragenden" ;; '') ok "Fork-Freigabe mit Session-Token nicht lesbar (gut so) – im Browser prüfen" ;;
+  case "$FP" in all_external_contributors) ok "Fork-PRs: Freigabe für alle externen Beitragenden" ;; '') warn "Fork-Freigabe mit Session-Token nicht lesbar – im Browser prüfen (Settings → Actions → General)" ;;
     *) warn "Fork-PRs: approval_policy '$FP' – auf all_external_contributors stellen" ;; esac
   grep -qsE '^/?\.claude/state/?$|^\.claude/?$' "$APP/.gitignore" && ok ".claude/state in .gitignore" || warn ".claude/state fehlt in .gitignore (Eskalationszähler, Migrations-Sperre nicht committen)"
 fi
