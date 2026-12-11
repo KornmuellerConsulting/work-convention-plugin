@@ -70,6 +70,7 @@ _schreib() { # <ziel> <zeilen…>: atomar (Tmp-Datei mit Punkt davor, dann mv)
 
 # --- Prüfer (abgekoppelt, hält lock/) ---------------------------------------------
 _id_ok() { case "$1" in ""|*[!A-Za-z0-9_-]*) return 1 ;; esac; [ "${#1}" -le 200 ]; }
+_pid_ok() { case "$1" in ""|*[!0-9]*|0*) return 1 ;; esac; [ "${#1}" -le 10 ]; }
 _zeit_ok() { case "$1" in ""|*[!0-9]*|0?*) return 1 ;; esac; [ "${#1}" -le 10 ]; }
 if [ "${1:-}" = "--pruefen" ]; then
   D="$2"; LOCK="$D/lock"; FEHLER=0; FERTIG=" "; NOTIF_TOT=""
@@ -102,11 +103,13 @@ if [ "${1:-}" = "--pruefen" ]; then
   _aufraeumen() {
     local st stamp alt
     st="$(dirname "$D")"; stamp="$st/.warten-aufgeraeumt"
-    [ -L "$st" ] && return 0
+    [ -L "$st" ] || [ -L "$stamp" ] && return 0
     [ -f "$stamp" ] && [ $(( $(date +%s) - $(_mtime "$stamp") )) -lt 3600 ] && return 0
     touch "$stamp" 2>/dev/null || return 0
     find "$D/ids" -maxdepth 1 -type f -name '*.gemeldet' -mmin +1440 -exec rm -f {} + 2>/dev/null
-    find "$st" -maxdepth 1 -type d -name 'warten-*' -mmin +1440 2>/dev/null | while IFS= read -r alt; do
+    # NUL-getrennt: auch ein Zeilenumbruch im Namen ergibt keinen fremden (relativen) Pfad.
+    find "$st" -maxdepth 1 -type d -name 'warten-*' -mmin +1440 -print0 2>/dev/null | while IFS= read -r -d '' alt; do
+      case "$alt" in "$st"/warten-*) ;; *) continue ;; esac
       [ "$alt" = "$D" ] || [ -L "$alt" ] || [ -L "$alt/ids" ] && continue
       [ -e "$alt/notif" ] || [ -e "$alt/lock" ] && continue
       find "$alt/ids" -maxdepth 1 -type f -name '*.gemeldet' -mmin +1440 -exec rm -f {} + 2>/dev/null
@@ -249,21 +252,21 @@ LOCK="$D/lock"; UEB="$D/lock.uebernahme"
 _lebt() { # Halter der Sperre lebt? (PID läuft und Herzschlag < 90 s; ohne PID: 5 s im Aufbau)
   local pid alt
   pid="$(head -1 "$LOCK/pid" 2>/dev/null)"; alt=$(( $(date +%s) - $(_mtime "$LOCK") ))
-  case "$pid" in
-    ''|*[!0-9]*) [ "$alt" -lt 5 ] ;;
-    *) kill -0 "$pid" 2>/dev/null && [ "$alt" -lt "$VERWAIST" ] ;;
-  esac
+  if [ -z "$pid" ]; then [ "$alt" -lt 5 ]; return; fi        # ohne PID: im Aufbau
+  _pid_ok "$pid" && kill -0 "$pid" 2>/dev/null && [ "$alt" -lt "$VERWAIST" ]   # PID 0/ungültig = tot
 }
 if ! mkdir "$LOCK" 2>/dev/null; then
   _lebt && exit 0
   # Verwaist: übernehmen darf nur, wer die Übernahme-Sperre bekommt (mkdir, atomar).
   # Eine liegengebliebene Übernahme-Sperre (> 10 s) wird zuerst beiseite geräumt.
   if ! mkdir "$UEB" 2>/dev/null; then
-    UPID="$(head -1 "$UEB/pid" 2>/dev/null)"
-    case "$UPID" in
-      ''|*[!0-9]*) [ $(( JETZT - $(_mtime "$UEB") )) -gt 2 ] || exit 0 ;;   # ohne PID: im Aufbau
-      *) kill -0 "$UPID" 2>/dev/null && exit 0 ;;                          # ein anderer übernimmt gerade
-    esac
+    UPID="$(head -1 "$UEB/pid" 2>/dev/null)"; UALT=$(( JETZT - $(_mtime "$UEB") ))
+    if [ -z "$UPID" ]; then
+      [ "$UALT" -gt 2 ] || exit 0                                          # ohne PID: im Aufbau
+    else
+      # Ein anderer übernimmt gerade – aber höchstens 10 s lang (SIGKILL + PID-Wiederverwendung).
+      _pid_ok "$UPID" && kill -0 "$UPID" 2>/dev/null && [ "$UALT" -le 10 ] && exit 0
+    fi
     mv "$UEB" "$UEB.alt.$$" 2>/dev/null && rm -rf "$UEB.alt.$$" 2>/dev/null
     mkdir "$UEB" 2>/dev/null || exit 0
   fi
@@ -280,6 +283,7 @@ fi
 # Abkoppeln: eigene Prozessgruppe (set -m), damit das Ende oder Abbrechen des
 # Hooks den Prüfer nicht mitnimmt. Ohne perl und ohne Warten (Runde 4: das
 # Ereignis soll im Takt jedes MCP-Aufrufs schnell bleiben). PID sofort in die Sperre.
+exec 2>/dev/null   # set -m meldet selten „child setpgid … Operation not permitted“ – der Hook schweigt
 set -m
 nohup bash "$SELBST" --pruefen "$D" </dev/null >/dev/null 2>&1 &
 P=$!

@@ -918,12 +918,14 @@ _w39t nurlesen mcp__Claude_Browser__preview_start toolu_R1; _w39_nl=$?
 # Punkt 4b: Einträge lassen sich nicht abräumen (ids/ schreibgeschützt) -> höchstens 1 Push, Prüfer endet
 _w39t festgefroren mcp__Claude_Browser__preview_start toolu_Q1
 chmod a-w "$W39/festgefroren/.claude/state/warten-s-festgefroren/ids"
-# Punkt 5: Startfehler (perl startet nicht) -> zweiter Start mit nohup, Push kommt
-W39P="$(mktemp -d)"; printf '#!/bin/sh\nexit 1\n' > "$W39P/perl"; chmod +x "$W39P/perl"
+# Punkt 5 (Runde 5): Start des Prüfers scheitert (nohup kaputt) -> das nächste Ereignis heilt, 1 Push
+W39P="$(mktemp -d)"; printf '#!/bin/sh\nexit 1\n' > "$W39P/nohup"; chmod +x "$W39P/nohup"
 mkdir -p "$W39/startfehler"; : > "$W39/startfehler/t.jsonl"
-printf '{"hook_event_name":"PreToolUse","session_id":"s-startfehler","cwd":"/x/wt-startfehler","transcript_path":"%s","tool_name":"mcp__x__y","tool_use_id":"toolu_SF1"}' "$W39/startfehler/t.jsonl" \
-  | env PATH="$W39P:$PATH" CLAUDE_PROJECT_DIR="$W39/startfehler" CLAUDE_PLUGIN_ROOT="$W39/root" W39_LOG="$W39/startfehler/push.log" \
-    WC_WARTEN_SEK=4 WC_WARTEN_GNADE=0 bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1
+_w39sf() { printf '{"hook_event_name":"PreToolUse","session_id":"s-startfehler","cwd":"/x/wt-startfehler","transcript_path":"%s","tool_name":"mcp__x__y","tool_use_id":"%s"}' "$W39/startfehler/t.jsonl" "$1" \
+  | env PATH="$2" CLAUDE_PROJECT_DIR="$W39/startfehler" CLAUDE_PLUGIN_ROOT="$W39/root" W39_LOG="$W39/startfehler/push.log" \
+    WC_WARTEN_SEK=4 WC_WARTEN_GNADE=0 bash "$HOOK_DIR/notification-push.sh" >/dev/null 2>&1; }
+_w39sf toolu_SF1 "$W39P:$PATH"
+_w39sf toolu_SF2 "$PATH"
 perl -e 'select(undef,undef,undef,6.5)'
 _w39viel=0; for _s in $(seq 1 30); do [ "$(_w39z "viel$_s")" = 1 ] && _w39viel=$((_w39viel + 1)); done
 run_test_args "v2.10.5 notification-push: 30 Sessions × 6 parallele Aufrufe, 1 hängt -> 30 von 30 Pushes" 0 test "$_w39viel" = 30
@@ -932,7 +934,7 @@ run_test_args "v2.10.5 notification-push: MCP hängt, danach Rückfrage -> genau
 run_test_args "v2.10.5 notification-push: Umlaut-Pfad, 10 Ereignisse -> genau 1 Push" 0 test "$(_w39z Kornmüller-umlaut)" = 1
 run_test_args "v2.10.5 notification-push: schreibgeschützter Ordner -> exit 0, kein Push" 0 bash -c "[ '$_w39_nl' = 0 ] && ! test -s '$W39/nurlesen/push.log'"
 run_test_args "v2.10.5 notification-push: nicht abräumbar -> höchstens 1 Push, Prüfer beendet" 0 bash -c "[ \"\$(cat '$W39/festgefroren/push.log' 2>/dev/null | wc -l | tr -d ' ')\" -le 1 ] && ! pgrep -f -- '--pruefe[n] $W39/festgefroren/' >/dev/null"
-run_test_args "v2.10.5 notification-push: Startfehler (perl kaputt) -> zweiter Start, genau 1 Push" 0 test "$(_w39z startfehler)" = 1
+run_test_args "Runde 5: Start des Prüfers scheitert (nohup kaputt), nächstes Ereignis heilt -> genau 1 Push" 0 test "$(_w39z startfehler)" = 1
 chmod u+w "$W39/nurlesen/.claude" "$W39/festgefroren/.claude/state/warten-s-festgefroren/ids" 2>/dev/null; rm -rf "$W39P"
 # Phase 3: Nachstellungen aus Runde 3 und 4 (eigene Wartezeit, damit Phase 1 und 2 ihre Fenster behalten)
 # Runde 3, MUSS (a)+(c): verwaiste Sperre (tote PID) + 8 parallele Ereignisse -> genau 1 Push (5 Sessions)
@@ -1006,6 +1008,25 @@ _w39t nullacht mcp__x__y toolu_N1
 mkdir -p "$W39/ueb/.claude/state/warten-s-ueb/lock" "$W39/ueb/.claude/state/warten-s-ueb/lock.uebernahme"; : > "$W39/ueb/t.jsonl"
 echo "$_w39tot" > "$W39/ueb/.claude/state/warten-s-ueb/lock/pid"; echo "$_w39tot" > "$W39/ueb/.claude/state/warten-s-ueb/lock.uebernahme/pid"
 _w39t ueb mcp__x__y toolu_U1
+# Runde 5, MUSS: Übernahme-Sperre mit lebender fremder PID (alt) bzw. PID 0 blockt nicht dauerhaft
+for _f in uebalt uebnull; do mkdir -p "$W39/$_f/.claude/state/warten-s-$_f/lock" "$W39/$_f/.claude/state/warten-s-$_f/lock.uebernahme"; : > "$W39/$_f/t.jsonl"; echo "$_w39tot" > "$W39/$_f/.claude/state/warten-s-$_f/lock/pid"; done
+echo $$ > "$W39/uebalt/.claude/state/warten-s-uebalt/lock.uebernahme/pid"; touch -t 202001010000 "$W39/uebalt/.claude/state/warten-s-uebalt/lock.uebernahme"
+echo 0 > "$W39/uebnull/.claude/state/warten-s-uebnull/lock.uebernahme/pid"
+_w39t uebalt mcp__x__y toolu_UA1; _w39t uebnull mcp__x__y toolu_UN1
+# Runde 5, Punkt 2: 300 Ereignisse, die je einen Prüfer starten -> stderr bleibt leer
+mkdir -p "$W39/stderr"; printf '{"type":"user","message":{"content":[{"tool_use_id":"toolu_E","type":"tool_result"}]}}\n' > "$W39/stderr/t.jsonl"
+_w39_err300=""
+for _i in $(seq 1 300); do
+  _e="$(printf '{"hook_event_name":"PreToolUse","session_id":"s-e%s","transcript_path":"%s","tool_name":"mcp__x__y","tool_use_id":"toolu_E"}' "$_i" "$W39/stderr/t.jsonl" \
+    | env CLAUDE_PROJECT_DIR="$W39/stderr" CLAUDE_PLUGIN_ROOT="$W39/root" W39_LOG="$W39/stderr/push.log" WC_WARTEN_SEK=4 bash "$HOOK_DIR/notification-push.sh" 2>&1 >/dev/null)"
+  _w39_err300="$_w39_err300$_e"
+done
+# Runde 5, Punkt 4: Zeilenumbruch im Ordnernamen -> nichts außerhalb von state/ wird gelöscht
+mkdir -p "$W39/nl/.claude/state" "$W39/nl/arbeit/b"; : > "$W39/nl/t.jsonl"
+mkdir -p "$W39/nl/.claude/state/warten-x
+b"; touch -t 202001010000 "$W39/nl/.claude/state/warten-x
+b"
+( cd "$W39/nl/arbeit" && _w39t nl mcp__x__y toolu_NL1 ); _w39r nl toolu_NL1
 perl -e 'select(undef,undef,undef,6.5)'
 _w39tot_ok=0; for _s in 1 2 3 4 5; do [ "$(_w39z "tot$_s")" = 1 ] && _w39tot_ok=$((_w39tot_ok + 1)); done
 run_test_args "Runde 3: verwaiste Sperre (tote PID) + 8 parallele Ereignisse -> genau 1 Push (5 von 5 Sessions)" 0 test "$_w39tot_ok" = 5
@@ -1028,6 +1049,10 @@ run_test_args "Runde 4: Aufräumen lässt alten Symlink-Ordner und sein Ziel ste
 run_test_args "Runde 4: verbreitertes Fenster, 3× Neuholen der Sperre -> genau 1 Push" 0 test "$(_w39z fenster)" = 1
 run_test_args "Runde 4: Zeitwert 08 -> aufgeräumt, kein Push, Prüfer beendet" 0 bash -c "! test -e '$W39/nullacht/.claude/state/warten-s-nullacht/ids/toolu_N08' && [ \"\$(cat '$W39/nullacht/push.log' 2>/dev/null | wc -l | tr -d ' ')\" -le 1 ] && ! pgrep -f -- '--pruefe[n] $W39/nullacht/' >/dev/null"
 run_test_args "Runde 4: tote Übernahme-Sperre blockt nicht -> 1 Push" 0 test "$(_w39z ueb)" = 1
+run_test_args "Runde 5: Übernahme-Sperre mit lebender fremder PID, älter als 10 s -> 1 Push" 0 test "$(_w39z uebalt)" = 1
+run_test_args "Runde 5: Übernahme-Sperre mit PID 0 -> 1 Push" 0 test "$(_w39z uebnull)" = 1
+run_test_args "Runde 5: 300 Prüfer-Starts -> stderr leer" 0 test -z "$_w39_err300"
+run_test_args "Runde 5: Zeilenumbruch im Ordnernamen -> Ordner b im Arbeitsordner bleibt" 0 test -d "$W39/nl/arbeit/b"
 rm -rf "$_W39Z" "$_W39F"
 # Ein reiner Melde-Hook darf nie blocken: abgeschnittene Datei -> bash exit 2, „|| true“ fängt das ab (Abnahme #36, Punkt 3)
 W39K="$(mktemp -d)"; mkdir -p "$W39K/hooks"; cp "$HOOK_DIR/starter.sh" "$W39K/hooks/"; head -c 3000 "$HOOK_DIR/notification-push.sh" > "$W39K/hooks/notification-push.sh"

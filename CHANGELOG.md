@@ -43,7 +43,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **`hooks/notification-push.sh`:**
   - Neu auch am `PreToolUse` von `mcp__.*` und `AskUserQuestion`. Steht nach 5 min zur `tool_use_id` noch kein `tool_result` im Transkript, geht genau ein Push („<Werkzeug> läuft ohne Ergebnis – Freigabe in der App nötig?“). `*__build` ist ausgenommen.
   - Notification-Ereignisse pushen ebenfalls erst nach 5 min und nur, wenn das Transkript seitdem still ist. Wurde vorher freigegeben, geht kein Push. `auth_success` löst keinen aus.
-  - Je Session läuft ein abgekoppelter Prüfer (perl `setsid`, Marker `.claude/state/warten-<session>`). Ein neues Ereignis verschiebt die Frist auf „neues Ereignis + 5 min“.
+  - Je Session läuft ein abgekoppelter Prüfer in eigener Prozessgruppe (seit Runde 4 per `set -m`, vorher perl `setsid`), Zustand unter `.claude/state/warten-<session>/`. Ein neues Ereignis verschiebt die Frist auf „neues Ereignis + 5 min“.
   - Der Titel nennt den Worktree (`cwd`), nicht den Haupt-Checkout.
   - `stat -c` vor `stat -f`, weil `stat -f` unter Linux das Dateisystem abfragt.
   - Für Tests: `WC_WARTEN_SEK`, `WC_WARTEN_GNADE`.
@@ -64,7 +64,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
     - `notif`: die Rückfrage, getrennt von den IDs. Bleibt eine `permission_prompt` offen und ruft ein Subagent ein MCP-Werkzeug mit sofortigem Ergebnis auf, kommt wieder 1 Push wie auf main (vorher 0). Eine Rückfrage löscht keine IDs mehr.
     - `lock/`: PID-Datei und Herzschlag. Der Prüfer erneuert die mtime alle ≤ 30 s. Die Sperre ist verwaist, wenn die PID nicht lebt oder der Herzschlag älter als 90 s ist. Kein ps-Abgleich mehr, also auch kein Problem mit Umlauten im Pfad (vorher 40 Ereignisse → 40 Prüfer). Das Ereignis schreibt die PID sofort.
   - **Ein Push je Wartephase:** Ist eine Rückfrage oder eine ID ≥ 5 min offen, geht ein Push. Danach gilt alles bis dahin Offene als gemeldet (`ids/<id>.gemeldet`, nach 24 h ohne Ergebnis aufgeräumt). Eine neue Wartephase beginnt erst mit einem neuen Ereignis.
-  - **Startfehler:** Lebt der Prüfer nach 0,2 s nicht (z. B. wenn perl kaputt ist), folgt ein zweiter Start per `nohup`.
+  - **Startfehler:** Startet der Prüfer nicht, gilt seine Sperre sofort als verwaist (tote PID), und das nächste Ereignis startet ihn neu. Die 0,2-s-Prüfung mit perl aus Runde 2 ist seit Runde 4 entfallen.
   - **Fehler bei Dateioperationen:** Der Prüfer wartet 1 s und endet nach 3 Fehlern. Lässt sich nach dem Push nichts abräumen, endet er sofort statt erneut zu pushen. Vorher lief eine Endlosschleife, 32 Durchläufe in 3 s.
   - **Test-Runner:** `|| true` ist nur noch für `notification-push.sh` erlaubt. Ein Gegentest prüft, dass `pre-bash-guards.sh` und `pre-edit-guards.sh` es nie bekommen. Der curl-Stub läuft ohne `NTFY_TOKEN`.
   - **`plugin.json`:** `push_wenn_wartet` sagt jetzt „nach 5 min“ statt „sobald“.
@@ -101,6 +101,11 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - **Übernahme-Sperre mit PID:** Eine Sperre mit toter PID blockt nicht mehr, eine ohne PID nur 2 s statt 10 s.
   - **Zeitwerte:** nur Ziffern, keine führende 0, höchstens 10 Stellen. Vorher brach `08` den Prüfer unter bash 3.2 ab.
   - Alle `rm` schweigen auf stderr.
+- **Nachbesserung nach Abnahme #36, Runde 5:**
+  - **Übernahme-Sperre mit Zeitgrenze:** Eine lebende PID blockt höchstens 10 s. PID `0` und ungültige PIDs gelten als tot, auch bei der Haupt-Sperre (`kill -0 0` träfe die eigene Prozessgruppe). Vorher kam nach SIGKILL plus PID-Wiederverwendung kein Push mehr.
+  - **stderr:** `exec 2>/dev/null` vor `set -m`, weil `set -m` selten „child setpgid … Operation not permitted“ meldet. Ein Test mit 300 Prüfer-Starts zeigt, dass stderr leer bleibt.
+  - **Aufräumen:** Ist die Stempeldatei ein Symlink, endet das Aufräumen. Ordnernamen werden NUL-getrennt gelesen (`find -print0`, `read -d ''`), nur direkt unter `state/`. Ein Zeilenumbruch im Namen ergab vorher einen relativen Pfad im Arbeitsordner.
+  - **Test „Startfehler“:** heißt jetzt „nohup kaputt → das nächste Ereignis heilt“, weil perl seit Runde 4 nicht mehr verwendet wird.
 - **Verhaltensänderung seit Runde 3:** Lässt sich `ids/` nicht beschreiben, kommt kein Push mehr (vorher 1), weil sich kein Eintrag übernehmen lässt.
 - **Keine Cron-Wache in der HQ:** Der Hook deckt den Fall deterministisch und ohne Tokens ab. Eine Wache alle 2 min hätte je Lauf einen Turn der HQ verbraucht.
 - **Tests:** Trockenlauf mit einem Stub für `notify.sh`, 16 Fälle:
