@@ -90,6 +90,11 @@
       "title": "Arbeitsregeln laden",
       "description": "Gemeinsame Arbeitsregeln (Deutsch, Merge-Tor, Sprachrohr, Jetzt statt später) beim Sessionstart mitgeben. Aus nur, wenn sie anderswo stehen.",
       "default": true
+    },
+    "usage_repo": {
+      "type": "string",
+      "title": "Privates Repo für Verbrauchsberichte",
+      "description": "owner/repo (privat), in dessen Issue „usage-berichte“ jeder Rechner seinen 24-h-Bericht je Plugin-Version ablegt (PLUGIN-042). Leer = Berichte bleiben lokal."
     }
   }
 }

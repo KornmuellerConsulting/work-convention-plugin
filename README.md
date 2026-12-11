@@ -12,6 +12,8 @@ Ein Claude-Code-Plugin für das Kornmueller-Consulting-Empire (Justin + Patrick)
 
 **5. Prüftiefe nach Risiko.** 9 Subagents mit festem Modell, Prüfer nur lesend und mit begrenzten Zügen. Code, Skripte, Workflows und Agents prüft Opus, die Security mit `xhigh` – lokal wie auf GitHub. Sonnet nur für reine Doku- und Skill-Texte. → [docs/MODEL_ROUTING.md](docs/MODEL_ROUTING.md)
 
+**6. Messen statt raten.** 24 h nach jedem Plugin-Update misst `usage-bericht.sh` den Verbrauch ohne Modell-Tokens (je Modell, Haupt/Subagents, Agents, Skills, Δ zur Vorversion) und stellt die Auswertung der HQ Work-Plugin zu; Patricks Bericht kommt privat dazu.
+
 ## Installieren
 ```bash
 claude plugin marketplace add KornmuellerConsulting/work-convention-plugin

@@ -104,6 +104,47 @@ enthaelt "hq: Titel bei neuem Ticket im selben Zug (PLUGIN-043)" "im selben Zug 
 enthaelt "hq: Titel aller Unter-Sessions bei Prefix-Wechsel" "Wechselt das Ticket-Prefix, zieht sie die Titel aller Unter-Sessions nach" "$HQS"
 erwarte "hq: höchstens 42 Zeilen" ja "$([ "$(wc -l <<<"$HQS")" -le 42 ] && echo ja || echo nein)"
 
+echo "— usage-bericht.sh (PLUGIN-042, synthetische Transkripte)"
+isot() { date -u -r "$1" +%FT%TZ 2>/dev/null || date -u -d "@$1" +%FT%TZ; }
+zeile() { jq -nc --arg t "$(isot "$1")" --arg id "$2" --arg m "$3" --argjson i "$4" --argjson o "$5" --argjson r "$6" --argjson w "$7" \
+  '{type:"assistant",timestamp:$t,message:{id:$id,model:$m,usage:{input_tokens:$i,output_tokens:$o,cache_read_input_tokens:$r,cache_creation_input_tokens:$w},content:[]}}'; }
+N0=$(date +%s); T0=$((N0 - 3 * 86400)); T1=$((N0 - 2 * 86400))
+welt() {   # <usage-home>: zwei Versionen, Hauptsession + Subagent
+  mkdir -p "$1/projects/p/s1/subagents"
+  { zeile $((T0 + 3600)) a claude-opus-5-5 10 20 100 50; zeile $((T0 + 3601)) a claude-opus-5-5 10 20 100 50
+    zeile $((T1 + 3600)) b claude-opus-5-5 20 40 200 100; zeile $((T1 + 7200)) c claude-sonnet-5-5 5 5 5 5
+    jq -nc --arg t "$(isot $((T1 + 3700)))" '{type:"assistant",timestamp:$t,message:{id:"sk",content:[{type:"tool_use",name:"Skill",input:{skill:"work-convention:fertig"}}]}}'
+  } > "$1/projects/p/s1.jsonl"
+  zeile $((T1 + 4000)) d claude-haiku-5-5 1 2 3 4 > "$1/projects/p/s1/subagents/agent-x.jsonl"; echo '{"agentType":"abnahme"}' > "$1/projects/p/s1/subagents/agent-x.meta.json"; }
+ub() { local h="$1" now="$2"; shift 2; env USAGE_HOME="$h" USAGE_NOW="$now" USAGE_VERSION=1.1.0 USAGE_VERSIONEN="$T0 1.0.0
+$T1 1.1.0" USAGE_KANAL_DATEI="$h/kanal.jsonl" CLAUDE_PLUGIN_OPTION_OPERATOR="${OPX:-justin}" "$@" bash "$ROOT/scripts/usage-bericht.sh" auto; }
+PATB='{"art":"bericht","version":"1.1.0","operator":"patrick","claude_code":"2.1.300","erstellt":1,"fenster":{"start":"x","ende":"y","stunden":24},"sessions":0,"gesamt":{"input":0,"output":0,"cache_read":0,"cache_write":0},"haupt":{"input":0,"output":0,"cache_read":0,"cache_write":0},"subagents":{"input":0,"output":0,"cache_read":0,"cache_write":0},"modelle":{},"agents":{},"skills":{}}'
+UH="$TMP/uh1"; welt "$UH"; ub "$UH" $((T1 + 3600)); erwarte "zu früh (<24 h): kein Bericht" nein "$([ -f "$UH/work-convention/usage/1.1.0-justin.json" ] && echo ja || echo nein)"
+ub "$UH" "$N0"; B="$UH/work-convention/usage/1.1.0-justin.json"
+erwarte "Bericht nach 24 h, Version und Operator" "1.1.0 justin" "$(jq -r '.version + " " + .operator' "$B")"
+erwarte "input gesamt/haupt/subagents (entdoppelt)" "26 25 1" "$(jq -r '"\(.gesamt.input) \(.haupt.input) \(.subagents.input)"' "$B")"
+erwarte "Agent und Skill erkannt" "abnahme 1" "$(jq -r '"\(.agents | keys[0]) \(.skills["work-convention:fertig"])"' "$B")"
+erwarte "Vorversion gemessen, Doppelzeile nur einmal" 10 "$(jq -r .gesamt.input "$UH/work-convention/usage/1.0.0-justin.json")"
+enthaelt "Delta zur Vorversion in der Tabelle" "Δ je h zu v1.0.0" "$(cat "$UH/work-convention/usage/1.1.0-justin.md")"
+enthaelt "Justin allein: Auswertung, Patrick steht aus" "Patricks Bericht zu v1.1.0 steht noch aus" "$(cat "$UH/work-convention/usage/postausgang/auswertung-1.1.0.md")"
+enthaelt "Bericht privat gesendet" '"operator":"justin"' "$(cat "$UH/kanal.jsonl")"
+ub "$UH" "$N0"; erwarte "genau einmal je Version" "auswertung-1.1.0.md" "$(ls "$UH/work-convention/usage/postausgang")"
+echo "$PATB" >> "$UH/kanal.jsonl"; ub "$UH" "$N0"
+enthaelt "Patrick danach: Nachtrag mit Gesamtsicht (0 Sessions zählt)" "Gesamt (Justin + Patrick)" "$(cat "$UH/work-convention/usage/postausgang/nachtrag-1.1.0.md" 2>/dev/null)"
+ub "$UH" $((N0 + 90000)); erwarte "kein Hinweis nach geliefertem Bericht" nein "$([ -f "$UH/work-convention/usage/postausgang/hinweis-1.1.0.md" ] && echo ja || echo nein)"
+UH="$TMP/uh2"; welt "$UH"; echo "$PATB" > "$UH/kanal.jsonl"; ub "$UH" "$N0"
+enthaelt "Patrick davor: in der ersten Meldung" "patrick · v1.1.0" "$(cat "$UH/work-convention/usage/postausgang/auswertung-1.1.0.md")"
+ub "$UH" "$N0"; erwarte "Patrick davor: kein Nachtrag" "auswertung-1.1.0.md" "$(ls "$UH/work-convention/usage/postausgang")"
+UH="$TMP/uh3"; welt "$UH"; echo '{"art":"installiert","version":"1.0.0","operator":"patrick","zeit":1}' > "$UH/kanal.jsonl"; ub "$UH" "$N0"; ub "$UH" $((N0 + 90000))
+enthaelt "Patrick fehlt: Hinweis mit seiner Version" "Bei Patrick installiert: 1.0.0" "$(cat "$UH/work-convention/usage/postausgang/hinweis-1.1.0.md" 2>/dev/null)"
+ub "$UH" $((N0 + 99000)); erwarte "Hinweis nur einmal" 2 "$(ls "$UH/work-convention/usage/postausgang" | wc -l | tr -d ' ')"
+UH="$TMP/uh4"; welt "$UH"; OPX=patrick ub "$UH" "$N0"
+enthaelt "Patricks Rechner: Bericht gesendet, Zeile für den Sessionstart" "an Justin gesendet" "$(cat "$UH/work-convention/usage/postausgang/bericht-1.1.0.md")"
+HQD="$TMP/hqwp"; mkdir -p "$HQD"; echo "# HQ Work-Plugin" > "$HQD/HQ.md"; UH="$TMP/uh1"
+EIN='{"cwd":"'"$APP"'"}'; erwarte "Zustellung: fremde Session still" "" "$(printf '%s' "$EIN" | USAGE_HOME="$UH" bash "$H/usage-meldung.sh")"
+EIN='{"cwd":"'"$HQD"'"}'; enthaelt "Zustellung an die HQ Work-Plugin" "Auswertung Work-Plugin v1.1.0" "$(printf '%s' "$EIN" | USAGE_HOME="$UH" bash "$H/usage-meldung.sh")"
+erwarte "danach Postausgang leer (einmalig)" "" "$(ls "$UH/work-convention/usage/postausgang")"
+
 echo "— hooks.json"
 J="$H/hooks.json"
 erwarte "JSON gültig" 0 "$(jq . "$J" >/dev/null 2>&1; echo $?)"

@@ -19,7 +19,11 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **Teil D – Prüfer schlank, Prüftiefe nach Risiko:** `abnahme` (Opus/high) und `security-reviewer` (Opus/xhigh) nur lesend mit `maxTurns`; im Workflow Opus für Code, Security mit `xhigh`, Sonnet nur für Doku/Skills. `reviewer` nur lesend. `disable-model-invocation` für hq, uebergabe, aufraeumen, escalate.
 - **Teil E – Beweise:** Eval-Suite `plugins/work-convention/evals/` (4 Fälle, Ablation gegen die Baseline ohne Plugin), neue Hook-Tests (53), Tor-Tests (23).
 
-**Größe:** Hooks + Skills + Skripte 3918 → 1260 Zeilen (32 %). Immer geladen je Session ~2.797 → ~2.258 Tokens (`claude plugin details`), Regelblock 1005 → 771 Bytes, hq-Skill beim Aufruf ~11,3k → ~1,4k Tokens.
+- **Nachträge der HQ (11.12. abends):** Prüftiefe nach Risiko – Code, Skripte, Workflows, Agents prüft Opus, Security mit `xhigh` (lokal und im Workflow), Sonnet nur für reine Doku/Skills; der Angriffstest sichert Modell, Denkstufe und Lese-Rechte der Prüfer. Healthcheck prüft die Rechte des Session-Tokens (Scopes, Probe ohne Wirkung auf Status- und Admin-Recht), auch für Patricks Rechner.
+- **PLUGIN-043:** hq-Skill – bekommt eine Unter-Session ein neues Ticket, setzt die HQ im selben Zug ihren Titel auf „<TICKET>: <Kurzbeschreibung>“; bei Prefix-Wechsel alle Titel.
+- **PLUGIN-042:** `scripts/usage-bericht.sh` misst 24 h nach jedem Plugin-Update den Verbrauch ohne Modell-Tokens (Transkripte: je Modell input/output/cache-read/cache-write, Haupt/Subagents, Agents, Skill-Aufrufe, Δ je Stunde zur Vorversion), einmal je Version, mit Operator, Fenster und Claude-Code-Version. Transport zwischen den Rechnern privat (Issue „usage-berichte“ in `usage_repo`). Die HQ Work-Plugin bekommt genau eine Auswertung je Version 24 h nach Justins Update, dazu höchstens einen Nachtrag mit Patricks Zahlen oder einen Hinweis, wenn sein Bericht fehlt; Zustellung über `usage-meldung.sh` (UserPromptSubmit, sonst still), ohne HQ eine Zeile beim Sessionstart. Echter Lauf über 24 h: 29 s, 116 Sessions.
+
+**Größe:** Hooks + Skills + Skripte 3918 → 1398 Zeilen (36 %; ohne die Nachträge PLUGIN-042/043 1260 = 32 %). Immer geladen je Session ~2.797 → ~2.258 Tokens (`claude plugin details`), Regelblock 1005 → 771 Bytes, hq-Skill beim Aufruf ~11,3k → ~1,4k Tokens.
 
 ### Schutz vorher → nachher
 | Schutz in v2.10.4 | in v3.0.0 | Bewertung |

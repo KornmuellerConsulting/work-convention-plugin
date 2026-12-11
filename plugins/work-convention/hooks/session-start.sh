@@ -44,4 +44,17 @@ if [ "$QUELLE" = compact ]; then
 fi
 
 [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && bash "$CLAUDE_PLUGIN_ROOT/hooks/git-hook.sh" sichern "$P" >/dev/null 2>&1
+
+# 5. Verbrauchsbericht je Version (PLUGIN-042): höchstens alle 6 h abgekoppelt prüfen; ohne aktive
+#    HQ Work-Plugin (48 h nicht gesehen, z. B. bei Patrick) erscheint der Postausgang hier als eine Zeile.
+U="$HOME/.claude/work-convention/usage"; mkdir -p "$U/postausgang" "$U/zugestellt" 2>/dev/null
+if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ -z "$(find "$U/letzter-lauf" -mmin -360 2>/dev/null)" ]; then
+  touch "$U/letzter-lauf"
+  nohup bash "$CLAUDE_PLUGIN_ROOT/scripts/usage-bericht.sh" auto </dev/null >/dev/null 2>&1 &
+fi
+if [ -z "$(find "$U/hq-gesehen" -mmin -2880 2>/dev/null)" ]; then
+  for f in "$U/postausgang/"*.md; do [ -f "$f" ] || continue
+    echo "📊 $(head -1 "$f" | cut -c1-160) – Details: $U/zugestellt/$(basename "$f")"; mv "$f" "$U/zugestellt/"
+  done
+fi
 exit 0
