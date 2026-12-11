@@ -7,6 +7,15 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.3] — 2026-12-11
+
+> **Abnahme in der bauenden Session (PLUGIN-024).** Justin, 11.12.2026: „Diese Session, die was gebaut hat, schickt halt dann diese zwei Agenten los. Und das bleibt alles in der jeweiligen Session.“
+
+### Changed
+- `skills/abnahme`, `skills/fertig`, `skills/hq`, `docs/MERGE_TOR.md`: Die **bauende Session** startet Abnahme (`work-convention:abnahme`) und Security-Review (`work-convention:security-reviewer`) selbst, im Hintergrund, jeden Agenten in einem eigenen Scratch-Ordner. Sie bessert Befunde nach und speichert Urteil und Status. Der Security-Agent läuft jetzt immer parallel, nicht nur bei riskanten Stellen.
+- Freigabe und Merge bleiben im eigenen Projekt: in der bauenden Session, wenn sie direkt für den Menschen arbeitet, sonst bei der HQ dieses Projekts, nie in einer fremden HQ. Bisher nahm die HQ selbst ab, und Unter-Sessions öffneten nur den PR.
+- Test: Die neuen Textstellen stehen in allen vier Dateien, die alte Formulierung steht nirgends mehr in Skills, Agents, Regeln, Doku, Vorlagen und CLAUDE.md.
+
 ## [2.10.1] — 2026-12-10
 
 > **HQ-Wechsel: nur noch die Nachricht des Menschen stößt an, Sicherung und Aufräumen gehärtet (PLUGIN-022).** Live-Test 2.10.0: Der Turn des Menschen lief komplett durch (Wechsel, Pin, Archiv, Aufräumen). Ein `<side-sessions-event>`-Turn bekam den Anstoß zwar am Turn-Anfang, die App lehnte `start_session` dort aber ab. Die Ausnahme gilt nur direkt nach einem Turn des Menschen.

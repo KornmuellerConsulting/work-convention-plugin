@@ -5,12 +5,12 @@
 ## Ablauf
 1. **Ticket mit Akzeptanzkriterien** (`/ticket` – Pflicht, 2–6 prüfbare Punkte). Claude schreibt sie immer selbst ins Ticket und zeigt sie; der Mensch widerspricht nur, wenn etwas nicht passt.
 2. **Bauen** in einer (Unter-)Session, Beleg mit dem `tester`, PR über `/fertig`.
-3. **Abnahme** `/abnahme <pr>` – in HQ-Projekten durch die **HQ**:
+3. **Abnahme** `/abnahme <pr>` – durch die **bauende Session**, Agenten `abnahme` und `security-reviewer` parallel im Hintergrund, jeder in eigenem Scratch-Ordner; Befunde bessert sie selbst nach:
    - Agent `abnahme` (Opus, ändert keinen Code) prüft jedes Kriterium gegen Diff und Belege, lässt die Tests selbst laufen, prüft CI, Scope-Drift und die Ehrlichkeit von „getestet / nicht getestet“.
-   - Bei riskanten Stellen vorher `security-reviewer`; fehlt ein Beleg, vorher `tester`.
+   - Fehlt ein Beleg, vorher `tester`.
    - Urteil gilt nur für den **aktuellen Commit**: `~/.claude/work-convention/abnahme/<owner>__<repo>/<sha>.json` (zentral, klein geschrieben) **und** `<git-common-dir>/abnahme/<sha>.json` (nicht im Repo), wenn die Session im Repo läuft.
    - GitHub-Commit-Status `abnahme` = success/failure.
-4. **Merge** durch die HQ bei BESTANDEN (bei Außenwirkung erst nach Freigabe; `<sha>.freigabe`). Bei NICHT BESTANDEN gehen die Befunde an die bauende Session zurück.
+4. **Freigabe und Merge** im eigenen Projekt: in der bauenden Session, wenn sie direkt für den Menschen arbeitet, sonst durch die HQ dieses Projekts, nie durch eine fremde HQ (bei Außenwirkung erst nach Freigabe; `<sha>.freigabe`).
 
 ## Erzwungen an zwei Stellen
 - **In Claude:** `pre-bash-guards.sh` blockt `gh pr merge`, solange für den Head-Commit kein BESTANDEN (und ggf. keine Freigabe) vorliegt **und** auf GitHub der Commit-Status `abnahme` nicht `success` ist. Neuer Push = neue Abnahme.
