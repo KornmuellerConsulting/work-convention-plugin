@@ -52,4 +52,4 @@ Nur lesen. Nichts ändern, nichts senden.
 - Keine Vermutungen. Was unklar ist, heißt „unklar“ und bekommt die Quelle, die fehlt.
 - Widersprechen sich HQ.md und git/gh, gilt git/gh. Den Widerspruch nennen.
 - PR mit roter CI oder Konflikt → „Blockiert“.
-- „Nur du“ ist nur, was wirklich nur der Mensch kann (Entscheidung, Login, Geld, Merge-OK, Versand nach außen).
+- „Nur du“ ist nur, was wirklich nur der Mensch kann (Entscheidung, Login, Geld, Ja vor dem Scharfschalten, z. B. erster Versand nach außen).

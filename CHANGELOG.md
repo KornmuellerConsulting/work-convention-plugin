@@ -9,7 +9,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [2.10.3] — 2026-12-11
 
-> **Sammel-PR: Agents auf Stand (PLUGIN-028), roter Security-Befund ohne Ja des Menschen (PLUGIN-030), Abnahme ohne HQ (PLUGIN-031).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
+> **Sammel-PR: Agents auf Stand (PLUGIN-028), roter Security-Befund ohne Ja des Menschen (PLUGIN-030), Abnahme ohne HQ (PLUGIN-031), bestandene Abnahme ist das Ja zum Merge (PLUGIN-032).** Opus bleibt Hauptmodell, Token-Sparen läuft über Delegation an Sonnet-Agents, nicht über das schwächste Modell.
 
 ### Changed
 - **`reviewer`: `haiku` → `sonnet`** (Denkstufe bleibt `medium`). Der Haiku-Pin war für den 30-Minuten-Anstoß gedacht, den es seit v2.0 nicht mehr gibt. Der Agent läuft nur noch auf Abruf und soll Abweichungen vom Ticket gründlich finden.
@@ -36,6 +36,19 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
   - Der PLUGIN-024-Test auf „(nur die HQ, nie der Bauer)“ prüft jetzt „(die HQ; nie der Bauer im eigenen Kontext“.
   - 673/673 grün. Gegenprobe mit den Texten vor PLUGIN-031: die 2 Text-Tests rot (dazu der angepasste PLUGIN-024-Test), die 4 Tests an der Wache grün, weil sie schon richtig war.
 - **Nicht getestet:** ein echter Ablauf in einer Einzelsession (Subagenten starten, Urteil speichern, mergen).
+
+### Changed: Die bestandene Abnahme ist das Ja zum Merge (PLUGIN-032)
+- **Regel von Justin (11.12.2026, „Ja, mit Grenze“, gilt für Justin und Patrick):** Eine bestandene Abnahme, plus bestandene Security, wo sie nötig ist, **ist** das Ja zum Merge. Das gilt auch für Hooks, Skills, Agents und Skripte des Work-Plugins und für Prod-Code. Ein Ja des Menschen braucht es nur noch **vor dem Scharfschalten** von etwas, das unumkehrbar nach außen wirkt: dem ersten echten Versand oder Post bzw. höheren Limits, echten Zahlungen oder Trades, einer Prod-Migration, die Daten unwiderruflich löscht oder umschreibt. Dazu kommt ein roter Security-Befund, der sich vor dem Merge nicht beheben lässt (PLUGIN-030). Begründung: Gemergter Code lässt sich zurücknehmen, eine verschickte Mail nicht.
+- **`freigabe_noetig`** setzt die Abnahme nur noch bei einem solchen unbehebbaren roten Befund. Was vor dem Scharfschalten ein Ja braucht, meldet sie als neues Feld **`scharfschalten_ja: [...]`**. Das blockt den Merge nicht.
+- **Merge-Wache:** Die Logik bleibt, wie sie ist: `freigabe_noetig` ohne `<sha>.freigabe` blockt, unbekannte Felder wie `scharfschalten_ja` sieht sie nicht. Meldetext und Kommentar nennen jetzt den unbehebbaren Security-Befund. `scripts/github-merge-tor.sh` und `merge-tor.awk` werten `freigabe_noetig` nicht aus.
+- **Regelblock:** „Ein Ja von <Mensch> nur vorm Scharfschalten (Versand, Zahlung, Löschen), danach klein starten.“ statt „Außenwirkung oder Prod: zusätzlich ein Ja …“. In der /gelernt-Zeile fällt „(Merge nach Ja)“ weg. Neutral 998 Bytes (Grenze 1000).
+- Geändert: `skills/abnahme` (Absatz oben, Schritte 8 und 9, neu „Scharfschalten“), `agents/abnahme` (Schritte 7 und 8, JSON-Feld), `agents/security-reviewer` (prüft Angreifbarkeit, nicht, ob etwas fachlich gewollt ist), `skills/fertig` (Beschreibung, Harte Regeln, Schritte 9 und 11), `skills/gelernt`, `skills/hq`, `skills/lagebild` („Merge-OK“ war dort noch als „nur der Mensch“ gelistet), `docs/MERGE_TOR.md`, `docs/HOOKS.md`.
+- **Getestet:**
+  - 3 Tests an der Wache: `scharfschalten_ja` gesetzt → erlaubt; unbehebbarer Befund ohne Ja → geblockt mit neuer Meldung; mit `<sha>.freigabe` → erlaubt.
+  - 4 Text-Tests, darunter „alte Merge-Ja-Regel nirgends mehr“ in Regelblock, Skills, Agents und Doku.
+  - 6 Alt-Tests auf den neuen Wortlaut umgestellt (v2.8 Operator/gelernt/Lernregel, v2.8.1 Plugin-PRs, v2.10.3 Regeltext und Außenwirkung → Scharfschalten).
+  - 680/680 grün. Gegenprobe mit den Texten und der Wache vor PLUGIN-032: 11 rot. Die zwei „erlaubt“-Tests an der Wache sind grün, die Logik blieb.
+- **Nicht dazu:** `~/.claude/CLAUDE.md` (macht die HQ) und das Ruleset auf GitHub.
 
 ## [2.10.2] — 2026-12-11
 
