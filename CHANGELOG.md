@@ -7,6 +7,20 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [2.10.5] — 2026-12-11
+
+### Behoben: Merge-Wache, `git grep -O` und andere git-Programmstarter (PLUGIN-035)
+- **Befund (Security #33, Runde 2):** `git grep -O'gh pr merge 7' x` war in 2.10.3 und 2.10.4 frei und startete den Merge in bash, zsh und der Claude-Code-zsh: `git grep` öffnet die Trefferdateien mit dem Programm aus `-O`. Der Leser sah `-Ogh` als ein Wort, also weder `gh` noch eine Erwähnung. Nur die Form über `sh -c` blockte.
+- **Regel A, blockt immer (auch ohne Erwähnung):** `git grep` mit `-O`, `-O<cmd>`, gebündelt (`-iO…`), `--open-files-in-pager[=…]` und Abkürzungen (`--op=…`). Das gilt auch hinter `git -C`/`-c`/`--no-pager`, hinter `env`/`command`/`xargs`, bei einem Alias aus `-c alias.*` und bei einem Unterbefehl als Variable. Dafür liest die Wache jetzt jeden Befehl mit dem Wort `git`, nicht mehr nur Befehle mit `gh` oder `merge`.
+- **Regel B, blockt mit „gh … pr“ im Befehl (auch angeklebt):** git mit einer Option, die ein Programm startet. Gemeint sind `-c`/`--config-env`, `GIT_*=`/`PAGER=`/`EDITOR=` davor, `-x…`, `--exec…`, `--extcmd…`, `--ext-diff`, `--output`, `--tool` sowie die Unterbefehle `difftool`, `mergetool`, `bisect`, `submodule`, `rebase`, `filter-branch`, `config` und `send-email`.
+- **Geprüft, was ein Programm startet** (bash 3.2, Stub): `grep -O`/`--open-files-in-pager`/`--op=`/`-iO`, `-c diff.external`, `-c alias.z='!…'`, `-c alias.g=grep g -O…`, `-c core.fsmonitor`, `-c gpg.program`, `difftool -x`/`--extcmd`, `bisect run`, `GIT_EXTERNAL_DIFF=`. Die Formen mit eigenem Wort blockte schon der Leser. Neu dicht sind die angeklebten (`-O'gh …'`, `-x'gh …'`, `-iO`).
+- **Getestet:**
+  - 11 Fälle als Block-Test und als Differenztest. Sie mergen in bash, zsh und zsh mit Snapshot im Mini-Repo mit Treffer, die Wache blockt alle.
+  - 5 weitere Block-Tests und 9 Positivfälle (normale git-Befehle, auch `git merge`, `git grep -o`, `git log -O<datei>`, `-c user.name`).
+  - Gegenprobe mit 2.10.4: 12 rot.
+  - Repro-Lauf über 1188 Fälle (alle Ordner bis security-33-f947d9b und abnahme-33-f947d9b) mit rg und Snapshot: 0 Durchlässe.
+- **Nicht dazu:** K1 (Herkunft der Session), Befehle nur aus Here-Doc oder Umleitung, Aliase aus dem Snapshot, Ausführung über vorher geschriebene git-Konfiguration.
+
 ## [2.10.4] — 2026-12-11
 
 ### Changed: Texte zu Freigabe und Herkunft geschärft (PLUGIN-034)

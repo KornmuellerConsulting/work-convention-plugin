@@ -15,6 +15,10 @@
 #              Variable statt gh, Alias, Text, Kommentar, Here-Doc …)
 #   POSITIV  1 = der ganze Befehl erfüllt die Positivliste (PLUGIN-033): Eine
 #              Erwähnung darin ist bloßer Text und darf frei sein.
+#   GITEXEC  1 = git grep mit Pager-Option (-O…, --open-files-in-pager…): startet ein
+#              beliebiges Programm, blockt immer. 2 = git mit einer Option, die ein
+#              Programm startet (-c, -x, --exec, difftool, bisect run …), und „gh … pr“
+#              im Befehl, auch angeklebt (-x'gh pr …'). (PLUGIN-035)
 #   für den (ersten) Merge-Teilbefehl:
 #   M_DEPTH M_SEP UNSAFE GLOB FDR ASSIGN_OTHER GHREPO GHREPO_F PR PR_F REPO REPO_F
 #   MATCH MATCH_F AUTO ADMIN DISABLE_AUTO ERW STRENG CD=<flags>\t<ziel>
@@ -360,6 +364,7 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
       }
       continue
     }
+    for (k = 1; k <= C_nw[c]; k++) if (CF[c, k] !~ /[$g]/ && wortname(CW[c, k]) == "git") gitscan(c, k)
     na = nassign(c); w0 = na + 1
     if (w0 > C_nw[c]) continue
     # v2.6.1: Rechenauswertung und Shells, die Text neu einlesen. Das Befehlswort
@@ -424,6 +429,7 @@ function analyse(   c, na, w0, km, k, t, f, p, ch, name, val, vf, hasval, dd, m,
   if ((RD_OFFEN || S ~ /<[0-9]*-[0-9]*>/) && (HASMERGE || HASGH)) MENTION = 1
   print "UNTERM=" UNTERM; print "MERGES=" MERGES; print "MENTION=" MENTION
   print "POSITIV=" positiv()
+  print "GITEXEC=" (GITEXEC ? 1 : ((GITPROG && (HASGH || T ~ /gh[ \t]+pr[ \t]/)) ? 2 : 0))
   if (m) {
     print "M_DEPTH=" C_depth[m]; print "M_SEP=" C_sep[m]; print "FDR=" C_fdr[m]
     UNSAFE = 0; GLOB = 0; ASSIGN_OTHER = 0; GHREPO = ""; GHREPO_F = ""
@@ -648,4 +654,34 @@ function positiv(   i, ch, j, t, rest, hd, start) {
   }
   if (hd != "") return 0
   return pv_end()
+}
+
+# ---------- git mit Programmstartern (PLUGIN-035) ----------------------------
+# git c ab Wort k0: globale Optionen überspringen, Unterbefehl bestimmen, dann
+#  - GITEXEC = 1 bei git grep (oder Alias/unklarem Unterbefehl) mit -O…/--op…
+#    (--open-files-in-pager, auch abgekürzt und gebündelt wie -iO…),
+#  - GITPROG = 1 bei Optionen, die ein Programm starten: -c/--config-env (core.pager,
+#    diff.external, alias.*, core.fsmonitor, gpg.program …), Zuweisungen GIT_*=/PAGER=
+#    davor, -x…/--exec…/--extcmd…/--ext-diff/--output/--tool, Unterbefehle difftool,
+#    mergetool, bisect, submodule, rebase, filter-branch, config, send-email.
+function gitscan(c, k0,   k, w, sub1, alias, unk, grepish) {
+  sub1 = ""; alias = 0; unk = 0
+  for (k = 1; k < k0; k++) if (CW[c, k] ~ /^(GIT_[A-Z_]+|PAGER|EDITOR|VISUAL|LESSOPEN|LESS)=/) GITPROG = 1
+  for (k = k0 + 1; k <= C_nw[c]; k++) {
+    w = CW[c, k]
+    if (w ~ /^(-C|--git-dir|--work-tree|--namespace|--exec-path|--super-prefix)$/) { k++; continue }
+    if (w == "-c" || w == "--config-env") { GITPROG = 1; if (CW[c, k + 1] ~ /^alias\./) alias = 1; k++; continue }
+    if (w ~ /^(-c.|--config-env=)/) { GITPROG = 1; if (w ~ /alias\./) alias = 1; continue }
+    if (w ~ /^-/) continue
+    sub1 = w; if (CF[c, k] ~ /[$g]/) unk = 1
+    break
+  }
+  if (sub1 == "") return
+  grepish = (sub1 == "grep" || alias || unk)
+  if (sub1 ~ /^(difftool|mergetool|bisect|submodule|rebase|filter-branch|config|send-email|instaweb|daemon)$/) GITPROG = 1
+  for (k = k + 1; k <= C_nw[c]; k++) {
+    w = CW[c, k]
+    if (grepish && (w ~ /^-[A-Za-z0-9]*O/ || w ~ /^--op/)) GITEXEC = 1
+    if (w ~ /^-[A-Za-z0-9]*x/ || w ~ /^--(ex|tool|output|upload-pack|receive-pack)/) GITPROG = 1
+  }
 }

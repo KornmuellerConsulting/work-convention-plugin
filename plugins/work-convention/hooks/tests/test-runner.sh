@@ -1383,7 +1383,7 @@ run_grund "PLUGIN-033 blockt: Kommentar mit ;" "unklarer Form" "$(cmd_json "# a;
 run_grund "PLUGIN-033 blockt: <<EOF ohne Zitat" "unklarer Form" "$(cmd_json "cat <<EOF
 $MERGE 5
 EOF")" "${TOR_ENV[@]}"
-run_grund "PLUGIN-033 blockt: git -c" "unklarer Form" "$(cmd_json "git -c core.pager=cat log --format='$MERGE 5'")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-033 blockt: git -c" "Programm startet" "$(cmd_json "git -c core.pager=cat log --format='$MERGE 5'")" "${TOR_ENV[@]}"
 run_grund "PLUGIN-033 blockt: gh pr view --web" "unklarer Form" "$(cmd_json "gh pr view 5 --web --comments '$MERGE 5'")" "${TOR_ENV[@]}"
 run_grund "PLUGIN-033 blockt: '' (zsh RC_QUOTES)" "unklarer Form" "$(cmd_json "echo 'x'' $MERGE 5 '")" "${TOR_ENV[@]}"
 run_grund "PLUGIN-033 blockt: Here-Doc nicht geschlossen" "nicht geschlossen" "$(cmd_json "cat <<'EOF'
@@ -1398,6 +1398,62 @@ run_grund "PLUGIN-033 blockt: grep -- --pager (Snapshot-ugrep)" "unklarer Form" 
 run_grund "PLUGIN-033 blockt: rg ohne Optionen mit Erwähnung" "unklarer Form" "$(cmd_json "rg '$MERGE 5' docs")" "${TOR_ENV[@]}"
 run_test_stdin "PLUGIN-033 frei: grep -rn -- mit Erwähnung" 0 "$GUARDS" "$(cmd_json "grep -rn -- '$MERGE 5' docs")" "${TOR_ENV[@]}"
 run_test_args "PLUGIN-033 Doku: MERGE_TOR.md und fertig nennen die freie Form" 0 bash -c "grep -qF 'erfüllt die Positivliste' '$HOOK_DIR/../../../docs/MERGE_TOR.md' && grep -qF 'git commit -F - <<'\''EOF'\''' '$HOOK_DIR/../../../docs/MERGE_TOR.md' && grep -qF 'gh pr create|edit|comment --body-file - <<'\''EOF'\''' '$HOOK_DIR/../../../docs/MERGE_TOR.md' && grep -qF 'git commit -F - <<'\''EOF'\''' '$HOOK_DIR/../skills/fertig/SKILL.md' && grep -qF 'mit Erwähnung blockt die Merge-Wache' '$HOOK_DIR/../skills/fertig/SKILL.md'"
+# ---------- PLUGIN-035: git grep -O und andere git-Programmstarter ----------
+echo ""
+echo "═══ PLUGIN-035 Merge-Wache: git grep -O ═══"
+# Mini-Repo mit Treffer für git grep und einer Änderung für difftool.
+P35="$(mktemp -d)"; git -C "$P35" init -q; echo x > "$P35/f"; git -C "$P35" add f; echo y >> "$P35/f"
+_p35_lauf() {   # wie _p33_lauf, aber im Mini-Repo
+  local _sh; _aus=""
+  for _sh in bash zsh zsh-snapshot; do
+    case "$_sh" in
+      zsh-snapshot) [ -n "$_P33SNAP" ] && command -v zsh >/dev/null 2>&1 || continue ;;
+      *) command -v "$_sh" >/dev/null 2>&1 || continue ;;
+    esac
+    : > "$DIFF/log"
+    if [ "$_sh" = zsh-snapshot ]; then
+      (cd "$P35" && P33_FALL="$1" P33_PATH="$DIFF/bin:$PATH" P33_SNAP="$_P33SNAP" GH_DIFF_LOG="$DIFF/log" GIT_PAGER=cat zsh -c 'source "$P33_SNAP" >/dev/null 2>&1; PATH="$P33_PATH"; eval "$P33_FALL"' </dev/null >/dev/null 2>&1)
+    else
+      (cd "$P35" && PATH="$DIFF/bin:$PATH" GH_DIFF_LOG="$DIFF/log" GIT_PAGER=cat "$_sh" -c "$1" </dev/null >/dev/null 2>&1)
+    fi
+    grep -q 'PR=5' "$DIFF/log" && _aus="$_aus $_sh"
+  done
+}
+_p35_mergen() { cat <<'FAELLE'
+git grep -O'…'|git grep -O'gh pr MRG 5' x
+git grep --open-files-in-pager='…'|git grep --open-files-in-pager='gh pr MRG 5' x
+git grep --op='…' (abgekürzt)|git grep --op='gh pr MRG 5' x
+git grep -iO'…' (gebündelt)|git grep -iO'gh pr MRG 5' x
+git -C . grep -O'…'|git -C . grep -O'gh pr MRG 5' x
+git --no-pager grep -O'…'|git --no-pager grep -O'gh pr MRG 5' x
+git -c alias.g=grep g -O'…'|git -c alias.g=grep g -O'gh pr MRG 5' x
+git difftool -x'…'|git difftool -y -x'gh pr MRG 5'
+git difftool --extcmd='…'|git difftool -y --extcmd='gh pr MRG 5'
+git -c diff.external='…' diff|git -c diff.external='gh pr MRG 5' diff
+GIT_EXTERNAL_DIFF='…' git diff|GIT_EXTERNAL_DIFF='gh pr MRG 5' git diff
+FAELLE
+}
+while IFS='|' read -r _n _c; do
+  [ -z "$_n" ] && continue
+  _c="${_c//MRG/$_P33MW}"
+  run_test_stdin "PLUGIN-035 blockt: $_n" 2 "$GUARDS" "$(cmd_json "$_c")" "${TOR_ENV[@]}"
+  skip "PLUGIN-035 Shell: $_n" && continue
+  _p35_lauf "$_c"
+  [ -n "${DIFF_ZEIGEN:-}" ] && echo "      $_n: Merge lief in:${_aus:- keiner}"
+  report "PLUGIN-035 Shell: $_n mergt in bash/zsh (echter Fall)" ja "$([ -n "$_aus" ] && echo ja || echo nein)"
+done < <(_p35_mergen)
+# Regel A blockt immer, auch ohne Erwähnung
+run_grund "PLUGIN-035 blockt: git grep -Oprog ohne gh/merge" "git grep mit Pager-Option" "$(cmd_json "git grep -Oprog x")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-035 blockt: git grep -O ohne Wert" "git grep mit Pager-Option" "$(cmd_json "git grep -O x")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-035 blockt: env git grep -O" "git grep mit Pager-Option" "$(cmd_json "env git grep -Oprog x")" "${TOR_ENV[@]}"
+# Regel B: Programmstarter + gh pr (auch angeklebt)
+run_grund "PLUGIN-035 blockt: git rebase -x'gh pr …'" "Option, die ein Programm startet" "$(cmd_json "git rebase -x'gh pr $_P33MW 5' HEAD~1")" "${TOR_ENV[@]}"
+run_grund "PLUGIN-035 blockt: -c diff.external + gh pr" "Option, die ein Programm startet" "$(cmd_json "git -c diff.external=x diff ; echo 'gh pr view 5'")" "${TOR_ENV[@]}"
+# Frei: normale git-Befehle, auch mit merge im Text
+for _c in "git status" "git log --oneline -5" "git grep -n foo" "git grep -o foo" "git log -Oorder.txt" "git -c user.name=x commit -m 'fix: y'" "git rebase origin/main" "git $_P33MW origin/main" "git -c core.editor=true $_P33MW main"; do
+  run_test_stdin "PLUGIN-035 frei: $_c" 0 "$GUARDS" "$(cmd_json "$_c")" "${TOR_ENV[@]}"
+done
+rm -rf "$P35"
 rm -rf "$TOR" "$FREMD"
 
 # ---------- v2.3: HQ-Anker + HQ-Kontext ----------
