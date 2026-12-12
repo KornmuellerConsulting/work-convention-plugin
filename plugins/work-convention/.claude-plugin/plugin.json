@@ -1,7 +1,7 @@
 {
   "name": "work-convention",
   "description": "Arbeitskonventionen für Kornmueller Consulting: Merge-Tor auf GitHub, fail-closed Guards, HQ.md als Gedächtnis, model-gepinnte Subagents, Eval-Suite – schlank und belegt.",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "author": {
     "name": "Kornmueller Consulting",
     "url": "https://github.com/KornmuellerConsulting"

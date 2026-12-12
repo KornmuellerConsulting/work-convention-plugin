@@ -61,4 +61,4 @@ Beide gleichberechtigt und Admin in Plugin- und Apps-Repo. Wer an einem Rechner 
 - ❌ Kein `npm run build` – das Repo verteilt nur Konventionen.
 
 ## Aktuelle Version
-**v3.0.0** (2026-12-11, MIGRATE-026): Merge-Tor auf GitHub, alte Wache nur noch als Übergang, HQ ohne Wechsel, Prüftiefe nach Risiko (Code: Opus, Security xhigh), Eval-Suite. Details und Historie: [CHANGELOG.md](CHANGELOG.md), Arbeitsweise: [docs/WORKING_AGREEMENT.md](docs/WORKING_AGREEMENT.md).
+**v3.0.1** (2026-12-12, PLUGIN-044): Härtung gegen fremde Repos (Symlinks im Zustand, migration.lock, active-ticket.txt), Solver-Aktivierung ohne Expansion, Ruleset-Probelauf zeigt Bypass. Davor **v3.0.0** (2026-12-11, MIGRATE-026): Merge-Tor auf GitHub, alte Wache nur noch als Übergang, HQ ohne Wechsel, Prüftiefe nach Risiko (Code: Opus, Security xhigh), Eval-Suite. Details und Historie: [CHANGELOG.md](CHANGELOG.md), Arbeitsweise: [docs/WORKING_AGREEMENT.md](docs/WORKING_AGREEMENT.md).

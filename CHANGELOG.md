@@ -7,6 +7,17 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [3.0.1] — 2026-12-12
+
+### Fixed: Härtung aus dem Security-Abschluss von #37 (PLUGIN-044)
+- **KANN-A** `guards.sh`: `migration.lock` wird erst auf Symlink geprüft, dann gelesen; der Inhalt geht gekürzt und gefiltert (`head -c 40`, nur `[:alnum:]_.-`) in die Meldung. Ein fremdes Repo kann so keine Dateiinhalte (z. B. AWS-Keys) mehr ins Transkript holen.
+- **KANN-B** `guards.sh`, `post-tool-state.sh`: Ist `.claude`, `.claude/state` oder `eskalation/` ein Symlink, wird nichts geschrieben; der Migrations-Slot blockt, ein Solver-Flag zählt nicht.
+- **KANN-C** `session-start.sh`: `active-ticket.txt` nur als echte Datei und nur in der Form `^[A-Z][A-Z0-9]*-[0-9]+$`.
+- **KANN-D** `github-merge-tor.sh`: Der Probelauf zeigt `bypass_actors` und warnt bei `bypass_mode: always`. Direkt-Commits zählen nur auf der first-parent-Kette (Merges ohne Squash zählen nicht mehr; dieses Repo: 46 → 0).
+- **Solver:** `eskalation/<sid>.solver` als Symlink zählt nicht. Die Aktivierung erlaubt keine Steuerzeichen und als einzige Expansion `${CLAUDE_PROJECT_DIR}` (kein `{…}`, `${…@P}`, `\`); Test „einzeilige Aktivierung mit Token im Argument → 2“.
+- `.env.example` ohne Leerzeile am Ende.
+- Nicht dazu: KANN-E (notify-Variablen, bleibt bis #38).
+
 ## [3.0.0] — 2026-12-11
 
 ### Umbau: schlank, beweisbar, nicht fälschbar (MIGRATE-026)
