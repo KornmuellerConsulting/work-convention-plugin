@@ -46,6 +46,7 @@ mut "Lauf bei edited"                $A "types: [opened, synchronize, reopened, 
 mut "Rechte-Modus fehlt"             $A '--permission-mode default --setting-sources user' '--setting-sources user'
 mut "Env nicht bereinigt"            $A 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"' 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "0"'
 mut "/proc lesbar"                   $A 'Read(//proc/**),' ''
+mut "ohne --restricted"               $A '--setting-sources user --restricted --tools' '--setting-sources user --tools'
 mut "MCP-Werkzeuge erlaubt"           $A '"mcp__*,Bash,' '"Bash,'
 mut "Schritt nach der Action"        $A "--model opus --effort xhigh --max-turns 30" "--model opus --effort xhigh --max-turns 30\n      - run: bash .github/abnahme/urteil.sh"
 mut "Urteil mit Geheimnis"           $A "    permissions: { contents: read }\n    outputs:\n      bestanden:" "    environment: abnahme\n    permissions: { contents: read }\n    outputs:\n      bestanden:"
