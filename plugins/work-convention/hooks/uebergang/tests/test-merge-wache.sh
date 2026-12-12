@@ -734,6 +734,7 @@ case "$art" in
       repos/Acme/Torrepo/contents/.github/workflows/abnahme.yml\?ref=main)
         [ "${GHT_KEIN_WF:-}" = 1 ] && { echo '{"message":"Not Found"}'; exit 1; }
         j='{"path":".github/workflows/abnahme.yml"}' ;;
+      repos/Acme/Torrepo/rules/branches/release) j='[]' ;;
       repos/Acme/Torrepo/rules/branches/main)
         j="[{\"type\":\"pull_request\"},{\"type\":\"required_status_checks\",\"parameters\":{\"required_status_checks\":[{\"context\":\"abnahme\",\"integration_id\":${GHT_IID:-15368}}]}}]" ;;
       *) exit 1 ;;
@@ -743,9 +744,9 @@ case "$art" in
 esac
 STUB
 chmod +x "$ZT/bin/gh"
-pr_json() {  # $1 = statusCheckRollup-JSON, $2 = isCrossRepository (true|false|null)
-  jq -nc --arg sha "$ZSHA" --argjson r "$1" --argjson x "${2:-false}" \
-    '{headRefOid:$sha, url:"https://github.com/Acme/Torrepo/pull/9", statusCheckRollup:$r, isCrossRepository:$x}'
+pr_json() {  # $1 = statusCheckRollup-JSON, $2 = isCrossRepository (true|false|null), $3 = Basis (Standard main)
+  jq -nc --arg sha "$ZSHA" --argjson r "$1" --argjson x "${2:-false}" --arg b "${3-main}" \
+    '{headRefOid:$sha, url:"https://github.com/Acme/Torrepo/pull/9", statusCheckRollup:$r, isCrossRepository:$x, baseRefName:$b}'
 }
 CR_OK='[{"__typename":"CheckRun","name":"abnahme","status":"COMPLETED","conclusion":"SUCCESS"}]'
 CR_LAEUFT='[{"__typename":"CheckRun","name":"abnahme","status":"IN_PROGRESS","conclusion":""}]'
@@ -755,7 +756,10 @@ ZT_ENV=(CLAUDE_PROJECT_DIR="$ZT" PATH="$ZT/bin:$PATH" HOME="$ZT/home")
 ZM="$MERGE 9 --merge --match-head-commit $ZSHA"
 
 run_test_stdin "v3.0 Übergang: Tor-Repo + Check-Run success ohne Urteil erlaubt" 0 "$GUARDS" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$CR_OK")"
-run_test_stdin "v3.0 Übergang: Tor-Repo + Status-Kontext success erlaubt" 0 "$GUARDS" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$SC_OK")"
+run_grund "v3.0 Übergang (K1): Tor-Repo, nur Status-Kontext (von Session setzbar) blockt" "Check-Run" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$SC_OK")"
+run_grund "v3.0 Übergang (K1): Basis release (kein Default-Branch) = Übergang" "Keine Abnahme" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$CR_OK" false release)"
+run_grund "v3.0 Übergang (K1): Basis release + eigener Status = Übergang" "Keine Abnahme" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$SC_OK" false release)"
+run_grund "v3.0 Übergang (K1): Basis fehlt = Übergang" "Keine Abnahme" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$CR_OK" false "")"
 run_grund "v3.0 Übergang: Tor-Repo ohne --match-head-commit blockt" "--match-head-commit fehlt" "$(cmd_json "$MERGE 9 --merge")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$CR_OK")"
 run_grund "v3.0 Übergang: Tor-Repo, Check läuft noch, blockt" "Check 'abnahme'" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$CR_LAEUFT")"
 run_grund "v3.0 Übergang: Tor-Repo, Status success + Check failure blockt" "FAILURE" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$MIX")"

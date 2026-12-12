@@ -7,7 +7,7 @@
 #   1. Hat das ZIEL-Repo nachweislich ein Tor (abnahme.yml auf dem Default-Branch per gh api UND
 #      Ruleset mit integration_id 15368), entfallen Urteilsdatei und Freigabe-Datei: GitHub entscheidet,
 #      hier bleiben nur Form, --match-head-commit und grüner Check. Unklar oder Fehler = Übergang.
-#   2. Der Check "abnahme" zählt als Status-Kontext UND als Check-Run (Tor-Repos melden einen Check-Run).
+#   2. Der Check "abnahme" zählt als Status-Kontext UND als Check-Run; im Tor-Repo nur der Check-Run.
 #   3. PRs aus Forks werden abgelehnt.
 # Fällt weg, sobald alle Repos ein Tor haben. Aufruf: guards.sh (PreToolUse Bash, onFailure block).
 # =============================================================================
@@ -181,16 +181,19 @@ CDLISTE
       _T=""; command -v timeout >/dev/null 2>&1 && _T="timeout 20"
       # Head-Commit, PR-URL und GitHub-Status "abnahme" in einem Aufruf.
       INFO=$(cd "$ORT" 2>/dev/null && $_T gh pr view ${PR_NR:+"$PR_NR"} ${REPO:+-R "$REPO"} \
-        --json headRefOid,url,statusCheckRollup,isCrossRepository \
-        -q '.headRefOid + " " + .url + " " + ([(.statusCheckRollup // [])[] | select((.context // .name) == "abnahme") | ((.state // .conclusion) // "" | ascii_upcase)] | if length == 0 then "FEHLT" elif all(. == "SUCCESS") then "SUCCESS" else (map(select(. != "SUCCESS")) | .[0] | if . == "" then "OFFEN" else . end) end) + (if .isCrossRepository == false then "" else " FORK" end)' \
+        --json headRefOid,url,statusCheckRollup,isCrossRepository,baseRefName \
+        -q 'def st(f): [(.statusCheckRollup // [])[] | select((.context // .name) == "abnahme") | select(f) | ((.state // .conclusion) // "" | ascii_upcase)] | if length == 0 then "FEHLT" elif all(. == "SUCCESS") then "SUCCESS" else (map(select(. != "SUCCESS")) | .[0] | if . == "" then "OFFEN" else . end) end; .headRefOid + " " + .url + " " + st(true) + " CR=" + st(.__typename == "CheckRun") + " BASE=" + (.baseRefName // "") + (if .isCrossRepository == false then "" else " FORK" end)' \
         2>/dev/null | head -1)
       SHA="${INFO%% *}"
       case "$SHA" in *[!0-9a-f]*) SHA="" ;; esac
       [ "${#SHA}" -eq 40 ] || SHA=""
       _rest="${INFO#* }"; URL="${_rest%% *}"; STATUS=""
-      case "$_rest" in *" "*) STATUS="${_rest#* }" ;; esac
-      FORK=""
-      case "$STATUS" in *" FORK") FORK=1; STATUS="${STATUS% FORK}" ;; esac
+      # Rest: <Status aller abnahme-Einträge> CR=<nur Check-Runs> BASE=<Basis-Branch> [FORK]
+      _ws=(); case "$_rest" in *" "*) read -r -a _ws <<<"${_rest#* }" ;; esac
+      STATUS="${_ws[0]:-}"; CR=""; BASE=""; FORK=""
+      for _w in "${_ws[@]:1}"; do
+        case "$_w" in CR=*) CR="${_w#CR=}" ;; BASE=*) BASE="${_w#BASE=}" ;; FORK) FORK=1 ;; esac
+      done
       # Repo-Kennung <owner>__<repo> (klein): aus der PR-URL, sonst aus -R.
       SLUG=$(printf '%s' "$URL" | sed -nE 's#^https?://[^/]+/([^/]+)/([^/[:space:]]+)/pull/[0-9]+.*#\1__\2#p')
       if [ -z "$SLUG" ] && [ -n "$REPO" ]; then
@@ -209,9 +212,10 @@ CDLISTE
         if [ -n "$_origin" ] && [ "$_origin" = "$SLUG" ]; then
           _zr=$(printf '%s' "$URL" | sed -nE 's#^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pull/[0-9]+$#\1/\2#p')
           _db=""; [ -n "$_zr" ] && _db=$($_T gh api "repos/$_zr" --jq .default_branch 2>/dev/null | head -1)
-          if [ -n "$_db" ] && grep -qE '^[A-Za-z0-9._/-]+$' <<<"$_db"; then
+          # K1: nur, wenn der PR in den Default-Branch geht; Regeln genau für diese Basis
+          if [ -n "$_db" ] && [ "$BASE" = "$_db" ] && grep -qE '^[A-Za-z0-9._/-]+$' <<<"$_db"; then
             _wf=$($_T gh api "repos/$_zr/contents/.github/workflows/abnahme.yml?ref=$_db" --jq .path 2>/dev/null | head -1)
-            _rs=$($_T gh api "repos/$_zr/rules/branches/$_db" \
+            _rs=$($_T gh api "repos/$_zr/rules/branches/$BASE" \
               --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]? | select(.context == "abnahme" and .integration_id == 15368)] | length' 2>/dev/null | head -1)
             if [ "$_wf" = ".github/workflows/abnahme.yml" ] && grep -qE '^[1-9][0-9]*$' <<<"$_rs"; then
               ZIEL_TOR=1
@@ -260,8 +264,8 @@ DIRS
         GRUND="--match-head-commit fehlt – an den Merge anhängen: --match-head-commit $SHA"
       fi
       if [ -z "$GRUND" ] && [ "$ZIEL_TOR" = 1 ]; then
-        if [ "$STATUS" != "SUCCESS" ]; then
-          GRUND="Check 'abnahme' für Commit ${SHA:0:10} ist ${STATUS:-FEHLT} (nötig: success) – das Tor auf GitHub ist noch nicht durch."
+        if [ "$CR" != "SUCCESS" ]; then   # K1: im Tor zählt nur der Check-Run (einen Status kann eine Session setzen)
+          GRUND="Check 'abnahme' (Check-Run) für Commit ${SHA:0:10} ist ${CR:-FEHLT} (nötig: success) – das Tor auf GitHub ist noch nicht durch."
         elif [ -z "$MATCH" ]; then
           GRUND="--match-head-commit fehlt – an den Merge anhängen: --match-head-commit $SHA"
         fi
