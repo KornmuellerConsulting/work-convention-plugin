@@ -43,7 +43,11 @@ if [ "$QUELLE" = compact ]; then
   echo "🧭 Nach Compaction: Branch ${B:-?}${T:+ · Ticket $T}$([ -s "$P/BLOCKERS.md" ] && echo ' · BLOCKERS.md offen')"
 fi
 
-[ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && bash "$CLAUDE_PLUGIN_ROOT/hooks/git-hook.sh" sichern "$P" >/dev/null 2>&1
+# git-Hooks nur, wenn sich Plugin-Version oder APP_PROJECT_PREFIX geändert hat (sonst kein Schreiben in .git/hooks)
+GK="${CLAUDE_PLUGIN_ROOT:-}|$(grep -m1 '^APP_PROJECT_PREFIX=' "$P/.env" 2>/dev/null)"; GM="$P/.claude/state/git-hooks.stand"
+if [ -n "${CLAUDE_PLUGIN_ROOT:-}" ] && [ "$(cat "$GM" 2>/dev/null)" != "$GK" ]; then
+  bash "$CLAUDE_PLUGIN_ROOT/hooks/git-hook.sh" sichern "$P" >/dev/null 2>&1 && mkdir -p "$P/.claude/state" && printf '%s\n' "$GK" > "$GM"
+fi
 
 # 5. Verbrauchsbericht (PLUGIN-042): Messen läuft als eigener async-Hook. Wer keine HQ Work-Plugin hat (jeder
 #    außer Justin, z. B. Patrick), sieht den Postausgang hier als eine Zeile; Justin nur in der HQ (usage-meldung.sh).

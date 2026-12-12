@@ -152,6 +152,14 @@ enthaelt "Wrapper installiert" "git-hook.sh\" commit-msg" "$(cat "$APP/.git/hook
 (cd "$APP" && git add .env && git commit -q -m "kein ticket" 2>/dev/null); erwarte "git commit ohne Ticket abgewiesen" 1 "$(git -C "$APP" log --oneline | wc -l | tr -d ' ')"
 printf '#!/bin/sh\necho fremd\n' > "$APP/.git/hooks/pre-push"; bash "$H/git-hook.sh" sichern "$APP" 2>/dev/null
 enthaelt "fremder Hook bleibt" "echo fremd" "$(cat "$APP/.git/hooks/pre-push")"
+# NP-6/N3: Sessionstart schreibt git-Hooks nur bei geänderter Plugin-Version bzw. APP_PROJECT_PREFIX
+rm -f "$APP/.git/hooks/pre-push" "$APP/.claude/state/git-hooks.stand"; EIN='{"source":"startup","cwd":"'"$APP"'"}'
+lauf session-start.sh >/dev/null; erwarte "Sessionstart installiert beim ersten Mal" ja "$([ -f "$APP/.git/hooks/pre-push" ] && echo ja || echo nein)"
+rm -f "$APP/.git/hooks/pre-push"; lauf session-start.sh >/dev/null
+erwarte "gleicher Stand: kein erneutes Schreiben" nein "$([ -f "$APP/.git/hooks/pre-push" ] && echo ja || echo nein)"
+echo "APP_PROJECT_PREFIX=NEU" > "$APP/.env"; lauf session-start.sh >/dev/null
+erwarte "neuer Prefix: schreibt wieder" ja "$([ -f "$APP/.git/hooks/pre-push" ] && echo ja || echo nein)"
+rm -f "$APP/.env"
 
 echo "— Skills"
 HQS=$(cat "$ROOT/skills/hq/SKILL.md")
