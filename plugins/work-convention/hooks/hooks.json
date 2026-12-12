@@ -5,32 +5,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" session-start-regeln.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\""
           },
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" session-start-ensure-git-hooks.sh"
-          },
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" session-start-advisor-cleanup.sh"
-          },
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" session-start-check-update.sh"
-          },
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" hq-anker.sh"
-          }
-        ]
-      },
-      {
-        "matcher": "compact",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" session-start-compact-anchor.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/scripts/usage-bericht.sh\" auto",
+            "async": true
           }
         ]
       }
@@ -40,11 +20,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" userprompt-context-refresh.sh"
-          },
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" hq-kontext.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/usage-meldung.sh\""
           }
         ]
       }
@@ -55,7 +31,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" pre-bash-guards.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guards.sh\" bash",
+            "onFailure": "block"
           }
         ]
       },
@@ -64,7 +41,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" pre-edit-guards.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guards.sh\" edit",
+            "onFailure": "block"
           }
         ]
       },
@@ -73,37 +51,29 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" notification-push.sh || true"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notification-push.sh\" || true"
           }
         ]
       }
     ],
     "PostToolUse": [
       {
+        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" post-tool-state.sh"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" stop-completeness.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-state.sh\""
           }
         ]
       }
     ],
     "PostToolUseFailure": [
       {
+        "matcher": "Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" post-tool-state.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/post-tool-state.sh\""
           }
         ]
       }
@@ -113,8 +83,18 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" notification-push.sh",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notification-push.sh\"",
             "async": true
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh\" vor-compact"
           }
         ]
       }

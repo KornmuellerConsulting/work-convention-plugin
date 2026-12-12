@@ -8,8 +8,6 @@
 | Vercel (alle Projects)| Admin | Admin |
 | Supabase (alle)   | Admin   | Admin  |
 | Slack Workspace (optional, Layer-3-Notify) | Admin | Admin |
-| Pushover (optional, Layer-3-Notify) | Owner | Owner |
-| WhatsApp Bot (optional, Layer-3-Notify) | - | - |
 
 Beide haben volle Rechte überall. Keine Hierarchie.
 
@@ -23,7 +21,7 @@ Beide haben volle Rechte überall. Keine Hierarchie.
 
 **Nicht autonom:**
 - Production-Deploys (manuell via Tag, 5-Min Abort)
-- Destructive SQL gegen Prod (Hook blockt, siehe `pre-bash-guards.sh`)
-- Plugin-Files editieren (Hook blockt, siehe `pre-edit-guards.sh`)
+- Destructive SQL gegen Prod (Hook blockt, siehe `hooks/guards.sh`)
+- Plugin-Files editieren (Hook blockt, siehe `hooks/guards.sh`)
 - Cross-App-Imports (Hook blockt)
 - Layer-3-Decisions ohne beide Co-Founder

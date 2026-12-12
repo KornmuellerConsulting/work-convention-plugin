@@ -1,89 +1,40 @@
-# work-convention-plugin
+# work-convention · v3.0
 
-Claude-Code-Plugin-Marketplace für das Kornmueller-Consulting-Empire.
+Ein Claude-Code-Plugin für das Kornmueller-Consulting-Empire (Justin + Patrick). In 60 Sekunden:
 
-## Installation
+**1. Gemergt wird nur, was GitHub abgenommen hat.** Jeder PR-Commit durchläuft den Workflow [`abnahme.yml`](.github/workflows/abnahme.yml): Stufe 1 prüft deterministisch (CI grün, Gitleaks über alle Commits, Belege im PR-Text), Stufe 2 ist Claude mit frischem Kontext gegen die Akzeptanzkriterien, bei Code zusätzlich ein Security-Durchgang. Der Pflicht-Check `abnahme` kommt nur von GitHub Actions; die Sessions arbeiten mit Tokens ohne Recht, ihn zu setzen. Repos ohne Workflow sperrt im Übergang eine lokale Merge-Sperre. → [docs/MERGE_TOR.md](docs/MERGE_TOR.md)
 
-Aus jeder App im Monorepo:
+**2. Wachen, die nur blocken, wenn es zählt.** PreToolUse-Hooks sperren Geheimnisse in Befehlen und Dateien, destruktive Prod-Befehle, parallele Migrationen, Plugin-Dateien in Apps und Cross-App-Edits. Sie laufen mit `onFailure: "block"`: Stürzt eine Wache ab, läuft nichts durch. Sonst sind sie still. → [docs/HOOKS.md](docs/HOOKS.md)
 
+**3. Ein Regelblock, ein Gedächtnis.** Jede Session bekommt beim Start sechs Arbeitsregeln (Deutsch, Akzeptanzkriterien, Ja nur vorm Scharfschalten, ein Sprachrohr, jetzt statt später, /gelernt). Eine HQ lädt nach jeder Compaction ihre `HQ.md` neu und bleibt dieselbe Session. Einen HQ-Wechsel gibt es nicht mehr.
+
+**4. Skills für den Alltag.** `/fertig` (Tests → Beleg → PR → Tor → Merge), `/abnahme`, `/gelernt` und `/lagebild` springen von selbst an. `/hq`, `/ticket`, `/uebergabe`, `/tagesstart`, `/aufraeumen` und `/escalate` laufen auf Zuruf.
+
+**5. Prüftiefe nach Risiko.** 9 Subagents mit festem Modell, Prüfer nur lesend und mit begrenzten Zügen. Code, Skripte, Workflows und Agents prüft Opus, die Security mit `xhigh` – lokal wie auf GitHub. Sonnet nur für reine Doku- und Skill-Texte. → [docs/MODEL_ROUTING.md](docs/MODEL_ROUTING.md)
+
+**6. Messen statt raten.** 24 h nach jedem Plugin-Update misst `usage-bericht.sh` den Verbrauch ohne Modell-Tokens (je Modell, Haupt/Subagents, Agents, Skills, Δ zur Vorversion) und stellt die Auswertung der HQ Work-Plugin zu; Patricks Bericht kommt privat dazu.
+
+## Installieren
 ```bash
-# Marketplace einmal hinzufügen (pro User-Maschine)
 claude plugin marketplace add KornmuellerConsulting/work-convention-plugin
-
-# Plugin installieren (pro App)
 claude plugin install work-convention@kornmueller-empire
+claude plugin configure work-convention@kornmueller-empire   # operator, ntfy, prod_kennungen …
 ```
+Auto-Update: `/plugin` → Marketplaces → kornmueller-empire → Enable auto-update. Prüfen: `bash <plugin>/scripts/healthcheck.sh` (braucht Claude Code ≥ 2.1.328).
 
-## Was das Plugin liefert (v2.2)
+## Beweise
+| Was | Wie |
+|---|---|
+| Tor nicht fälschbar (wo Workflow und Ruleset liegen) | [`gegenprobe.sh`](.github/abnahme/gegenprobe.sh) mit dem Session-Token, [`angriffstest.sh`](.github/abnahme/angriffstest.sh) in jeder CI |
+| Hooks und Tor tun, was sie sollen | `bash plugins/work-convention/hooks/tests/test-runner.sh`, `bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh`, `bash .github/abnahme/test-tor.sh` (alle in jeder CI) |
+| Plugin wirkt besser als ohne | `claude plugin eval plugins/work-convention` (Ablation gegen die Baseline ohne Plugin, [evals/](plugins/work-convention/evals)); vor jedem Release lokal, nicht in CI: PR-Läufe haben kein Abo-Token, und jeder Lauf kostet Kontingent |
 
-- **Merge-Tor** — kein Merge ohne unabhängige Abnahme (`/abnahme`, Agent `abnahme`) für genau den aktuellen Commit; erzwungen in Claude und per GitHub-Ruleset ([docs/MERGE_TOR.md](./docs/MERGE_TOR.md))
-- **10 Skills** — `/hq`, `/lagebild`, `/fertig`, `/ticket`, `/uebergabe`, `/aufraeumen`, `/tagesstart`, `/gelernt`, `/abnahme`, `/escalate` (Skills ersetzen das alte Command-Format)
-- **Plugin-Einstellungen (`userConfig`)** — Operator, ntfy, Slack, Produktions-Kennungen, Push-Schalter; Geheimes im Schlüsselbund
-- **Handy-Push über ntfy** — bei `/escalate 3` und wenn eine Session auf dich wartet
-
-### Aus v2.1
-
-- **9 Subagents mit Model-Pins** — Builder, Solver (Layer 2), Reviewer, Researcher, Debugger, Deployer, Tester, Security-Reviewer, Abnahme (v2.2: Scout entfernt, eingebauter Explore-Agent übernimmt). Der direkteste Hebel auf Abo-Limits: Lese- und Review-Arbeit läuft auf haiku/sonnet, nur Solver/Deployer auf opus ([Routing + Rationale](docs/MODEL_ROUTING.md))
-- **Selbstinstallierende git-Hooks** — Ticket-ID-Zwang, gitleaks-Secret-Scan, Branch-Fresh + Tests vor Push. Installieren und aktualisieren sich pro Session-Start selbst (nur in Empire-Apps, fremde Repos bleiben unberührt)
-- **Selbst-updatendes Plugin** — 1x/24h zieht ein detachter Hintergrund-Job neue Versionen in den Cache; beim nächsten Session-Start genau eine Zeile „Neustart aktiviert sie". Abschaltbar per `WORK_CONVENTION_AUTO_UPDATE=off`
-- **Statusline-Tacho** — Modell | Kontext-% (Farbschwellen) | 5h-Limit-% | Wochen-Limit-% als ambiente Anzeige, null Kontext-Kosten. Opt-in-Einzeiler: [docs/STATUSLINE.md](docs/STATUSLINE.md)
-- **Compact-Anker** — nach einer (Auto-)Compaction werden Branch, Ticket und BLOCKERS-Pointer einmalig neu injiziert; in Sessions ohne Compaction null Kontext
-- **3 konsolidierte Guard-Dispatcher** — Secrets/Prod-Destructive/Migrations-Lock/Eskalations-Block (Bash), Plugin-File-Schutz/Monorepo-Boundary/Secrets (Edit/Write), Fail-Counter/HEAD-Record (PostToolUse). Blocken bei Verstoß, schweigen sonst
-- **3-Layer-Eskalations-Modell** — Hard-Trigger ab Fail #3, echter Hard-Block ab Fail #4, `/escalate` für Layer-Wechsel und Reset, Layer-3-Notify via Slack/Pushover/WhatsApp
-- **Tests** — 103 Hook-Tests + Healthcheck, CI-enforced
-
-**Bewusst NICHT enthalten:** Auto-Sync zu externen Diensten, Session-Briefings, Hint-Hooks, Plugin-Kataloge. Jede Zeile Idle-Kontext wird in jeder Session bezahlt — Install-Skepsis vor jedem neuen Tool: *Läuft es ohne API-Key gegen Plan-Limits? Was kostet es idle im Kontext? Dupliziert es, was wir haben?*
-
-## Update einer App
-
-```bash
-claude plugin update work-convention@kornmueller-empire
+## Aufbau
 ```
-
-## Versionierung
-
-Semver via Git-Tags. Breaking-Changes erhöhen Major-Version, neue Features Minor, Bugfixes Patch.
-
-Siehe [CHANGELOG.md](./CHANGELOG.md).
-
-## Repo-Struktur
-
+.github/workflows/abnahme.yml   Merge-Tor        .github/abnahme/   Stufe 1, Urteil, Angriffs- und Gegenprobe
+plugins/work-convention/
+  hooks/    session-start.sh · guards.sh · post-tool-state.sh · git-hook.sh · usage-meldung.sh · notification-push.sh · uebergang/ (Merge-Wache v2.10.4 für Repos ohne Tor)
+  skills/   10 Skills            agents/   9 Subagents            scripts/   healthcheck, Ruleset, notify, statusline
+  evals/    4 Fälle für claude plugin eval
 ```
-work-convention-plugin/
-├── .claude-plugin/
-│   └── marketplace.json      ← Marketplace-Katalog
-├── plugins/
-│   └── work-convention/      ← Das eigentliche Plugin
-│       ├── .claude-plugin/plugin.json
-│       ├── agents/           ← 9 Subagents (alle model-gepinnt)
-│       ├── skills/           ← 10 Skills (/hq, /lagebild, /fertig, …)
-│       ├── hooks/            ← 18 Hook-Scripts + hooks.json (15 Registrierungen, alle über starter.sh)
-│       └── scripts/          ← install-git-hooks.sh, healthcheck.sh, statusline.sh, notify.sh
-├── templates/                ← CLAUDE.md, BLOCKERS/DECISIONS-Templates
-├── docs/                     ← MODEL_ROUTING.md, HOOKS.md, ESCALATION.md, etc.
-├── README.md
-├── LICENSE                   ← MIT
-└── CHANGELOG.md
-```
-
-## Setup pro App
-
-- **Quickstart (wenige Minuten)**: [docs/QUICKSTART.md](./docs/QUICKSTART.md) — install, `.env`, Session starten; git-Hooks kommen von selbst
-- **Vollständige Setup-Anleitung**: [docs/SETUP.md](./docs/SETUP.md)
-
-## Co-Founder
-
-| Person  | Rolle        | GitHub               |
-|---------|--------------|----------------------|
-| Patrick | Co-Founder   | @patrick-kornmueller |
-| Justin  | Co-Founder   | @JustinGoermez       |
-
-Beide gleichberechtigt, beide Admin überall, beide werden bei Layer-3 parallel gepingt.
-
-Details: [docs/WORKING_AGREEMENT.md](./docs/WORKING_AGREEMENT.md)
-
-## Lizenz
-
-MIT — siehe [LICENSE](./LICENSE).
-
-Plugin-Conventions sind public. Apps die das Plugin nutzen bleiben in privaten Repos — Plugin enthält keine App-spezifischen Daten.
+Änderungen am Plugin: [CLAUDE.md](CLAUDE.md) · Historie: [CHANGELOG.md](CHANGELOG.md) · MIT-Lizenz.

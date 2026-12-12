@@ -1,141 +1,84 @@
 #!/usr/bin/env bash
-# =============================================================================
-# healthcheck.sh — prüft ob das Plugin in einer App korrekt verdrahtet ist.
-# v2.0: geschrumpft auf das, was es noch gibt. ClickUp/Slack/Status-Checks
-#       sind mit den zugehörigen Features entfallen.
-# Verwendung:  cd /path/to/app && bash <plugin>/scripts/healthcheck.sh
-# =============================================================================
+# healthcheck.sh — Zustand von Plugin, Rechner und App prüfen (v3.0). Aufruf im App-Ordner:
+#   bash ~/.claude/plugins/cache/kornmueller-empire/work-convention/<version>/scripts/healthcheck.sh
 set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; APP="$PWD"; OK=0; WARN=0; ERR=0
+ok() { echo "  ✅ $1"; OK=$((OK + 1)); }; warn() { echo "  ⚠️  $1"; WARN=$((WARN + 1)); }; err() { echo "  ❌ $1"; ERR=$((ERR + 1)); }
+ver_ge() { [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n -k3,3n | head -1)" = "$2" ]; }
+MIN=2.1.328   # onFailure (2.1.295) und network.hosts (2.1.328) im Manifest; ältere Versionen nicht getestet
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-APP_DIR="$(pwd)"
+echo "═══ Werkzeuge ═══"
+for t in git jq gh; do command -v "$t" >/dev/null && ok "$t" || err "$t fehlt (Wachen bzw. Merge-Tor brauchen es)"; done
+command -v gitleaks >/dev/null && ok gitleaks || warn "gitleaks fehlt – Secret-Scan im pre-commit entfällt (brew install gitleaks)"
+CV=$(claude --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+if [ -z "$CV" ]; then warn "claude nicht im PATH – Version ungeprüft (mindestens $MIN)"
+elif ver_ge "$CV" "$MIN"; then ok "Claude Code $CV (≥ $MIN)"
+else err "Claude Code $CV ist älter als $MIN – onFailure in hooks.json unbekannt: claude update"; fi
 
-OK=0; WARN=0; ERR=0
-ok()   { echo "  ✅ $1"; OK=$((OK+1)); }
-warn() { echo "  ⚠️  $1"; WARN=$((WARN+1)); }
-err()  { echo "  ❌ $1"; ERR=$((ERR+1)); }
+echo "═══ Plugin ($ROOT) ═══"
+J="$ROOT/hooks/hooks.json"
+if jq -e . "$J" >/dev/null 2>&1; then
+  FEHLT=$(jq -r '.. | .command? // empty' "$J" | grep -oE 'hooks/[A-Za-z0-9_.-]+\.sh' | sort -u | while read -r s; do [ -f "$ROOT/$s" ] || echo "$s"; done)
+  [ -z "$FEHLT" ] && ok "hooks.json gültig, alle Skripte da" || err "in hooks.json verdrahtet, aber fehlt: $FEHLT"
+else err "hooks.json fehlt oder ist kein JSON – legt alle Plugin-Hooks lahm"; fi
+NP=$(grep -L '^model:' "$ROOT"/agents/*.md | wc -l | tr -d ' ')
+[ "$NP" = 0 ] && ok "alle Agents mit Modell-Pin" || err "$NP Agent(s) ohne model:"
+AU=$(jq -r '."kornmueller-empire".autoUpdate // false' "$HOME/.claude/plugins/known_marketplaces.json" 2>/dev/null)
+[ "$AU" = true ] && ok "Auto-Update des Marketplace an" || warn "Auto-Update aus: /plugin → Marketplaces → kornmueller-empire → Enable auto-update"
 
-echo "═══ Plugin-Files ($PLUGIN_ROOT) ═══"
-HOOK_COUNT=$(ls "$PLUGIN_ROOT/hooks/"*.sh 2>/dev/null | wc -l | tr -d ' ')
-[ -f "$PLUGIN_ROOT/hooks/hooks.json" ] && ok "hooks.json" || err "hooks.json fehlt"
-# v2.7.4: statt fester Zahlen (veralteten bei jedem neuen Hook) prüfen, ob jedes in
-# hooks.json verdrahtete Skript wirklich da ist.
-if [ -f "$PLUGIN_ROOT/hooks/hooks.json" ] && command -v jq >/dev/null 2>&1; then
-  if ! jq -e . "$PLUGIN_ROOT/hooks/hooks.json" >/dev/null 2>&1; then
-    err "hooks.json ist kein gültiges JSON – das legt alle Plugin-Hooks lahm"
-  else
-    # v2.8: Befehle laufen über hooks/starter.sh <skript.sh> – beide Namen zählen.
-    REFS=$(jq -r '.. | .command? // empty' "$PLUGIN_ROOT/hooks/hooks.json" \
-      | grep -oE 'hooks/[A-Za-z0-9_.-]+\.sh"? *([A-Za-z0-9_.-]+\.sh)?' | tr -d '"' \
-      | awk '{ print $1; if ($2 != "") print "hooks/" $2 }' | sort -u)
-    N_REFS=$(printf '%s' "$REFS" | grep -c . | tr -d ' ')
-    FEHLT=0
-    for s in $REFS; do [ -f "$PLUGIN_ROOT/$s" ] || { err "in hooks.json verdrahtet, aber fehlt: $s"; FEHLT=$((FEHLT+1)); }; done
-    if [ "$N_REFS" -eq 0 ]; then err "hooks.json verdrahtet kein einziges Hook-Skript"
-    elif [ "$FEHLT" -eq 0 ]; then ok "alle $N_REFS verdrahteten Hook-Skripte vorhanden ($HOOK_COUNT insgesamt)"; fi
-  fi
+echo "═══ Rechner ═══"
+GHH=$(cat "${CLAUDE_PLUGIN_DATA:-$HOME/.claude/work-convention}/gh-im-hook" 2>/dev/null)
+if [ -x "$HOME/.local/bin/gh" ]; then
+  [ "$GHH" = "$HOME/.local/bin/gh" ] && ok "Hooks finden den gh-Wrapper" || warn "Hooks sehen gh unter '${GHH:-?}', nicht den Wrapper ~/.local/bin/gh – PATH in ~/.zshrc prüfen, App neu starten"
+else warn "kein gh-Wrapper ~/.local/bin/gh – Sessions nutzen sonst das globale gh (Einrichten B6)"
 fi
-AGENT_COUNT=$(ls "$PLUGIN_ROOT/agents/"*.md 2>/dev/null | wc -l | tr -d ' ')
-[ "$AGENT_COUNT" -gt 0 ] && ok "$AGENT_COUNT Agents" || err "keine Agents gefunden"
-NO_PIN=$(grep -L "^model:" "$PLUGIN_ROOT/agents/"*.md 2>/dev/null | wc -l | tr -d ' ')
-[ "$NO_PIN" -eq 0 ] && ok "alle Agents haben Model-Pins" || err "$NO_PIN Agent(s) ohne model: — erben Hauptmodell"
+US="$HOME/.claude/settings.json"
+case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in opus*|claude-opus*) ok "Modell Opus" ;; *) warn "Modell nicht Opus (vereinbart: \"model\": \"opus\" in $US)" ;; esac
+[ "$(jq -r '.effortLevel // empty' "$US" 2>/dev/null)" = high ] && ok "Aufwand high" || warn "Aufwand nicht high (\"effortLevel\": \"high\" in $US)"
+[ -n "${CLAUDE_PLUGIN_OPTION_OPERATOR:-$(jq -r '.pluginConfigs["work-convention@kornmueller-empire"].options.operator // empty' "$US" 2>/dev/null)}" ] || grep -qsE '^CURRENT_OPERATOR="?(justin|patrick)' "$APP/.env" \
+  && ok "Operator gesetzt" || warn "Operator fehlt: claude plugin configure work-convention@kornmueller-empire"
 
-echo ""
-echo "═══ Plugin-Installation und Starter (v2.8.1) ═══"
-IPJ="$HOME/.claude/plugins/installed_plugins.json"
-if ! command -v jq >/dev/null 2>&1; then warn "jq fehlt – der Starter kann die installierte Version nicht lesen"
-elif [ ! -f "$IPJ" ]; then warn "installed_plugins.json fehlt (Plugin nicht über den Marketplace installiert?)"
-elif ! jq -e . "$IPJ" >/dev/null 2>&1; then err "installed_plugins.json ist kein gültiges JSON"
-else
-  IPATH=$(jq -r '[.plugins["work-convention@kornmueller-empire"][]? | select(.scope == "user")][0].installPath // empty' "$IPJ")
-  IVER=$(jq -r '[.plugins["work-convention@kornmueller-empire"][]? | select(.scope == "user")][0].version // empty' "$IPJ")
-  if [ -z "$IPATH" ]; then warn "kein user-Eintrag für work-convention@kornmueller-empire – hat Claude Code das Format geändert? Der Starter fällt dann auf die Startversion zurück"
-  elif [ ! -f "$IPATH/.claude-plugin/plugin.json" ]; then err "installPath ohne Plugin: $IPATH"
-  else
-    PV=$(jq -r '.version // empty' "$IPATH/.claude-plugin/plugin.json" 2>/dev/null)
-    [ -n "$IVER" ] && [ "$PV" = "$IVER" ] && ok "installiert: $IVER (Format wie erwartet)" || warn "installiert laut Liste ${IVER:-?}, Ordner sagt ${PV:-?}"
-  fi
-fi
-SLOG="$HOME/.claude/work-convention/starter.log"
-if [ -f "$SLOG" ] && [ -n "$(find "$SLOG" -mtime -1 2>/dev/null)" ]; then
-  warn "Starter fiel zuletzt auf die Startversion zurück: $(tail -n 1 "$SLOG")"
-else
-  ok "Starter ohne Rückfall in den letzten 24 h"
+# Admin-Reste: kein gh-Login, kein github.com-Eintrag im Schlüsselbund, keine weiteren Ablagen (nur Exit-Code/Leere, nie der Wert)
+grep -qs 'github\.com' "$HOME/.git-credentials" && warn ".git-credentials im Home enthält github.com – Datei löschen (Einrichten B9)" || ok "keine .git-credentials für github.com im Home"
+grep -qi manager <<<"$(git config --global --includes --get-regexp '^credential\..*helper$' 2>/dev/null)" && warn "Git Credential Manager als globaler Helfer – entfernen (Einrichten B7/B9)"
+grep -qsiE '(^|[[:space:]])(default|machine[[:space:]]+([a-z0-9.-]*\.)?github\.com)([[:space:]]|$)' "$HOME/.netrc" && warn ".netrc im Home enthält github.com – Eintrag löschen (Einrichten B9)" || ok "keine .netrc für github.com im Home"
+grep -qiE 'password=|gh[pousr]_[A-Za-z0-9]|github_pat_|store([[:space:]]|$)' <<<"$(git config --global --includes --get-regexp '^credential\..*helper$' 2>/dev/null)" \
+  && warn "globaler git-Credential-Helfer mit Token im Befehl oder store (Klartext-Datei) – entfernen, nur den Wrapper (Einrichten B7)"
+RC=$(grep -lsE '^[[:space:]]*(export[[:space:]]+)?(GH_TOKEN|GITHUB_TOKEN)=' "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.zprofile" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" | tr '\n' ' ')
+[ -z "$RC" ] && ok "kein GH_TOKEN/GITHUB_TOKEN in Shell-Startdateien" || warn "GH_TOKEN/GITHUB_TOKEN gesetzt in: $RC– entfernen, Token nur über den Wrapper (Einrichten B)"
+ECHT=$(type -ap gh 2>/dev/null | grep -v "$HOME/.local/bin/gh" | head -1)
+if [ -n "$ECHT" ] && env -u GH_TOKEN -u GITHUB_TOKEN "$ECHT" auth status >/dev/null 2>&1; then warn "gh ist noch angemeldet (Admin-Login) – gh auth logout für jedes Konto (Einrichten B)"; else ok "kein gh-Login (Admin-Token nicht auf dem Rechner)"; fi
+if [ -x "$(git --exec-path 2>/dev/null)/git-credential-osxkeychain" ]; then
+  [ -z "$(printf 'protocol=https\nhost=github.com\n\n' | git credential-osxkeychain get 2>/dev/null | head -c1)" ] && ok "kein github.com-Eintrag im Schlüsselbund" || warn "github.com-Zugang im Schlüsselbund (git credential-osxkeychain) – entfernen (Einrichten B)"
 fi
 
-echo ""
-echo "═══ Git-Hooks (App-lokal) ═══"
-if git -C "$APP_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-  GIT_DIR="$(git -C "$APP_DIR" rev-parse --git-common-dir)"
-  [[ "$GIT_DIR" = /* ]] || GIT_DIR="$APP_DIR/$GIT_DIR"
+echo "═══ App ($APP) ═══"
+if G=$(git -C "$APP" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
   for h in commit-msg pre-commit pre-push; do
-    if [ -x "$GIT_DIR/hooks/$h" ] && grep -q "auto-generated by work-convention" "$GIT_DIR/hooks/$h" 2>/dev/null; then
-      if grep -q "$PLUGIN_ROOT" "$GIT_DIR/hooks/$h" 2>/dev/null; then
-        ok "$h installiert (aktuelle Version)"
-      else
-        warn "$h zeigt auf alte Plugin-Version — nächster Session-Start zieht nach"
-      fi
-    else
-      warn "$h nicht installiert — nächster Session-Start installiert (braucht APP_PROJECT_PREFIX in .env)"
-    fi
+    grep -qs "$ROOT/hooks/git-hook.sh" "$G/hooks/$h" && ok "git-Hook $h aktuell" || warn "git-Hook $h fehlt/alt – nächster Sessionstart zieht nach (braucht APP_PROJECT_PREFIX in .env)"
   done
-else
-  warn "kein git-Repo — git-Hook-Checks übersprungen"
+else warn "kein git-Repo – git-Hooks übersprungen"; fi
+R=$(git -C "$APP" remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/]##; s#\.git$##')
+if [ -n "$R" ] && command -v gh >/dev/null; then
+  N=$(GH_REPO="$R" gh api "repos/$R/rules/branches/main" --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[] | select(.context=="abnahme" and .integration_id==15368)] | length' 2>/dev/null)
+  [[ "$N" =~ ^[0-9]+$ ]] && [ "$N" -ge 1 ] && ok "Merge-Tor: Ruleset verlangt abnahme von GitHub Actions" || warn "Merge-Tor in $R nicht hart (docs/MERGE_TOR.md, Abschnitt Übergang und Repos ohne Tor)"
+  # Session-Token: Recht auf Administration oder Deployments öffnet das Tor. Commit-Status ist erlaubt (im Übergangsweg
+  # nötig, im Tor-Repo wirkungslos: das Ruleset verlangt GitHub Actions). Nur lesende Proben; Deployments-Schreibrecht
+  # lässt sich nicht lesend prüfen und steht deshalb als Warnung da (im Token-Dialog prüfen).
+  SC=$(GH_REPO="$R" gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: *//p')
+  case ",$(printf '%s' "$SC" | tr -d ' ')," in
+    *,repo,*|*,workflow,*|*,admin:*|*,delete_repo,*) warn "Session-Token hat Scopes '$SC' (Admin-Login) – fein granulares Token je Besitzer nehmen (docs/MERGE_TOR.md, Einrichten B)" ;;
+    *) code() { GH_REPO="$R" gh api -i "$@" 2>/dev/null | head -1 | awk '{print $2}'; }
+       T2=$(code "repos/$R/actions/permissions")
+       F=""; [[ "$T2" =~ ^[0-9]{3}$ ]] || F=" Probe ohne Antwort (${T2:-?})"; [ "$T2" = 200 ] && F="$F Administration"
+       [ -z "$F" ] && ok "Session-Token ohne Admin-Recht (Probe HTTP $T2)" || warn "Session-Token:$F – entziehen bzw. prüfen (docs/MERGE_TOR.md, Einrichten B)"
+       warn "Deployments, Workflows, Actions (schreiben) lesend nicht prüfbar – im Token-Dialog prüfen: nie erteilt (Einrichten B4)" ;;
+  esac
+  FP=$(GH_REPO="$R" gh api "repos/$R/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy 2>/dev/null)
+  case "$FP" in all_external_contributors) ok "Fork-PRs: Freigabe für alle externen Beitragenden" ;; '') warn "Fork-Freigabe mit Session-Token nicht lesbar – im Browser prüfen (Settings → Actions → General)" ;;
+    *) warn "Fork-PRs: approval_policy '$FP' – auf all_external_contributors stellen" ;; esac
+  grep -qsE '^/?\.claude/state/?$|^\.claude/?$' "$APP/.gitignore" && ok ".claude/state in .gitignore" || warn ".claude/state fehlt in .gitignore (Eskalationszähler, Migrations-Sperre nicht committen)"
 fi
 
-echo ""
-echo "═══ App-Config (.env) ═══"
-if [ -f "$APP_DIR/.env" ]; then
-  grep -qE '^APP_PROJECT_PREFIX=.+' "$APP_DIR/.env" && ok "APP_PROJECT_PREFIX gesetzt (Empire-App-Marker)" \
-    || err "APP_PROJECT_PREFIX fehlt — ensure-git-hooks bleibt inaktiv, Ticket-Format undefiniert"
-  if grep -qE '^CURRENT_OPERATOR="?(patrick|justin)"?' "$APP_DIR/.env" || [ -n "${CLAUDE_PLUGIN_OPTION_OPERATOR:-}" ]; then
-    ok "Operator gesetzt (.env oder Plugin-Einstellung)"
-  else
-    warn "Operator fehlt — Plugin-Einstellung \"Wer bist du?\" oder CURRENT_OPERATOR in .env"
-  fi
-else
-  warn ".env fehlt — cp .env.example .env (APP_PROJECT_PREFIX nötig für git-Hooks)"
-fi
-
-echo ""
-echo "═══ Tacho & Selbstversorgung (v2.1) ═══"
-# v2.2: Statusline ist optional (nur Terminal; in der Desktop-App nicht sichtbar) — keine Warnung mehr.
-if jq -e '.statusLine' "$HOME/.claude/settings.json" >/dev/null 2>&1; then
-  ok "Statusline konfiguriert (optional, nur Terminal)"
-fi
-if [ -f "$HOME/.claude/.work-convention-last-update-check" ]; then
-  ok "Self-Update-Hook ist gelaufen (Marker vorhanden)"
-else
-  warn "Self-Update noch nie gelaufen — kommt beim nächsten Session-Start (≥v2.1)"
-fi
-
-echo ""
-echo "═══ Modell & Aufwand für Code (v2.4) ═══"
-# Vereinbart (Justin + Patrick): Opus, Aufwand hoch. Ein Plugin kann das nicht
-# vorgeben – es steht pro Person in ~/.claude/settings.json. Hier nur prüfen.
-_US="$HOME/.claude/settings.json"
-_M=$(jq -r '.model // empty' "$_US" 2>/dev/null)
-_E=$(jq -r '.effortLevel // empty' "$_US" 2>/dev/null)
-case "$_M" in
-  opus*|claude-opus*) ok "Modell: $_M" ;;
-  "") warn "Kein Modell festgelegt (gilt Konto-Standard) — vereinbart: \"model\": \"opus\" in $_US" ;;
-  *) warn "Modell ist \"$_M\" — vereinbart: \"opus\"" ;;
-esac
-case "$_E" in
-  high) ok "Aufwand: high" ;;
-  "") warn "Kein Aufwand festgelegt — vereinbart: \"effortLevel\": \"high\" in $_US" ;;
-  *) warn "Aufwand ist \"$_E\" — vereinbart: \"high\"" ;;
-esac
-
-echo ""
-echo "═══ Tools ═══"
-for t in git jq; do command -v "$t" >/dev/null 2>&1 && ok "$t" || err "$t fehlt (Hooks brauchen es)"; done
-command -v gitleaks >/dev/null 2>&1 && ok "gitleaks" || warn "gitleaks fehlt — pre-commit Secret-Scan übersprungen (brew install gitleaks)"
-command -v gh >/dev/null 2>&1 && ok "gh-cli" || warn "gh-cli fehlt (optional)"
-
-echo ""
-echo "═══ Summary ═══"
-echo "  ✅ $OK / ⚠️  $WARN / ❌ $ERR"
-[ "$ERR" -gt 0 ] && { echo "  🚨 $ERR kritische Fehler."; exit 1; }
-exit 0
+echo "═══ ✅ $OK / ⚠️  $WARN / ❌ $ERR ═══"
+[ "$ERR" = 0 ]

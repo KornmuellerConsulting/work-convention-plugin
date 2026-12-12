@@ -20,10 +20,13 @@ ist das ein bewusster Ein-Zeilen-Opt-in in der eigenen `~/.claude/settings.json`
 {
   "statusLine": {
     "type": "command",
-    "command": "SL=$(ls \"$HOME\"/.claude/plugins/cache/kornmueller-empire/work-convention/*/scripts/statusline.sh 2>/dev/null | sort -V | tail -1); [ -n \"$SL\" ] && bash \"$SL\" || :"
+    "command": "SL=$(ls \"$HOME\"/.claude/plugins/cache/kornmueller-empire/work-convention/*/scripts/statusline.sh 2>/dev/null | sort -V | tail -1); [ -n \"$SL\" ] && bash \"$SL\" || :",
+    "refreshInterval": 30
   }
 }
 ```
+
+`refreshInterval` hält die Limit-Anzeige auch im Leerlauf aktuell (Statusline-Doku). Die Statusline-Doku nennt das Feld `rate_limits` mit `five_hour` und `seven_day`, je `used_percentage` und `resets_at`; das Skript nutzt `used_percentage`.
 
 Der `sort -V`-Resolver zeigt immer auf die höchste installierte Plugin-Version
 (Cache-Resolver-Pattern aus QUICKSTART) — die Statusline überlebt also jedes
@@ -72,5 +75,5 @@ export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=70
 Das Plugin setzt das bewusst **nicht** automatisch (kein Schreiben in
 User-Umgebungen); wer nach der Statusline regelmäßig rot sieht, kann es
 pro Maschine selbst setzen. Nach einer Compaction injiziert
-`session-start-compact-anchor.sh` die Kern-Anker (Branch, Ticket,
+`hooks/session-start.sh` die Kern-Anker (Branch, Ticket,
 BLOCKERS-Pointer) automatisch neu — siehe [HOOKS.md](./HOOKS.md).

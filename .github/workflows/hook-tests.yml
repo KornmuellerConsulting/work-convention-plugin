@@ -6,11 +6,16 @@ on:
   pull_request:
     branches: [main]
 
+# Nur lesen: Ein PR-Lauf darf weder Status noch Check "abnahme" setzen (Merge-Tor, docs/MERGE_TOR.md).
+permissions:
+  contents: read
+
 jobs:
   validate-manifests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
       - name: Validate JSON manifests
         run: |
           python3 -m json.tool .claude-plugin/marketplace.json > /dev/null
@@ -36,7 +41,9 @@ jobs:
         run: |
           # Nur Claude-Code-valide Events erlaubt — PreCommit/PrePush würden
           # das gesamte Plugin-Hook-System killen (Schema-Validierung all-or-nothing).
-          VALID='SessionStart|SessionEnd|UserPromptSubmit|UserPromptExpansion|PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch|Notification|Stop|StopFailure|SubagentStart|SubagentStop|PreCompact|PostCompact|PermissionRequest|PermissionDenied|Setup|TeammateIdle|TaskCreated|TaskCompleted|Elicitation|ElicitationResult|ConfigChange|WorktreeCreate|WorktreeRemove|InstructionsLoaded|CwdChanged|FileChanged'
+          # Interrupt fehlt bewusst: Die Hooks-Doku nennt es, Claude Code 2.1.332 meldet es als unbekannt
+          # („entry ignored at runtime“). Bei jedem neuen Claude-Code-Stand mit `claude plugin validate` erneut prüfen.
+          VALID='SessionStart|SessionEnd|UserPromptSubmit|UserPromptExpansion|PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch|Notification|Stop|StopFailure|SubagentStart|SubagentStop|PreCompact|PostCompact|PermissionRequest|PermissionDenied|Setup|TeammateIdle|TaskCreated|TaskCompleted|Elicitation|ElicitationResult|ConfigChange|WorktreeCreate|WorktreeRemove|InstructionsLoaded|CwdChanged|FileChanged|PreSkillShellCommand|DirectoryAdded|MessageDisplay|PreModelSwitch|PostModelSwitch'
           INVALID=$(jq -r '.hooks | keys[]' plugins/work-convention/hooks/hooks.json \
             | grep -vE "^($VALID)$" || true)
           if [ -n "$INVALID" ]; then
@@ -48,7 +55,8 @@ jobs:
   hook-tests:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
 
       - name: Install jq + Python
         run: |
@@ -58,15 +66,66 @@ jobs:
       - name: Run hook test suite
         run: bash plugins/work-convention/hooks/tests/test-runner.sh
 
+      - name: Übergangsmodul (Merge-Wache aus v2.10.4)
+        run: bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh
+
+      - name: notification-push (v2.10.5)
+        run: bash plugins/work-convention/hooks/tests/test-notification-push.sh
+
   shellcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
       - name: Run shellcheck on all hook scripts
         run: |
           sudo apt-get update -qq && sudo apt-get install -y shellcheck >/dev/null
-          # Nur warnen, nicht failen — Hooks haben legit Patterns die shellcheck
-          # nicht versteht (z.B. $() in heredocs)
           shellcheck -S error plugins/work-convention/hooks/*.sh \
+                              plugins/work-convention/hooks/uebergang/*.sh \
                               plugins/work-convention/scripts/*.sh \
-            || { echo "::warning::shellcheck flagged errors above"; exit 0; }
+                              .github/abnahme/*.sh
+          # Neue und umgebaute Dateien zusätzlich auf Stufe warning (notify.sh und notify-ntfy.sh ändert #38)
+          shellcheck -S warning plugins/work-convention/hooks/*.sh plugins/work-convention/hooks/uebergang/*.sh \
+                                plugins/work-convention/hooks/tests/*.sh plugins/work-convention/hooks/uebergang/tests/*.sh \
+                                .github/abnahme/*.sh $(ls plugins/work-convention/scripts/*.sh | grep -vE '/notify(-ntfy)?\.sh$')
+
+  angriffstest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { persist-credentials: false }
+      - name: Merge-Tor lässt sich nicht fälschen
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ANGRIFF_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ANGRIFF_PR: ${{ github.event.pull_request.number }}
+        run: bash .github/abnahme/angriffstest.sh
+      - name: Tor-Tests (Urteil, Mutationen)
+        run: bash .github/abnahme/test-tor.sh
+
+  tests-main:
+    # Die Tests aus main gegen den Head: Ein PR kann seine eigenen Prüfer nicht abschwächen.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      # Reihenfolge ist Absicht: Erst die Tor-Tests (führen keinen Hook-Code des Heads aus),
+      # dann in einem eigenen Schritt die Hook-Tests. Hook-Code des Heads läuft dort mit und
+      # kann die eigenen Hook-Tests beeinflussen – Grenze in docs/MERGE_TOR.md.
+      - name: Tor-Tests aus main (urteil.sh aus main)
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y jq >/dev/null
+          git cat-file -e origin/main:.github/abnahme/test-tor.sh 2>/dev/null || { echo "main ist noch vor v3 – Tests aus main entfallen"; exit 0; }
+          git checkout -q origin/main -- .github/abnahme/angriffstest.sh .github/abnahme/test-tor.sh .github/abnahme/urteil.sh
+          bash .github/abnahme/test-tor.sh
+          GITHUB_TOKEN="" bash .github/abnahme/angriffstest.sh
+      - name: Hook-Tests aus main gegen die Hooks des Heads (getrennter Schritt)
+        run: |
+          git cat-file -e origin/main:.github/abnahme/test-tor.sh 2>/dev/null || exit 0
+          git checkout -q origin/main -- plugins/work-convention/hooks/tests/
+          bash plugins/work-convention/hooks/tests/test-runner.sh
+          [ ! -f plugins/work-convention/hooks/tests/test-notification-push.sh ] || CI= bash plugins/work-convention/hooks/tests/test-notification-push.sh
+          if git cat-file -e origin/main:plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh 2>/dev/null; then
+            git checkout -q origin/main -- plugins/work-convention/hooks/uebergang/tests/
+            CI= bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh   # CI= : Arbeitsbaum enthält hier absichtlich Dateien aus main
+          fi

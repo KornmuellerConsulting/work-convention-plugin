@@ -8,8 +8,8 @@
     "language": "typescript"
   },
   "co_founders": [
-    { "name": "Patrick Kornmüller", "github": "patrick-kornmueller", "operator_id": "patrick", "is_admin": true },
-    { "name": "Justin Görmez", "github": "justin-goermez", "operator_id": "justin", "is_admin": true }
+    { "name": "{{FOUNDER_1_NAME}}", "github": "{{FOUNDER_1_GITHUB}}", "operator_id": "{{FOUNDER_1_OPERATOR}}", "is_admin": true },
+    { "name": "{{FOUNDER_2_NAME}}", "github": "{{FOUNDER_2_GITHUB}}", "operator_id": "{{FOUNDER_2_OPERATOR}}", "is_admin": true }
   ],
   "escalation": {
     "ping_strategy": "broadcast_both"

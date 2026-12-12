@@ -26,7 +26,7 @@ zusammen, klären synchron.
 
 ## Migration-Slot-Lock
 
-Nur einer migriert pro App gleichzeitig. `pre-bash-guards.sh` setzt bei
+Nur einer migriert pro App gleichzeitig. `hooks/guards.sh` setzt bei
 DB-Migrations-Commands einen Lock, der 30 Min. nach dem letzten Migrationsbefehl
 abläuft (Datei-Alter, seit v2.5.1). Override: andere Person löscht
 `.claude/state/migration.lock`.

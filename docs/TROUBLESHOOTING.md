@@ -6,11 +6,11 @@
 - `chmod +x plugins/work-convention/hooks/*.sh` (im Plugin-Cache: `~/.claude/plugins/cache/kornmueller-empire/work-convention/<version>/hooks/*.sh`)
 - Registrierung prüfen: `claude -d hooks --debug-file /tmp/claude-debug.log` → `/exit` →
   `grep -iE "registered.*hooks|hook.*load" /tmp/claude-debug.log`. Erwartung:
-  `Registered 14 hooks from 1 plugins` (Stand v2.9). Bei 0: invalides Event in `hooks.json`
+  `Registered 10 hooks from 1 plugins` (Stand v3.0, nur dieses Plugin). Bei 0: invalides Event in `hooks.json`
   (siehe [HOOKS.md](./HOOKS.md)).
 
 ### "Neue Plugin-Version wirkt in einer offenen Session nicht"
-- Seit v2.8 laufen alle Hooks über `hooks/starter.sh` und damit aus der installierten Version. Bei der nächsten Nachricht reicht die Session die neuen Regeln einmal nach („🔄 Work-Plugin … aktualisiert“).
+- Seit v3.0 aktualisiert sich das Plugin über das Auto-Update des Marketplace; neue Hooks wirken nach `/reload-plugins` oder beim nächsten Start.
 - Ausnahmen: Sessions, die noch mit einer Version vor 2.8 gestartet sind (einmal neu starten), und **neue** Hook-Ereignisse in `hooks.json` (Neustart oder `/reload-plugins`).
 - Installierte Version prüfen: `jq '.plugins["work-convention@kornmueller-empire"]' ~/.claude/plugins/installed_plugins.json`.
 - Auto-Update an? `jq '.extraKnownMarketplaces["kornmueller-empire"].autoUpdate' ~/.claude/settings.json` muss `true` sein.
@@ -25,7 +25,7 @@
 
 ### "Eskalations-Hard-Block blockt nicht wirklich"
 - Historischer Bug bis v1.3: der damalige Einzel-Hook gab `exit 1` statt
-  `exit 2` zurück. Seit v2.0 (`pre-bash-guards.sh`) korrigiert. Wenn ein
+  `exit 2` zurück. Seit v2.0 (`hooks/guards.sh`) korrigiert. Wenn ein
   App-lokaler `.claude/settings.local.json`-Override noch den alten Hook
   verdrahtet: entfernen, Plugin-Wiring greifen lassen.
 
@@ -33,13 +33,13 @@
 
 ### "git-Hooks installieren sich nicht automatisch"
 - `APP_PROJECT_PREFIX` in `.env` gesetzt? Ohne diesen Marker fasst
-  `session-start-ensure-git-hooks.sh` das Repo nicht an.
+  `hooks/session-start.sh` das Repo nicht an.
 - Neue Claude-Code-Session starten (der Hook läuft bei `SessionStart`).
-- Manueller Fallback: `bash <plugin>/scripts/install-git-hooks.sh`
+- Manueller Fallback: `bash <plugin>/hooks/git-hook.sh sichern` (im App-Ordner)
 
 ### "git-Hooks zeigen auf alte Plugin-Version"
 - Nächster Session-Start zieht automatisch nach. Sofort: erneut
-  `install-git-hooks.sh` laufen lassen.
+  `hooks/git-hook.sh sichern` laufen lassen.
 
 ### "Commit wird wegen Ticket-ID abgelehnt"
 - Format: `<type>(<PREFIX>-<nr>): <description>`, `<type>` aus
@@ -74,14 +74,6 @@ Alle Channels sind optional — ohne konfigurierte Keys meldet sich
 
 ### "channel_not_found" bei Post
 - Bot ist Channel-Member? `conversations.join` benötigt `channels:join`-Scope
-
-### Pushover kommt nicht an
-- App auf Phone gestartet?
-- App-Token korrekt, User-Key pro Person individuell?
-
-### WhatsApp "Message queued but not delivered"
-- Initialisierung gemacht? (`I allow callmebot to send me messages`)
-- API-Key korrekt aus CallMeBot-Antwort? Telefonnummer mit Ländercode?
 
 ### "Rate-Limit-Skip"
 - 30 Min Cooldown pro Empfänger. Reset: `rm .claude/state/wa-rate-PATRICK.timestamp`

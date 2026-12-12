@@ -31,7 +31,7 @@ Builder hat 3× versucht, 3× gescheitert. Mehr vom selben funktioniert nicht.
 touch "${CLAUDE_PROJECT_DIR}/.claude/state/solver-activated.flag"
 ```
 
-Nur dann hebt der Hard-Block in `pre-bash-guards.sh` auf.
+Genau dieser Befehl, allein: `guards.sh` erkennt ihn und hebt den Block nur für diese Session auf (`eskalation/<session_id>.solver`).
 
 ## Solver-Output am Ende
 

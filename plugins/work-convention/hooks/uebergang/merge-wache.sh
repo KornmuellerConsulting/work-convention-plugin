@@ -1,29 +1,19 @@
 #!/usr/bin/env bash
 # =============================================================================
-# pre-bash-guards.sh — PreToolUse:Bash (v2.0: konsolidierter Dispatcher)
+# uebergang/merge-wache.sh — Merge-Wache aus v2.10.4 als Übergangsmodul (v3.0, MIGRATE-026)
 #
-# Ersetzt fünf Einzel-Hooks (ein Prozess-Spawn statt fünf pro Bash-Call):
-#   1. Eskalations-Hard-Block (Fail #4 ohne Solver)
-#   2. Secret-Patterns im Command-Body
-#   3. Destruktive Befehle mit Prod-Bezug
-#   4. Migrations-Slot-Lock zwischen Operatoren
-#   5. HEAD-Drift-Warnung (warnt nur, blockt nie)
-#   v2.2: 4b. Merge-Tor (gh pr merge nur mit bestandener Abnahme;
-#         v2.3.1: Ziel-Repo aus -R/URL/cd, zentraler Urteils-Ordner;
-#         v2.5.0: Befehl wie die Shell gelesen (merge-tor.awk), GitHub-Status
-#         "abnahme" als zweite Quelle, Umgehungen geschlossen)
-#
-# Ohne jq bleibt nichts offen: Guards prüfen dann den rohen Hook-Input, und
-# das Merge-Tor blockt jeden gh-Merge.
-#
-# Blocks geben exit 2 zurück (Claude-Code-Convention: nur 2 blockt).
-# v2.0 fixt damit einen Alt-Bug: der Eskalations-Block gab exit 1 zurück
-# und hat deshalb nie wirklich geblockt, nur gewarnt.
+# Gilt für Repos OHNE hartes Tor. Unverändert aus pre-bash-guards.sh (Abschnitt 4b) und
+# merge-tor.awk übernommen, samt den Tests aus v2.10.4 (uebergang/tests/). Drei Ergänzungen:
+#   1. Hat das ZIEL-Repo nachweislich ein Tor (abnahme.yml auf dem Default-Branch per gh api UND
+#      Ruleset mit integration_id 15368), entfallen Urteilsdatei und Freigabe-Datei: GitHub entscheidet,
+#      hier bleiben nur Form, --match-head-commit und grüner Check. Unklar oder Fehler = Übergang.
+#   2. Der Check "abnahme" zählt als Status-Kontext UND als Check-Run; im Tor-Repo nur der Check-Run.
+#   3. PRs aus Forks werden abgelehnt.
+# Fällt weg, sobald alle Repos ein Tor haben. Aufruf: guards.sh (PreToolUse Bash, onFailure block).
 # =============================================================================
 set -uo pipefail
 
 PROJECT_DIR="${CLAUDE_PROJECT_DIR:-$(pwd)}"
-STATE_DIR="$PROJECT_DIR/.claude/state"
 
 INPUT=$(cat 2>/dev/null || echo '{}')
 if command -v jq >/dev/null 2>&1; then
@@ -34,161 +24,6 @@ else
   CMD="$INPUT"
 fi
 [ -z "$CMD" ] && exit 0
-
-# --- 1. Eskalations-Hard-Block ----------------------------------------------
-COUNTER_FILE="$STATE_DIR/escalation-counter.state"
-SOLVER_FLAG="$STATE_DIR/solver-activated.flag"
-if [ -f "$COUNTER_FILE" ]; then
-  COUNT=$(cat "$COUNTER_FILE" 2>/dev/null || echo 0)
-  case "$COUNT" in (*[!0-9]*|"") COUNT=0 ;; esac
-  if [ "$COUNT" -ge 4 ] && [ ! -f "$SOLVER_FLAG" ]; then
-    cat <<MSG >&2
-🚫 HARD-BLOCK: $COUNT aufeinanderfolgende Fails.
-
-Solver-Subagent muss aktiviert werden bevor weitergearbeitet wird.
-Aktivierung: "Aktiviere Solver-Subagent für [Problem-Beschreibung]"
-Reset (nur wenn bewusst): /escalate reset
-MSG
-    exit 2
-  fi
-fi
-
-# --- 2. Secret-Patterns ------------------------------------------------------
-SECRET_PATTERNS=(
-  'sk-[a-zA-Z0-9_-]{20,}'
-  'xoxb-[0-9]{10,}-[a-zA-Z0-9]{20,}'
-  'ghp_[a-zA-Z0-9]{36}'
-  'AIza[0-9A-Za-z_-]{35}'
-  'AKIA[0-9A-Z]{16}'
-  'pk_(live|test)_[a-zA-Z0-9]{24,}'
-  'rk_(live|test)_[a-zA-Z0-9]{24,}'
-  'sk_(live|test)_[a-zA-Z0-9]{24,}'
-  # v2.2: neuere Token-Formate
-  'github_pat_[A-Za-z0-9_]{50,}'
-  'gh[ousr]_[A-Za-z0-9]{36}'
-  'xox[aprs]-[0-9A-Za-z-]{20,}'
-  'xapp-[0-9]-[A-Za-z0-9-]{20,}'
-  'pk_[0-9]{6,}_[A-Z0-9]{30,}'
-  '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----'
-  'glpat-[A-Za-z0-9_-]{20}'
-  'AC[a-f0-9]{32}'
-)
-for pattern in "${SECRET_PATTERNS[@]}"; do
-  if grep -qE -e "$pattern" <<<"$CMD"; then
-    cat <<MSG >&2
-🚫 BLOCKED: Bash-Command enthält Secret-Pattern.
-
-Pattern erkannt: $pattern
-Command-Snippet: $(echo "$CMD" | head -c 200)...
-
-Lösung: Secrets via Env-Var (\$VAR_NAME) aus .env — niemals inline.
-MSG
-    exit 2
-  fi
-done
-# v2.2: gitleaks (hunderte Muster) als zweite Stufe, falls installiert.
-# Nur bei Befehlen ab 20 Zeichen — kurze Befehle koennen kein Token tragen.
-if [ "${#CMD}" -ge 20 ] && command -v gitleaks >/dev/null 2>&1; then
-  if ! printf '%s' "$CMD" | gitleaks stdin --no-banner --redact --log-level error >/dev/null 2>&1; then
-    cat <<MSG >&2
-🚫 BLOCKED: gitleaks erkennt ein Geheimnis im Bash-Command.
-
-Lösung: Secrets via Env-Var (\$VAR_NAME) aus .env — niemals inline.
-MSG
-    exit 2
-  fi
-fi
-
-# --- 3. Destruktiv + Prod ----------------------------------------------------
-# v2.2: Prod-Bezug auch über echte Kennungen (z. B. Supabase-Projekt-Ref,
-# Prod-Host). Quelle: Plugin-Einstellung prod_kennungen (userConfig,
-# CLAUDE_PLUGIN_OPTION_PROD_KENNUNGEN) und/oder WORK_CONVENTION_PROD_IDS in
-# der App-.env; kommagetrennt.
-PROD_IDS="${CLAUDE_PLUGIN_OPTION_PROD_KENNUNGEN:-}"
-if [ -f "$PROJECT_DIR/.env" ]; then
-  ENV_IDS=$(grep -E '^WORK_CONVENTION_PROD_IDS=' "$PROJECT_DIR/.env" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'"'"'')
-  PROD_IDS="${PROD_IDS:+$PROD_IDS,}${ENV_IDS}"
-fi
-PROD_HIT=0
-# Ohne Arrays (bash 3.2 + set -u bricht bei leerem Array ab).
-_rest="$PROD_IDS"
-while [ -n "$_rest" ]; do
-  _id="${_rest%%,*}"
-  case "$_rest" in *,*) _rest="${_rest#*,}" ;; *) _rest="" ;; esac
-  _id="$(printf '%s' "$_id" | tr -d '[:space:]')"
-  if [ -n "$_id" ]; then
-    case "$CMD" in *"$_id"*) PROD_HIT=1 ;; esac
-  fi
-done
-if [ "$PROD_HIT" = 1 ] || grep -qiE '\b(prod|production|live)\b' <<<"$CMD"; then
-  DESTRUCTIVE_PATTERNS=(
-    'DROP[[:space:]]+TABLE'
-    'DROP[[:space:]]+DATABASE'
-    'TRUNCATE[[:space:]]+TABLE'
-    'DELETE[[:space:]]+FROM'
-    'rm[[:space:]]+-rf'
-    'sudo[[:space:]]+rm'
-    'mkfs\.'
-    'dd[[:space:]]+if='
-    'shutdown'
-    'reboot'
-  )
-  for pattern in "${DESTRUCTIVE_PATTERNS[@]}"; do
-    if grep -qiE "$pattern" <<<"$CMD"; then
-      cat <<MSG >&2
-🚫 BLOCKED: Destruktiver Befehl mit Prod-Bezug.
-
-Pattern: $pattern
-Command: $(echo "$CMD" | head -c 200)
-
-Hard-Block. Wenn du wirklich willst:
-  1. Backup verifizieren
-  2. Confirmation in DECISIONS.md dokumentieren
-  3. Manuell außerhalb von Claude Code ausführen
-MSG
-      exit 2
-    fi
-  done
-fi
-
-# --- 4. Migrations-Slot ------------------------------------------------------
-if grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*migrate' <<<"$CMD"; then
-  # CURRENT_OPERATOR gezielt extrahieren statt sourcen — ein bash -n-Gate
-  # sperrte den Operator bei teilinvalider .env von seinem EIGENEN Lock aus
-  # (Fallback "unknown") und vergiftete den Slot für den anderen.
-  OPERATOR=""
-  if [ -f "$PROJECT_DIR/.env" ]; then
-    OPERATOR=$(sed -n 's/^CURRENT_OPERATOR=//p' "$PROJECT_DIR/.env" 2>/dev/null | head -1 | tr -d '"'"'")
-  fi
-  # v2.2: Fallback auf die Plugin-Einstellung "Wer bist du?" (userConfig)
-  OPERATOR="${OPERATOR:-${CLAUDE_PLUGIN_OPTION_OPERATOR:-unknown}}"
-  LOCK_FILE="$STATE_DIR/migration.lock"
-  # v2.5.1: Der Slot läuft 30 Min. nach dem letzten Migrationsbefehl ab –
-  # geprüft am Datei-Alter statt per Hintergrund-`sleep 1800`. Der alte Weg
-  # ließ bei jedem Aufruf einen Prozess zurück (auch in jedem Testlauf), und
-  # ein früherer Timer löschte einen später erneuerten Lock zu früh.
-  # `find -mmin` können BSD-, GNU- und Git-Bash-find gleichermaßen. Abgelaufen
-  # nur, wenn find genau den Lock-Pfad liefert – eine Fehlermeldung auf stdout
-  # (z. B. Windows-find.exe vor /usr/bin im PATH) gibt den Slot nicht frei.
-  if [ -f "$LOCK_FILE" ] && [ "$(find "$LOCK_FILE" -mmin +30 -print 2>/dev/null)" = "$LOCK_FILE" ]; then
-    rm -f "$LOCK_FILE" 2>/dev/null
-  fi
-  if [ -f "$LOCK_FILE" ]; then
-    HOLDER=$(cat "$LOCK_FILE" 2>/dev/null)
-    if [ "$HOLDER" != "$OPERATOR" ]; then
-      cat <<MSG >&2
-🚫 BLOCKED: Migration-Slot belegt von "$HOLDER".
-
-Wenn der andere Operator wirklich nicht migriert: rm $LOCK_FILE
-Sonst: warten bis Slot frei.
-MSG
-      exit 2
-    fi
-  fi
-  mkdir -p "$STATE_DIR"
-  # Schreiben erneuert das Datei-Alter = die 30 Minuten beginnen neu.
-  echo "$OPERATOR" > "$LOCK_FILE"
-fi
 
 # --- 4b. Merge-Tor (v2.2; v2.3.1 Ziel-Repo; v2.5.0 Shell-Leser + GitHub-Status)
 # `gh pr merge` nur, wenn für den aktuellen Head-Commit des PRs
@@ -346,14 +181,19 @@ CDLISTE
       _T=""; command -v timeout >/dev/null 2>&1 && _T="timeout 20"
       # Head-Commit, PR-URL und GitHub-Status "abnahme" in einem Aufruf.
       INFO=$(cd "$ORT" 2>/dev/null && $_T gh pr view ${PR_NR:+"$PR_NR"} ${REPO:+-R "$REPO"} \
-        --json headRefOid,url,statusCheckRollup \
-        -q '.headRefOid + " " + .url + " " + ((((.statusCheckRollup // []) | map(select(.context? == "abnahme")) | .[0].state)) // "FEHLT")' \
+        --json headRefOid,url,statusCheckRollup,isCrossRepository,baseRefName \
+        -q 'def st(f): [(.statusCheckRollup // [])[] | select((.context // .name) == "abnahme") | select(f) | ((.state // .conclusion) // "" | ascii_upcase)] | if length == 0 then "FEHLT" elif all(. == "SUCCESS") then "SUCCESS" else (map(select(. != "SUCCESS")) | .[0] | if . == "" then "OFFEN" else . end) end; .headRefOid + " " + .url + " " + st(true) + " CR=" + st(.__typename == "CheckRun") + " BASE=" + (.baseRefName // "") + (if .isCrossRepository == false then "" else " FORK" end)' \
         2>/dev/null | head -1)
       SHA="${INFO%% *}"
       case "$SHA" in *[!0-9a-f]*) SHA="" ;; esac
       [ "${#SHA}" -eq 40 ] || SHA=""
       _rest="${INFO#* }"; URL="${_rest%% *}"; STATUS=""
-      case "$_rest" in *" "*) STATUS="${_rest#* }" ;; esac
+      # Rest: <Status aller abnahme-Einträge> CR=<nur Check-Runs> BASE=<Basis-Branch> [FORK]
+      _ws=(); case "$_rest" in *" "*) read -r -a _ws <<<"${_rest#* }" ;; esac
+      STATUS="${_ws[0]:-}"; CR=""; BASE=""; FORK=""
+      for _w in "${_ws[@]:1}"; do
+        case "$_w" in CR=*) CR="${_w#CR=}" ;; BASE=*) BASE="${_w#BASE=}" ;; FORK) FORK=1 ;; esac
+      done
       # Repo-Kennung <owner>__<repo> (klein): aus der PR-URL, sonst aus -R.
       SLUG=$(printf '%s' "$URL" | sed -nE 's#^https?://[^/]+/([^/]+)/([^/[:space:]]+)/pull/[0-9]+.*#\1__\2#p')
       if [ -z "$SLUG" ] && [ -n "$REPO" ]; then
@@ -361,6 +201,28 @@ CDLISTE
       fi
       SLUG=$(printf '%s' "$SLUG" | tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -cd 'a-z0-9._-')
       case "$SLUG" in *..*|.*|*__*__*) SLUG="" ;; *__*) ;; *) SLUG="" ;; esac
+      # Ergänzung 1: Hat das Ziel-Repo nachweislich ein Tor? Nur wenn der Arbeitsordner
+      # genau dieses Repo ist (origin = Ziel) und GitHub beides bestätigt:
+      # abnahme.yml auf dem Default-Branch UND Ruleset-Pflichtcheck "abnahme" von
+      # integration_id 15368. Eine lokale Datei zählt nicht. Jeder Fehler = Übergang.
+      ZIEL_TOR=0
+      if [ -n "$SHA" ] && [ -n "$SLUG" ]; then
+        _origin=$(git -C "$ORT" remote get-url origin 2>/dev/null | sed -E 's#\.git/*$##; s#/+$##' \
+          | awk -F'[/:]' 'NF>=2{print $(NF-1) "__" $NF}' | tr '[:upper:]' '[:lower:]')
+        if [ -n "$_origin" ] && [ "$_origin" = "$SLUG" ]; then
+          _zr=$(printf '%s' "$URL" | sed -nE 's#^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pull/[0-9]+$#\1/\2#p')
+          _db=""; [ -n "$_zr" ] && _db=$($_T gh api "repos/$_zr" --jq .default_branch 2>/dev/null | head -1)
+          # K1: nur, wenn der PR in den Default-Branch geht; Regeln genau für diese Basis
+          if [ -n "$_db" ] && [ "$BASE" = "$_db" ] && grep -qE '^[A-Za-z0-9._/-]+$' <<<"$_db"; then
+            _wf=$($_T gh api "repos/$_zr/contents/.github/workflows/abnahme.yml?ref=$_db" --jq .path 2>/dev/null | head -1)
+            _rs=$($_T gh api "repos/$_zr/rules/branches/$BASE" \
+              --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[]? | select(.context == "abnahme" and .integration_id == 15368)] | length' 2>/dev/null | head -1)
+            if [ "$_wf" = ".github/workflows/abnahme.yml" ] && grep -qE '^[1-9][0-9]*$' <<<"$_rs"; then
+              ZIEL_TOR=1
+            fi
+          fi
+        fi
+      fi
       ORDNER=""
       [ -n "$SLUG" ] && [ -n "${HOME:-}" ] && ORDNER="$HOME/.claude/work-convention/abnahme/$SLUG"
       COMMON=$(git -C "$ORT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
@@ -382,8 +244,12 @@ DIRS
       fi
       if [ -z "$SHA" ]; then
         GRUND="Head-Commit des PRs nicht ermittelbar (gh pr view) – außerhalb des Repos mit -R <owner/repo> oder PR-URL mergen."
+      elif [ -n "$FORK" ]; then
+        GRUND="PR kommt aus einem Fork (oder gh sagt es nicht eindeutig) – Fork-PRs nie per Session mergen."
       elif [ -n "$MATCH" ] && [ "$MATCH" != "$SHA" ]; then
         GRUND="--match-head-commit ($MATCH) ist nicht der aktuelle Head-Commit ${SHA:0:10}."
+      elif [ "$ZIEL_TOR" = 1 ]; then
+        :                               # Tor-Repo: Urteil und Freigabe entscheidet GitHub (abnahme.yml + Ruleset)
       elif [ "$GEFUNDEN" = 0 ]; then
         GRUND="Keine Abnahme für Commit ${SHA:0:10}${SLUG:+ ($SLUG)}."
       elif [ "$NICHT" = 1 ]; then
@@ -396,6 +262,13 @@ DIRS
         # Pflicht bei jedem Merge: GitHub lehnt dann jeden anderen Stand ab
         # (Push kurz vorher, Branch-Wechsel, anderes Repo/Host, --auto).
         GRUND="--match-head-commit fehlt – an den Merge anhängen: --match-head-commit $SHA"
+      fi
+      if [ -z "$GRUND" ] && [ "$ZIEL_TOR" = 1 ]; then
+        if [ "$CR" != "SUCCESS" ]; then   # K1: im Tor zählt nur der Check-Run (einen Status kann eine Session setzen)
+          GRUND="Check 'abnahme' (Check-Run) für Commit ${SHA:0:10} ist ${CR:-FEHLT} (nötig: success) – das Tor auf GitHub ist noch nicht durch."
+        elif [ -z "$MATCH" ]; then
+          GRUND="--match-head-commit fehlt – an den Merge anhängen: --match-head-commit $SHA"
+        fi
       fi
     fi
 
@@ -410,21 +283,6 @@ Commit des PRs. Gesucht unter ~/.claude/work-convention/abnahme/<owner>__<repo>/
 MSG
       exit 2
     fi
-  fi
-fi
-
-# --- 5. HEAD-Drift (warnt nur) ----------------------------------------------
-HEAD_STATE="$STATE_DIR/last-head.txt"
-if [ -f "$HEAD_STATE" ]; then
-  LAST=$(cat "$HEAD_STATE" 2>/dev/null)
-  NOW=$(git -C "$PROJECT_DIR" rev-parse HEAD 2>/dev/null || echo "")
-  if [ -n "$LAST" ] && [ -n "$NOW" ] && [ "$LAST" != "$NOW" ]; then
-    cat <<MSG >&2
-⚠️  HEAD-Drift erkannt.
-  Letzter Stand: $LAST
-  Jetzt:         $NOW
-Wahrscheinlich extern ge-rebase'd/-checkout'd/-pullt. Verify: git log --oneline -5
-MSG
   fi
 fi
 

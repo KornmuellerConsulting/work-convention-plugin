@@ -1,71 +1,35 @@
 #!/usr/bin/env bash
-# =============================================================================
-# github-merge-tor.sh — Merge-Tor auf GitHub erzwingen (v2.2)
-#
-# Legt auf dem Standard-Branch eines Repos ein Ruleset "Merge-Tor" an:
-#   - Änderungen nur per Pull Request
-#   - Pflicht-Prüfung "abnahme" (Commit-Status, gesetzt vom Skill /abnahme)
-# Damit lässt sich auch über die GitHub-Weboberfläche nichts ohne bestandene
-# Abnahme mergen.
-#
-# Aufruf:
-#   github-merge-tor.sh <owner/repo>                 # nur anzeigen (Standard)
-#   github-merge-tor.sh <owner/repo> --anwenden      # wirklich anlegen
-#   … --bots-durchlassen                             # GitHub Actions darf direkt pushen
-#
-# ACHTUNG: Repos, in die Bots oder Pipelines direkt auf main pushen (z. B. apps),
-# brechen sonst. Vorher prüfen: Direkt-Commits ohne "(#PR)" auf main.
-# =============================================================================
+# github-merge-tor.sh <owner/repo> [--anwenden] — Ruleset "Merge-Tor" auf dem Standard-Branch (v3.0)
+#   Immer: Änderungen nur per PR, kein Force-Push, kein Löschen, Pflicht-Check "abnahme".
+#   Hat das Repo .github/workflows/abnahme.yml: Check NUR von GitHub Actions (integration_id 15368, nicht fälschbar).
+#   Sonst (Übergang, z. B. apps): Check von beliebiger Quelle – sperrt API-Merge und Direkt-Push, der Status bleibt
+#   aber fälschbar wie vor v3. Ohne --anwenden nur anzeigen. Admin-Recht nötig – führt der Mensch aus, nie eine Session.
 set -euo pipefail
-
-REPO="${1:?Aufruf: github-merge-tor.sh <owner/repo> [--anwenden] [--bots-durchlassen]}"
-shift
-ANWENDEN=0; BOTS=0
-for a in "$@"; do
-  case "$a" in
-    --anwenden) ANWENDEN=1 ;;
-    --bots-durchlassen) BOTS=1 ;;
-  esac
-done
-
-BRANCH=$(gh api "repos/$REPO" --jq .default_branch)
-# v2.7.4: --paginate – ohne zählte das Skript nur die letzten 100 Commits
-# (apps: 33 statt 197 Direkt-Commits in 30 Tagen).
-DIREKT=$(gh api --paginate "repos/$REPO/commits?sha=$BRANCH&since=$(date -u -v-30d +%Y-%m-%dT00:00:00Z 2>/dev/null || date -u -d '30 days ago' +%Y-%m-%dT00:00:00Z)&per_page=100" \
-  --jq '.[] | select((.commit.message|split("\n")[0]|test("\\(#[0-9]+\\)$"))|not) | .sha' | wc -l | tr -d ' ')   # wc statt grep -c: 0 Treffer ist kein Fehler (set -e)
-VORHANDEN=$(gh api "repos/$REPO/rulesets" --jq '[.[] | select(.name=="Merge-Tor")] | length')
-
-BYPASS='[]'
-# 15368 = GitHub-Actions-App
-[ "$BOTS" -eq 1 ] && BYPASS='[{"actor_id":15368,"actor_type":"Integration","bypass_mode":"always"}]'
-
-BODY=$(jq -n --arg b "refs/heads/$BRANCH" --argjson bypass "$BYPASS" '{
-  name: "Merge-Tor",
-  target: "branch",
-  enforcement: "active",
-  bypass_actors: $bypass,
-  conditions: { ref_name: { include: [$b], exclude: [] } },
-  rules: [
-    { type: "pull_request", parameters: {
-        required_approving_review_count: 0, dismiss_stale_reviews_on_push: false,
-        require_code_owner_review: false, require_last_push_approval: false,
-        required_review_thread_resolution: false } },
-    { type: "required_status_checks", parameters: {
-        strict_required_status_checks_policy: false,
-        required_status_checks: [ { context: "abnahme" } ] } }
-  ] }')
-
-echo "Repo:              $REPO (Branch $BRANCH)"
-echo "Direkt-Commits 30d: $DIREKT (ohne PR auf $BRANCH)"
-echo "Ruleset vorhanden: $([ "$VORHANDEN" -gt 0 ] && echo ja || echo nein)"
-echo "Bots durchlassen:  $([ "$BOTS" -eq 1 ] && echo ja || echo nein)"
-
-if [ "$VORHANDEN" -gt 0 ]; then echo "→ nichts zu tun"; exit 0; fi
-if [ "$DIREKT" -gt 0 ] && [ "$BOTS" -eq 0 ]; then
-  echo "⚠️  Es gibt Direkt-Commits auf $BRANCH. Ohne --bots-durchlassen (oder Umbau der Pushes) würden sie künftig abgewiesen."
-fi
-if [ "$ANWENDEN" -eq 0 ]; then
-  echo "→ Probelauf. Mit --anwenden wird das Ruleset angelegt."
-  exit 0
-fi
-echo "$BODY" | gh api -X POST "repos/$REPO/rulesets" --input - --jq '"✅ Ruleset angelegt: id " + (.id|tostring)'
+REPO="${1:?Aufruf: github-merge-tor.sh <owner/repo> [--anwenden]}"; shift
+ANW=0; for a in "$@"; do case "$a" in --anwenden) ANW=1 ;;
+  --bots-durchlassen) echo "✘ --bots-durchlassen ist entfernt: bypass_mode always für GitHub Actions ließe jeden Workflow am Tor vorbei. Pipelines auf PRs umstellen (eigener Auftrag)." >&2; exit 2 ;;
+  *) echo "✘ unbekannte Option: $a" >&2; exit 2 ;; esac; done
+B=$(gh api "repos/$REPO" --jq .default_branch)
+if gh api "repos/$REPO/contents/.github/workflows/abnahme.yml?ref=$B" >/dev/null 2>&1; then
+  CHECK='{"context":"abnahme","integration_id":15368}'; ART="hart (Workflow vorhanden)"
+else CHECK='{"context":"abnahme"}'; ART="Übergang ohne Workflow (Status fälschbar, API-Merge und Direkt-Push gesperrt)"; fi
+SEIT=$(date -u -v-30d +%FT00:00:00Z 2>/dev/null || date -u -d '30 days ago' +%FT00:00:00Z)
+DIREKT=$(gh api --paginate "repos/$REPO/commits?sha=$B&since=$SEIT&per_page=100" --jq '.[] | select((.commit.message | split("\n")[0] | test("\\(#[0-9]+\\)$|^Merge pull request #")) | not) | .sha' | wc -l | tr -d ' ')
+ID=$(gh api "repos/$REPO/rulesets" --jq '[.[] | select(.name=="Merge-Tor")][0].id // empty')
+ALT='{"name":"Merge-Tor","target":"branch","enforcement":"active","bypass_actors":[],"rules":[]}'
+[ -n "$ID" ] && ALT=$(gh api "repos/$REPO/rulesets/$ID")
+# Vorhandene Regeln bleiben; Pflicht-Check, PR-Pflicht, Force-Push- und Löschsperre kommen dazu – nie schwächer.
+BODY=$(jq --arg b "refs/heads/$B" --argjson c "$CHECK" '{name, target, enforcement: "active",
+  bypass_actors: (.bypass_actors // []), conditions: (.conditions // {ref_name: {include: [$b], exclude: []}}),
+  rules: ((.rules // []) as $r | ($r | map(if .type == "required_status_checks" then .parameters.required_status_checks =
+      ([.parameters.required_status_checks[] | select(.context != "abnahme")] + [$c]) else . end))
+    + (if any($r[]; .type == "required_status_checks") then [] else [{type: "required_status_checks", parameters: {strict_required_status_checks_policy: false, required_status_checks: [$c]}}] end)
+    + [{type: "pull_request", parameters: {required_approving_review_count: 0, dismiss_stale_reviews_on_push: false,
+        require_code_owner_review: false, require_last_push_approval: false, required_review_thread_resolution: false}},
+       {type: "non_fast_forward"}, {type: "deletion"}] | unique_by(.type))}' <<<"$ALT")
+echo "Repo $REPO, Branch $B, Ruleset: $([ -n "$ID" ] && echo "vorhanden (id $ID), wird ergänzt" || echo neu) · Tor: $ART"
+echo "$BODY" | jq -c '.rules[] | {type, checks: .parameters.required_status_checks?}'
+[ "$DIREKT" -gt 0 ] && echo "⚠️  $DIREKT Direkt-Commits auf $B in 30 Tagen. Sie werden künftig abgewiesen – vorher die Pushes auf PRs umstellen."
+[ "$ANW" = 1 ] || { echo "→ Probelauf. Mit --anwenden setzen (Admin)."; exit 0; }
+if [ -n "$ID" ]; then echo "$BODY" | gh api -X PUT "repos/$REPO/rulesets/$ID" --input - --jq '"✅ Ruleset aktualisiert: " + (.id|tostring)'
+else echo "$BODY" | gh api -X POST "repos/$REPO/rulesets" --input - --jq '"✅ Ruleset angelegt: " + (.id|tostring)'; fi
