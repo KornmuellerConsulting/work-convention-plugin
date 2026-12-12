@@ -75,14 +75,6 @@ Alle Channels sind optional — ohne konfigurierte Keys meldet sich
 ### "channel_not_found" bei Post
 - Bot ist Channel-Member? `conversations.join` benötigt `channels:join`-Scope
 
-### Pushover kommt nicht an
-- App auf Phone gestartet?
-- App-Token korrekt, User-Key pro Person individuell?
-
-### WhatsApp "Message queued but not delivered"
-- Initialisierung gemacht? (`I allow callmebot to send me messages`)
-- API-Key korrekt aus CallMeBot-Antwort? Telefonnummer mit Ländercode?
-
 ### "Rate-Limit-Skip"
 - 30 Min Cooldown pro Empfänger. Reset: `rm .claude/state/wa-rate-PATRICK.timestamp`
 

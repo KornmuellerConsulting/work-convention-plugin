@@ -105,9 +105,7 @@
       "api.github.com",
       "github.com",
       "ntfy.sh",
-      "slack.com",
-      "api.pushover.net",
-      "api.callmebot.com"
+      "slack.com"
     ]
   }
 }

@@ -18,26 +18,14 @@ case "$CHANNEL" in
     bash "$(dirname "$0")/notify-slack.sh" \
       "${SLACK_CHANNEL_STATUS:-empire-status}" "$SUBJECT" "$BODY" "info"
     ;;
-  pushover)
-    bash "$(dirname "$0")/notify-pushover.sh" "0" "$SUBJECT" "$BODY"
-    ;;
-  whatsapp)
-    bash "$(dirname "$0")/notify-whatsapp.sh" "$SUBJECT" "$BODY"
-    ;;
   all)
     echo "Testing Slack..."
     bash "$(dirname "$0")/notify-slack.sh" \
       "${SLACK_CHANNEL_STATUS:-empire-status}" "$SUBJECT" "$BODY" "info" \
       && echo "  ✅ Slack ok" || echo "  ❌ Slack fail"
-    echo "Testing Pushover..."
-    bash "$(dirname "$0")/notify-pushover.sh" "0" "$SUBJECT" "$BODY" \
-      && echo "  ✅ Pushover ok" || echo "  ❌ Pushover fail"
-    echo "Testing WhatsApp..."
-    bash "$(dirname "$0")/notify-whatsapp.sh" "$SUBJECT" "$BODY" \
-      && echo "  ✅ WhatsApp ok" || echo "  ⚠️  WhatsApp fail (best-effort)"
     ;;
   *)
-    echo "Usage: notify-test.sh [slack|pushover|whatsapp|all]"
+    echo "Usage: notify-test.sh [slack|all]"
     exit 1
     ;;
 esac

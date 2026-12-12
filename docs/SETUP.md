@@ -59,7 +59,7 @@ Bei `❌`-Output vor dem ersten Tool-Use beheben.
 
 ## Optional — Layer-3-Notify
 
-Nur nötig, wenn `/escalate 3` echte Slack/Pushover/WhatsApp-Nachrichten
+Nur nötig, wenn `/escalate 3` echte Slack-Nachrichten
 verschicken soll statt sich nur lokal zu melden. Ohne die folgenden Keys in
 `.env` funktioniert alles andere trotzdem — `/escalate 3` meldet sich dann
 nur im Chat.
@@ -74,18 +74,6 @@ OAuth-Scopes (Bot-Token): `chat:write`, `chat:write.public`, `channels:read`,
 Bot installieren, Bot-Token → `SLACK_BOT_TOKEN` in `.env`. User-IDs für
 Mentions (Slack → Profil → "..." → Member-ID) → `SLACK_USER_PATRICK`,
 `SLACK_USER_JUSTIN`.
-
-### Pushover (optional)
-
-https://pushover.net → App registrieren → `PUSHOVER_APP_TOKEN`. User-Keys
-aus dem jeweiligen Dashboard → `PUSHOVER_USER_PATRICK`, `PUSHOVER_USER_JUSTIN`.
-
-### WhatsApp via CallMeBot (optional, best-effort)
-
-1. `+34 644 51 95 23` als Kontakt speichern
-2. `I allow callmebot to send me messages` an die Nummer senden
-3. Auf Antwort mit API-Key warten
-4. In `.env`: `CALLMEBOT_PHONE_PATRICK`/`CALLMEBOT_APIKEY_PATRICK` (analog Justin)
 
 Details: [docs/NOTIFICATION.md](./NOTIFICATION.md)
 

@@ -29,10 +29,10 @@ bash <plugin>/scripts/notify.sh <severity> <subject> <body> [--no-rate-limit] [-
 relevante Fall; die anderen Stufen existieren im Script, werden aber von
 keinem Hook mehr automatisch aufgerufen):
 
-| Severity   | Slack-Channel       | Pushover | WhatsApp |
-|------------|---------------------|----------|----------|
-| `blocker`  | #empire-blockers    | P1       | beide    |
-| `confirm`  | #empire-blockers    | P2       | beide    |
+| Severity   | Slack-Channel       | ntfy |
+|------------|---------------------|------|
+| `blocker`  | #empire-blockers    | Priorität 5, beide |
+| `confirm`  | #empire-blockers    | Priorität 5, beide |
 
 `blocker`/`confirm` mentionen beide Co-Founder (`broadcast_both`).
 
@@ -50,13 +50,7 @@ unabhängig davon.
 ### Slack (`notify-slack.sh`)
 `chat.postMessage`-API mit Bot-Token, keine Webhooks.
 
-### Pushover (`notify-pushover.sh`)
-Sendet an beide User-Keys parallel. P1 (`blocker`), P2 (`confirm`, mit
-Acknowledge-required).
-
-### WhatsApp (`notify-whatsapp.sh`) — best-effort
-CallMeBot-Service, keine SLA. Rate-Limit pro Empfänger: 30 Min Cooldown.
-Nicht als einzige Quelle für kritische Operationen verlassen.
+Pushover und WhatsApp (CallMeBot) sind seit v3.0 entfernt: ungenutzt, `notify.sh` überspringt sie.
 
 ## Dedup
 
@@ -73,8 +67,6 @@ Wenn `blocker`/`confirm` über **keinen** Channel zugestellt werden kann →
 ```bash
 bash <plugin>/scripts/notify-test.sh all       # alle
 bash <plugin>/scripts/notify-test.sh slack
-bash <plugin>/scripts/notify-test.sh pushover
-bash <plugin>/scripts/notify-test.sh whatsapp
 ```
 
 ## Setup-Voraussetzungen

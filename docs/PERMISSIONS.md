@@ -8,8 +8,6 @@
 | Vercel (alle Projects)| Admin | Admin |
 | Supabase (alle)   | Admin   | Admin  |
 | Slack Workspace (optional, Layer-3-Notify) | Admin | Admin |
-| Pushover (optional, Layer-3-Notify) | Owner | Owner |
-| WhatsApp Bot (optional, Layer-3-Notify) | - | - |
 
 Beide haben volle Rechte überall. Keine Hierarchie.
 
