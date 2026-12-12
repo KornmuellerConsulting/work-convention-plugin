@@ -34,7 +34,13 @@ bash_in "export DB_PASS""WORD=hunter2";                     erwarte "gitleaks: S
 erwarte "gitleaks-Fund blockt" 2 "$(lauf guards.sh bash PATH="$TMP/gl:$PATH")"
 mkdir -p "$APP/.claude/state/eskalation"; echo 4 > "$APP/.claude/state/eskalation/s-a.zaehler"
 EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-a"}');                                erwarte "4 Fehler ohne Solver blockt"    2 "$(lauf guards.sh bash)"
-touch "$APP/.claude/state/solver-activated.flag"; erwarte "mit Solver frei" 0 "$(lauf guards.sh bash)"
+touch "$APP/.claude/state/solver-activated.flag"; erwarte "Flag ohne Session-Bezug zählt nicht" 2 "$(lauf guards.sh bash)"
+EIN=$(jq -nc --arg c "touch \"$APP/.claude/state/solver-activated.flag\"" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-a"}')
+erwarte "Aktivierungsbefehl der Session trotz Sperre frei" 0 "$(lauf guards.sh bash)"
+EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-a"}'); erwarte "mit Solver frei" 0 "$(lauf guards.sh bash)"
+EIN=$(jq -nc --arg c "touch \"$APP/.claude/state/solver-activated.flag\"; rm -rf /tmp/x" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-c"}')
+echo 4 > "$APP/.claude/state/eskalation/s-c.zaehler"; erwarte "Aktivierung mit Anhang blockt" 2 "$(lauf guards.sh bash)"
+edit_in "$APP/.claude/state/eskalation/s-c.solver" "x"; erwarte "Eskalationszustand per Write/Edit blockt" 2 "$(lauf guards.sh edit)"
 rm -f "$APP/.claude/state/solver-activated.flag"; EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-b"}')
 erwarte "andere Session nicht gesperrt" 0 "$(lauf guards.sh bash)"
 rm -rf "$APP/.claude/state/"*
@@ -106,14 +112,20 @@ erwarte "Erfolg in A setzt A zurück" nein "$([ -f "$APP/.claude/state/eskalatio
 ST="$APP/.claude/state"; rm -rf "$ST"
 pf() { EIN=$(jq -nc --arg s "$1" --arg e "$2" '{hook_event_name:$e,tool_name:"Bash",session_id:$s,tool_response:{exit_code:(if $e=="PostToolUse" then 0 else 1 end)}}'); lauf post-tool-state.sh >/dev/null; }
 pre() { EIN=$(jq -nc --arg s "$1" '{tool_name:"Bash",tool_input:{command:"ls"},session_id:$s}'); lauf guards.sh bash; }
+akt() { EIN=$(jq -nc --arg s "$1" --arg c "touch \"$ST/solver-activated.flag\"" '{tool_name:"Bash",tool_input:{command:$c},session_id:$s}'); lauf guards.sh bash >/dev/null; }
 pf A PostToolUseFailure                                     # A endet nach einem Fehler, Zähler bleibt liegen
 for _ in 1 2 3 4; do pf B PostToolUseFailure; done;         erwarte "esk B: 4 Fehler blockt"            2 "$(pre B)"
-touch "$ST/solver-activated.flag";                          erwarte "esk B: mit Solver frei"            0 "$(pre B)"
+akt B;                                                      erwarte "esk B: mit Solver frei"            0 "$(pre B)"
 pf B PostToolUse
-erwarte "esk B: Erfolg löscht Solver-Flag von B" nein "$([ -e "$ST/eskalation/B.solver" ] || [ -e "$ST/solver-activated.flag" ] && echo ja || echo nein)"
+erwarte "esk B: Erfolg löscht Solver-Flag von B" nein "$([ -e "$ST/eskalation/B.solver" ] && echo ja || echo nein)"
 for _ in 1 2 3 4; do pf C PostToolUseFailure; done;         erwarte "esk C: 4 Fehler blockt (kein geerbtes Flag)" 2 "$(pre C)"
-touch "$ST/solver-activated.flag";                          erwarte "esk C: eigener Solver frei"        0 "$(pre C)"
+akt C;                                                      erwarte "esk C: eigener Solver frei"        0 "$(pre C)"
 for _ in 1 2 3 4; do pf D PostToolUseFailure; done;         erwarte "esk D: Flag von C gilt nicht für D" 2 "$(pre D)"
+# K3 (Security be7475f, r4-solver.sh): A aktiviert, B ist zuerst dran -> B bleibt gesperrt; Erfolg von A lässt B gesperrt
+rm -rf "$ST"; for _ in 1 2 3 4; do pf A PostToolUseFailure; pf B PostToolUseFailure; done
+akt A;                                                      erwarte "K3: A aktiviert, B bleibt gesperrt" 2 "$(pre B)"
+erwarte "K3: A frei" 0 "$(pre A)"
+pf A PostToolUse;                                           erwarte "K3: Erfolg von A gibt B nicht frei" 2 "$(pre B)"
 rm -rf "$ST"
 
 echo "— session-start.sh"

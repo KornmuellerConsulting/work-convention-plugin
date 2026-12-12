@@ -13,10 +13,9 @@ Ohne gültiges Layer: einmal fragen.
 State-Ordner wie in den Hooks: `${CLAUDE_PROJECT_DIR}/.claude/state`. `$REASON` beim Ausführen durch den Grund ersetzen.
 
 ## Layer 2: Solver-Subagent
+Genau dieser eine Befehl, allein (die Wache erkennt ihn und gibt nur **dieser** Session den Solver frei, auch wenn Bash schon gesperrt ist):
 ```bash
-S="${CLAUDE_PROJECT_DIR:-$(pwd)}/.claude/state"; mkdir -p "$S"
-touch "$S/solver-activated.flag"
-echo "Aktiviere Solver-Subagent für: $REASON"
+touch "${CLAUDE_PROJECT_DIR}/.claude/state/solver-activated.flag"
 ```
 Danach den Subagent `solver` mit dem Problem starten. Er arbeitet diagnose-orientiert, nicht patch-orientiert.
 

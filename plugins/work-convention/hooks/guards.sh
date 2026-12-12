@@ -15,6 +15,7 @@ geheim() { local m; m=$(grep -oE -m1 -e "$1" <<<"$2") || return 0
 if [ "$MODUS" = edit ]; then
   F=$(j .tool_input.file_path); [ -n "$F" ] || exit 0
   case "$F" in
+    *.claude/state/eskalation/*) block "Eskalationszustand nicht von Hand schreiben – /escalate 2 bzw. /escalate reset." ;;
     *.claude/settings.local.json|*.claude/state/*|*.claude/app.json|*.claude/hooks/diag-*) ;;
     *.claude/settings.json)   # Plugin-Verdrahtung nur über `claude plugin …`
       for k in enabledPlugins extraKnownMarketplaces; do
@@ -41,10 +42,13 @@ CMD=$(j .tool_input.command); [ -n "$CMD" ] || exit 0
 # 1. Eskalation: ab 4 Fehlern in Folge erst den Solver-Subagent
 SID=$(j .session_id); case "$SID" in ''|*[!A-Za-z0-9_-]*) SID=ohne-id ;; esac   # Zähler je Session, nicht je Projekt
 N=$(cat "$S/eskalation/$SID.zaehler" 2>/dev/null); case "$N" in ''|*[!0-9]*) N=0 ;; esac
-if [ "$N" -ge 4 ]; then   # Solver-Flag gilt nur für die Session, die es zuerst braucht (wird ihr zugeordnet)
-  [ -f "$S/solver-activated.flag" ] && mv -f "$S/solver-activated.flag" "$S/eskalation/$SID.solver" 2>/dev/null
-  [ -f "$S/eskalation/$SID.solver" ] || block "$N Fehler in Folge – erst den Solver-Subagent aktivieren (Reset nur bewusst: /escalate reset)."
+# Solver-Flag trägt die Session-ID: Nur der Aktivierungsbefehl DIESER Session (/escalate 2, solver.md) legt
+# eskalation/<sid>.solver an; ein Flag ohne Session-Bezug zählt nicht. Erfolg der Session löscht es (post-tool-state.sh).
+if grep -qE '^[[:space:]]*touch[[:space:]]+[^;&|<>`()]*/\.claude/state/solver-activated\.flag"?[[:space:]]*$' <<<"$CMD"; then
+  mkdir -p "$S/eskalation" && echo "$SID" > "$S/eskalation/$SID.solver"; exit 0
 fi
+[ "$N" -ge 4 ] && [ ! -f "$S/eskalation/$SID.solver" ] \
+  && block "$N Fehler in Folge – erst den Solver aktivieren: /escalate 2 (Reset nur bewusst: /escalate reset)."
 # 2. Geheimnisse im Befehl (dazu Schlüsseldateien, Twilio-SID, Stripe pk_; gitleaks als zweite Stufe)
 geheim "$GEHEIM|pk_(live|test)_[A-Za-z0-9]{24,}|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|AC[a-f0-9]{32}" "$CMD" "Bash-Befehl"
 # gitleaks (~0,1 s) nur bei Kandidaten: Lauf ab 16 Zeichen mit Ziffer und Buchstabe oder ein Schlüsselwort
