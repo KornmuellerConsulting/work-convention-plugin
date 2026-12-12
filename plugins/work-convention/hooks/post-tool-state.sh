@@ -3,7 +3,9 @@
 # Ab 3 Fehlern in Folge kommt der Hinweis in Claudes Kontext; ab 4 blockt guards.sh weitere Bash-Befehle.
 # Je Session (session_id): parallele Sessions im selben Projekt zählen getrennt. Das Solver-Flag <sid>.solver legt
 # guards.sh beim Aktivierungsbefehl der Session an; nur ihr eigener Erfolg löscht es.
-S="${CLAUDE_PROJECT_DIR:-$PWD}/.claude/state"; E="$S/eskalation"; mkdir -p "$E" 2>/dev/null || exit 0
+S="${CLAUDE_PROJECT_DIR:-$PWD}/.claude/state"; E="$S/eskalation"
+[ -L "${CLAUDE_PROJECT_DIR:-$PWD}/.claude" ] || [ -L "$S" ] || [ -L "$E" ] && exit 0   # Zustand nie über einen Symlink schreiben
+mkdir -p "$E" 2>/dev/null || exit 0
 IN=$(cat 2>/dev/null)
 SID=$(jq -r '.session_id // empty' <<<"$IN" 2>/dev/null); case "$SID" in ''|*[!A-Za-z0-9_-]*) SID=ohne-id ;; esac
 C="$E/$SID.zaehler"
