@@ -82,6 +82,10 @@ jobs:
                               plugins/work-convention/hooks/uebergang/*.sh \
                               plugins/work-convention/scripts/*.sh \
                               .github/abnahme/*.sh
+          # Neue und umgebaute Dateien zusätzlich auf Stufe warning (notify.sh und notify-ntfy.sh ändert #38)
+          shellcheck -S warning plugins/work-convention/hooks/*.sh plugins/work-convention/hooks/uebergang/*.sh \
+                                plugins/work-convention/hooks/tests/*.sh plugins/work-convention/hooks/uebergang/tests/*.sh \
+                                .github/abnahme/*.sh $(ls plugins/work-convention/scripts/*.sh | grep -vE '/notify(-ntfy)?\.sh$')
 
   angriffstest:
     runs-on: ubuntu-latest

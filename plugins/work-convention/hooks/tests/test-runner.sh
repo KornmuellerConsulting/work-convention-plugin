@@ -155,6 +155,7 @@ enthaelt "fremder Hook bleibt" "echo fremd" "$(cat "$APP/.git/hooks/pre-push")"
 
 echo "— Skills"
 HQS=$(cat "$ROOT/skills/hq/SKILL.md")
+# shellcheck disable=SC1111  # die Anführungszeichen sind Teil des geprüften Skill-Texts
 enthaelt "hq: Titel bei neuem Ticket im selben Zug (PLUGIN-043)" "im selben Zug \`set_session_title\` auf „<TICKET>: <Kurzbeschreibung>“" "$HQS"
 enthaelt "hq: Titel aller Unter-Sessions bei Prefix-Wechsel" "Wechselt das Ticket-Prefix, zieht sie die Titel aller Unter-Sessions nach" "$HQS"
 erwarte "hq: höchstens 42 Zeilen" ja "$([ "$(wc -l <<<"$HQS")" -le 42 ] && echo ja || echo nein)"

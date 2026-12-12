@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC1111,SC1078,SC2115  # Testtexte aus v2.10.x unverändert übernommen (Fakes, Zitate in Erwartungen)
 # Tests von notification-push.sh und notify-ntfy.sh aus v2.10.5 (PR #36, PLUGIN-039/041), in v3 unverändert
 # übernommen; angepasst ist nur der Aufruf aus hooks.json (v3: ohne starter.sh). Lauf: bash plugins/work-convention/hooks/tests/test-notification-push.sh
 # =============================================================================

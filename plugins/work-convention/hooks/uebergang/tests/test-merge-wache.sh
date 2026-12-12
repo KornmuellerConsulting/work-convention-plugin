@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034,SC1111,SC1078,SC2115  # Testtexte aus v2.10.x unverändert übernommen (Fakes, Zitate in Erwartungen)
 # =============================================================================
 # test-runner.sh — Tests für alle Hooks
 # v2.0: Suite gegen die konsolidierten Dispatcher (pre-bash-guards,
