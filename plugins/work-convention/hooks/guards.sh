@@ -44,8 +44,9 @@ SID=$(j .session_id); case "$SID" in ''|*[!A-Za-z0-9_-]*) SID=ohne-id ;; esac   
 N=$(cat "$S/eskalation/$SID.zaehler" 2>/dev/null); case "$N" in ''|*[!0-9]*) N=0 ;; esac
 # Solver-Flag trägt die Session-ID: Nur der Aktivierungsbefehl DIESER Session (/escalate 2, solver.md) legt
 # eskalation/<sid>.solver an; ein Flag ohne Session-Bezug zählt nicht. Erfolg der Session löscht es (post-tool-state.sh).
-if grep -qE '^[[:space:]]*touch[[:space:]]+[^;&|<>`()]*/\.claude/state/solver-activated\.flag"?[[:space:]]*$' <<<"$CMD"; then
-  mkdir -p "$S/eskalation" && echo "$SID" > "$S/eskalation/$SID.solver"; exit 0
+# Nur ein einzeiliger Befehl zählt; danach laufen alle übrigen Wachen normal weiter (kein exit).
+if [[ "$CMD" != *$'\n'* ]] && grep -qE '^[[:space:]]*touch[[:space:]]+[^;&|<>`()]*/\.claude/state/solver-activated\.flag"?[[:space:]]*$' <<<"$CMD"; then
+  mkdir -p "$S/eskalation" && [ ! -L "$S/eskalation" ] && [ ! -L "$S/eskalation/$SID.solver" ] && echo "$SID" > "$S/eskalation/$SID.solver"
 fi
 [ "$N" -ge 4 ] && [ ! -f "$S/eskalation/$SID.solver" ] \
   && block "$N Fehler in Folge – erst den Solver aktivieren: /escalate 2 (Reset nur bewusst: /escalate reset)."

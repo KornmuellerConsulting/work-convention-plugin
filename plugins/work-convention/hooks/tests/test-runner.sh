@@ -41,6 +41,13 @@ EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-a"}'); e
 EIN=$(jq -nc --arg c "touch \"$APP/.claude/state/solver-activated.flag\"; rm -rf /tmp/x" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-c"}')
 echo 4 > "$APP/.claude/state/eskalation/s-c.zaehler"; erwarte "Aktivierung mit Anhang blockt" 2 "$(lauf guards.sh bash)"
 edit_in "$APP/.claude/state/eskalation/s-c.solver" "x"; erwarte "Eskalationszustand per Write/Edit blockt" 2 "$(lauf guards.sh edit)"
+# MUSS-1 (Abnahme/Security 787cbbc): mehrzeilig mit der touch-Zeile vorn umgeht keine Wache
+TZ="touch \"$APP/.claude/state/solver-activated.flag\""; MG2="gh pr mer""ge"; PM="pul""ls/5/mer""ge"
+for v in "$MG2 12 --admin" "gh api -X PUT repos/o/r/$PM" "echo $GHP" "rm -rf /data/abcref123"; do
+  EIN=$(jq -nc --arg c "$TZ"$'\n'"$v" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-m"}')
+  erwarte "Aktivierung + 2. Zeile blockt: ${v:0:24}" 2 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_PROD_KENNUNGEN=abcref123)"
+done
+erwarte "mehrzeilige Aktivierung legt kein Solver-Flag an" nein "$([ -e "$APP/.claude/state/eskalation/s-m.solver" ] && echo ja || echo nein)"
 rm -f "$APP/.claude/state/solver-activated.flag"; EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-b"}')
 erwarte "andere Session nicht gesperrt" 0 "$(lauf guards.sh bash)"
 rm -rf "$APP/.claude/state/"*
