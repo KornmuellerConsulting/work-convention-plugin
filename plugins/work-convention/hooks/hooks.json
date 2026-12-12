@@ -67,6 +67,15 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" pre-edit-guards.sh"
           }
         ]
+      },
+      {
+        "matcher": "mcp__.*|AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" notification-push.sh || true"
+          }
+        ]
       }
     ],
     "PostToolUse": [

@@ -1,9 +1,9 @@
-# Hooks — Inventar (v2.10.1)
+# Hooks — Inventar (v2.10.5)
 
 18 Hook-Scripts in `plugins/work-convention/hooks/`, Wiring in
 `plugins/work-convention/hooks/hooks.json`. 13 davon sind bei Claude Code
-als Event-Hooks registriert (14 Registrierungen auf 7 Events; `post-tool-state.sh`
-zweimal), 4 sind git-Hook-Targets (werden
+als Event-Hooks registriert (15 Registrierungen auf 7 Events; `post-tool-state.sh`
+und `notification-push.sh` je zweimal), 4 sind git-Hook-Targets (werden
 nicht von Claude Code, sondern von echtem `git commit`/`git push` aufgerufen).
 
 **Starter (v2.8):** Jede Registrierung ruft `bash "${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh" <skript.sh>` auf. Der Starter führt das Skript der **gerade installierten** Version aus, aber nur aus dem `user`-Eintrag. Das Ziel muss nach Auflösen der Symlinks im Cache liegen, einen Versionsnamen tragen und mindestens so neu sein wie die eigene Version. Fehlt eine Wache, blockt er mit exit 2. Den Pfad liest er aus `~/.claude/plugins/installed_plugins.json`, und er läuft nur aus dem Plugin-Cache und nur bei einfachen Dateinamen. Claude Code merkt sich `${CLAUDE_PLUGIN_ROOT}` beim Sessionstart, deshalb liefen Hooks offener Sessions nach einem Update sonst bis zu `/reload-plugins` aus der alten Version. Jetzt greifen neue Wachen sofort überall. `userprompt-context-refresh.sh` erkennt das Update und gibt der Session einmal die neuen Regeln samt den Pfaden der neuen Skills. Neue Hook-Ereignisse in `hooks.json` brauchen weiterhin einen Neustart bzw. `/reload-plugins`.
@@ -15,7 +15,7 @@ Session bezahlt. Output nur, wenn er actionable ist. Bewusste Ausnahmen:
 `session-start-regeln.sh` (gemeinsame Arbeitsregeln, < 1000 Bytes,
 abschaltbar), `userprompt-context-refresh.sh` (einmal nach einem Plugin-Update) und `hq-anker.sh` (nur in HQ-Sessions).
 
-## Die 14 Registrierungen (`hooks.json`)
+## Die 15 Registrierungen (`hooks.json`)
 
 | Event | Matcher | Script |
 |-------|---------|--------|
@@ -32,7 +32,8 @@ abschaltbar), `userprompt-context-refresh.sh` (einmal nach einem Plugin-Update) 
 | `PostToolUseFailure` | – | `post-tool-state.sh` (v2.2: zählt immer als Fail) |
 | `SessionStart` | – | `hq-anker.sh` (v2.3: HQ.md in HQ-Sessions laden) |
 | `UserPromptSubmit` | – | `hq-kontext.sh` (v2.3: frische HQ; seit v2.10 Anstoß zum HQ-Wechsel am Turn-Anfang ab `hq_wechsel_ab`, Standard 350000 Tokens, oder bei offener Checkbox `- [ ] HQ-Wechsel steht an`; seit v2.10.1 nur bei Nachrichten des Menschen, höchstens 3-mal je HQ) |
-| `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet) |
+| `Notification` | – (async) | `notification-push.sh` (v2.2: Handy-Push, wenn eine Session wartet; seit v2.10.5 erst nach `push_nach_minuten`, Standard 5, und nur, wenn das Transkript seitdem still ist; nur echte Wartestellen, nicht `idle_prompt`) |
+| `PreToolUse` | `mcp__.*\|AskUserQuestion` | `notification-push.sh` (v2.10.5: Freigabe-Dialoge der App für MCP-Werkzeuge melden kein Notification-Ereignis; Push nach 5 min, wenn zur `tool_use_id` noch kein `tool_result` im Transkript steht; `*__build` ausgenommen; Subagenten über `subagents/agent-<id>.jsonl`; je offene ID eine Datei, Rückfrage getrennt, ein Prüfer je Session per `mkdir`-Sperre mit Herzschlag, 1 Push je Wartephase; Befehl mit `|| true`, blockt nie) |
 
 Nur valide Events sind in `hooks.json` erlaubt zu benutzen (siehe
 Projekt-`CLAUDE.md` für die vollständige Liste valider Claude-Code-Events).
