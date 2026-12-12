@@ -6,10 +6,9 @@
 # Ambiente Anzeige statt Hook: kostet null Kontext-Tokens, weil die Statusline
 # nie ins Modell-Kontextfenster eingeht — sie rendert nur im Terminal.
 #
-# Claude Code kann (geprüft mit 2.1.210, Mindestversion des Plugins 2.1.328) keinen statusLine-Default aus einem Plugin
-# laden — settings.json im Plugin-Root unterstützt nur `agent` und
-# `subagentStatusLine` (empirisch geprüft mit Claude Code 2.1.210; die Statusline-Doku nennt Plugins nicht –
-# bei neuen Versionen erneut prüfen).
+# Claude Code lädt keinen statusLine-Default aus einem Plugin: settings.json im Plugin-Root unterstützt nur
+# `agent` und `subagentStatusLine` (empirisch geprüft; die Statusline-Doku nennt Plugins nicht – bei neuen
+# Versionen erneut prüfen). Felder laut Statusline-Doku: rate_limits.five_hour/seven_day.used_percentage.
 # Aktivierung ist daher ein einmaliger Opt-in-Eintrag in ~/.claude/settings.json
 # (Snippet: docs/STATUSLINE.md). Der healthcheck erinnert daran. Das Plugin
 # schreibt NIEMALS selbst in User-Settings.
@@ -17,7 +16,7 @@
 # Robustheit:
 #   - Jedes fehlende ODER null-Feld lässt sein Segment stumm weg. API-Sessions
 #     haben keine rate_limits; der allererste Render einer Session hat
-#     used_percentage=null (real gemessen in 2.1.210).
+#     used_percentage=null (real gemessen).
 #   - Feldwerte (z.B. model.display_name) werden in jq per Codepoint-Filter
 #     von sämtlichen Control-Chars bereinigt — C0 (inkl. ESC/Tab/Newline), DEL
 #     UND der C1-Block U+0080–U+009F (8-Bit-CSI/OSC/DCS/NEL, Verify-Pass-Fund
