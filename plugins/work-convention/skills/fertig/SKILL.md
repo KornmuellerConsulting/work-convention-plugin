@@ -37,7 +37,7 @@ argument-hint: "[pr-nummer]"
    ## Rollout
    <wirkt nach außen? → klein starten, gemeinsam prüfen>
    ```
-8. **Tor abwarten:** einmal `gh pr checks <nr> --required --watch` im Hintergrund, keine Abfrage-Schleife. Rot: Zusammenfassung des Jobs „pruefung“ lesen (`gh run view <run-id>`, Abschnitt „Abnahme“), beheben, pushen; jeder neue Commit wird neu geprüft. Wartet `freigabe`: dem Menschen (bzw. der Mutter-Session) melden, dass er unter Actions → Run → „Review deployments“ freigibt.
+8. **Tor abwarten:** einmal `gh pr checks <nr> --required --watch` bzw. `gh run watch <run-id> --exit-status` als Hintergrund-Befehl (`run_in_background`), keine Abfrage-Schleife. Den Turn nicht mit „melde mich, wenn CI fertig ist“ beenden: Die Session wacht beim Ende des Befehls von selbst auf, liest das Ergebnis und meldet es (Unter-Session: an ihre Mutter-Session). Rot: Zusammenfassung des Jobs „pruefung“ lesen (`gh run view <run-id>`, Abschnitt „Abnahme“), beheben, pushen; jeder neue Commit wird neu geprüft. Wartet `freigabe`: dem Menschen (bzw. der Mutter-Session) melden, dass er unter Actions → Run → „Review deployments“ freigibt.
 9. **Merge** nach grünem `abnahme`: Einzel-PR `gh pr merge <nr> --squash --delete-branch --match-head-commit <sha>`; Sammel-PR **immer** `--merge` (nie Squash, ein Commit je Ticket bleibt rücknehmbar).
 10. **Aufräumen:** eigener Arbeits-Worktree → `ExitWorktree` mit Entfernen; Branch löschen; HQ.md bzw. Mutter-Session auf Stand bringen.
 11. **Scharfschalten** erst nach dem Ja des Menschen, dann klein starten und das erste echte Ergebnis gemeinsam prüfen.

@@ -165,6 +165,28 @@ echo "— Skills"
 HQS=$(cat "$ROOT/skills/hq/SKILL.md")
 # shellcheck disable=SC1111  # die Anführungszeichen sind Teil des geprüften Skill-Texts
 enthaelt "hq: Titel bei neuem Ticket im selben Zug (PLUGIN-043)" "im selben Zug \`set_session_title\` auf „<TICKET>: <Kurzbeschreibung>“" "$HQS"
+enthaelt "hq (a): HQ.md höchstens ca. 6 KB, Archiv HQ-archiv.md" "**HQ.md schlank halten (höchstens ca. 6 KB):**" "$HQS"
+enthaelt "hq (a): Archiv nie committen" "nach \`HQ-archiv.md\` im selben Worktree verschieben (wie HQ.md in \`info/exclude\`, nie committen)" "$HQS"
+enthaelt "hq (d): Unter-Sessions jeden Turn prüfen" "**Unter-Sessions jeden Turn prüfen:** \`list_sessions\` mit \`linked: true\`" "$HQS"
+# shellcheck disable=SC1111  # die Anführungszeichen sind Teil des geprüften Skill-Texts
+enthaelt "hq (d): neu anstoßen" "mit „Prüf git status, mach weiter“ neu anstoßen" "$HQS"
+enthaelt "hq (e): get_usage vor Opus-Prüfrunden" "vor Opus-Abnahmen und -Security \`get_usage\`" "$HQS"
+enthaelt "hq (e): 90 % sparsam, 97 % pausieren" "Ab 90 % Wochenkontingent sparsam (Sonnet, kleinere Runden), ab 97 % pausieren" "$HQS"
+erwarte "hq-Skill bleibt kurz (≤ 45 Zeilen)" ja "$([ "$(wc -l < "$ROOT/skills/hq/SKILL.md")" -le 45 ] && echo ja || echo nein)"
+enthaelt "fertig (c): CI im Hintergrund, Turn nicht beenden" "als Hintergrund-Befehl (\`run_in_background\`)" "$(cat "$ROOT/skills/fertig/SKILL.md")"
+enthaelt "fertig (c): wacht von selbst auf" "Die Session wacht beim Ende des Befehls von selbst auf" "$(cat "$ROOT/skills/fertig/SKILL.md")"
+# (a) Anker meldet zu große HQ.md; (b) PreCompact-Anweisung
+mkdir -p "$TMP/hq-x"; git -C "$TMP/hq-x" init -q; head -c 9000 /dev/zero | tr '\0' 'x' > "$TMP/hq-x/HQ.md"
+EIN='{"source":"startup","cwd":"'"$TMP/hq-x"'"}'; lauf session-start.sh CLAUDE_PLUGIN_OPTION_REGELN_LADEN=false >/dev/null
+enthaelt "Anker (a): HQ.md über 8000 Bytes → HQ.md kürzen" "HQ.md hat 9000 Bytes, der Anker lädt 8000: HQ.md kürzen" "$(cat "$TMP/out")"
+echo "# HQ klein" > "$TMP/hq-x/HQ.md"; lauf session-start.sh CLAUDE_PLUGIN_OPTION_REGELN_LADEN=false >/dev/null
+erwarte "Anker (a): kleine HQ.md ohne Hinweis" "" "$(grep 'HQ.md kürzen' "$TMP/out")"
+V=$(bash "$H/session-start.sh" vor-compact </dev/null)
+enthaelt "PreCompact (b): Session-IDs" "jede Session-ID (local_…) mit Name, Rolle" "$V"
+enthaelt "PreCompact (b): PRs mit Head-SHA" "jeden offenen PR mit Repo, Nummer, Branch und aktuellem Head-SHA" "$V"
+enthaelt "PreCompact (b): laufende Prüfungen" "laufende Prüfungen, Abnahmen, CI-Läufe und Hintergrund-Befehle" "$V"
+erwarte "PreCompact (b): unter 10 000 Zeichen" ja "$([ ${#V} -lt 10000 ] && echo ja || echo nein)"
+erwarte "PreCompact (b): in hooks.json registriert" 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh" vor-compact' "$(jq -r '.hooks.PreCompact[0].hooks[0].command' "$H/hooks.json")"
 enthaelt "hq: Titel aller Unter-Sessions bei Prefix-Wechsel" "Wechselt das Ticket-Prefix, zieht sie die Titel aller Unter-Sessions nach" "$HQS"
 erwarte "hq: höchstens 42 Zeilen" ja "$([ "$(wc -l <<<"$HQS")" -le 42 ] && echo ja || echo nein)"
 

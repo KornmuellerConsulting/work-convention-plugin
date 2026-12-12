@@ -4,7 +4,19 @@
 # 2. HQ-Anker: im HQ-Worktree (hq-*) HQ.md laden – so überlebt die HQ jede Compaction ohne Wechsel
 # 3. Nach Compaction: Branch, Ticket, BLOCKERS
 # 4. git-Hooks des Plugins aktuell halten (still)
+# Aufruf mit „vor-compact“ (PreCompact): gibt die Anweisungen für die Compaction-Zusammenfassung aus
 set -uo pipefail
+if [ "${1:-}" = vor-compact ]; then   # PreCompact: stdout = Anweisung für die Zusammenfassung (Hooks-Doku)
+  cat <<'ANLEITUNG'
+Anweisungen für diese Zusammenfassung (work-convention): Lege einen Abschnitt „Offene Fäden“ an und übernimm darin wörtlich
+- jede Session-ID (local_…) mit Name, Rolle (Mutter-Session oder Unter-Session) und Auftrag, dazu die Sprachrohr-Regel;
+- jeden offenen PR mit Repo, Nummer, Branch und aktuellem Head-SHA;
+- laufende Prüfungen, Abnahmen, CI-Läufe und Hintergrund-Befehle mit Run- bzw. Task-ID und Stand;
+- was auf den Menschen wartet, offene Akzeptanzkriterien, letzte Befunde und den nächsten Schritt.
+Erledigte Einzelheiten weglassen.
+ANLEITUNG
+  exit 0
+fi
 IN=$(cat 2>/dev/null)
 P=$(jq -r '.cwd // empty' <<<"$IN" 2>/dev/null); [ -d "$P" ] || P="${CLAUDE_PROJECT_DIR:-$PWD}"
 TOP=$(git -C "$P" rev-parse --show-toplevel 2>/dev/null) && P="$TOP"
@@ -34,7 +46,8 @@ B=$(git -C "$P" branch --show-current 2>/dev/null)
 if [ -f "$P/HQ.md" ] && [ ! -L "$P/HQ.md" ] && { case "$(basename "$P")|$B" in hq-*|*"|hq-"*|*"/hq-"*) true ;; *) false ;; esac; }; then
   echo "🏠 HQ-Anker${QUELLE:+ ($QUELLE)} – Stand aus HQ.md (du bist diese HQ, halte HQ.md aktuell):"
   head -c 8000 "$P/HQ.md" | LC_ALL=C tr -d '\000-\010\013\014\016-\037\177'
-  [ "$(wc -c < "$P/HQ.md")" -gt 8000 ] && echo "(gekürzt – vollständig mit Read lesen)"
+  GR=$(wc -c < "$P/HQ.md" | tr -d ' '); [ "$GR" -gt 8000 ] \
+    && echo "(gekürzt) ⚠️ HQ.md hat $GR Bytes, der Anker lädt 8000: HQ.md kürzen – Erledigtes und alte Entscheidungen nach HQ-archiv.md (hq-Skill)."
 fi
 
 if [ "$QUELLE" = compact ]; then

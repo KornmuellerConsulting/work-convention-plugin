@@ -15,7 +15,7 @@ Public Plugin-Repo (dieses, MIT) + privates Apps-Repo, beide bei `KornmuellerCon
 .github/abnahme/                       stufe1.sh, urteil.sh, angriffstest.sh, test-tor.sh, gegenprobe.sh
 plugins/work-convention/
   .claude-plugin/plugin.json           Manifest + userConfig
-  hooks/hooks.json                     9 Registrierungen auf 6 Ereignissen
+  hooks/hooks.json                     10 Registrierungen auf 7 Ereignissen
   hooks/*.sh                           session-start, guards, post-tool-state, git-hook, usage-meldung, notification-push
   hooks/uebergang/                     Merge-Wache aus v2.10.4 für Repos ohne Tor (fällt weg, wenn alle ein Tor haben)
   agents/*.md                          9 Subagents, alle mit Modell-Pin (docs/MODEL_ROUTING.md)

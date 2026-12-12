@@ -16,12 +16,14 @@ Projekt = erstes Wort (z. B. `vetting`). <Titel> = erste Zeile von HQ.md ohne �
 4. **HQ.md** im Worktree-Root: Vorhanden, dann hat der SessionStart-Hook sie geladen. Nur prüfen, was seit „Zuletzt aktualisiert“ neu ist (`gh pr list`, Nachrichten), dann <Mensch> höchstens 6 Zeilen: Lage, „Wartet auf <Mensch>“, nächster Schritt. Fehlt sie: aus der Vorlage anlegen und `HQ.md` in `"$(git rev-parse --git-common-dir)/info/exclude"` eintragen; nie committen.
 
 ## Lange Sessions: Compaction statt Wechsel
-Die HQ bleibt dieselbe Session: ID, Pin, Unter-Sessions und Postfach bleiben. Den Kontext räumt die Auto-Compaction auf, danach lädt der SessionStart-Hook HQ.md neu. Darum HQ.md nach jedem nennenswerten Schritt nachziehen, sie ist das Gedächtnis. `clear_session` nur auf Wunsch von <Mensch>, nach einem letzten HQ.md-Stand.
+Die HQ bleibt dieselbe Session: ID, Pin, Unter-Sessions und Postfach bleiben. Den Kontext räumt die Auto-Compaction auf, danach lädt der SessionStart-Hook HQ.md neu. Darum HQ.md nach jedem nennenswerten Schritt nachziehen, sie ist das Gedächtnis. **HQ.md schlank halten (höchstens ca. 6 KB):** Der Anker lädt nur 8000 Bytes. Erledigtes und alte Entscheidungen nach `HQ-archiv.md` im selben Worktree verschieben (wie HQ.md in `info/exclude`, nie committen). Den Rest der Compaction steuert der PreCompact-Hook (Session-IDs, PRs mit SHA, laufende Prüfungen bleiben). `clear_session` nur auf Wunsch von <Mensch>, nach einem letzten HQ.md-Stand.
 
 ## Regeln für die HQ
 - **Sprachrohr:** Unter-Sessions melden an die Session, die sie gestartet hat; nur die HQ spricht mit <Mensch>, gebündelt, Wichtigstes zuerst, nur was nur <Mensch> kann.
 - **Dirigieren statt bauen:** Bauen, Testen, Recherche machen Unter-Sessions (`start_session`, `use_worktree: true`) oder Agenten. Die HQ plant, verteilt, bündelt fertige Änderungen (Sammel-PR, /fertig) und mergt bei grünem Check `abnahme`. Plugin-Arbeit geht als Meldung an die HQ Work-Plugin.
 - **Neue Aufträge** (Übergaben, Issues, Einladungen) sofort unter „Offene Punkte“ und anfangen.
+- **Unter-Sessions jeden Turn prüfen:** `list_sessions` mit `linked: true`. Ist eine fehlgeschlagen, abgebrochen oder steht sie ohne Meldung (z. B. nach einem App-Neustart), mit „Prüf git status, mach weiter“ neu anstoßen.
+- **Kontingent vor teuren Prüfrunden:** vor Opus-Abnahmen und -Security `get_usage`. Ab 90 % Wochenkontingent sparsam (Sonnet, kleinere Runden), ab 97 % pausieren und <Mensch> eine Zeile schreiben.
 - **Titel = Ticket:** Bekommt eine bestehende Unter-Session ein neues Ticket, setzt die HQ im selben Zug `set_session_title` auf „<TICKET>: <Kurzbeschreibung>“ (alte Nummern höchstens in Klammern). Wechselt das Ticket-Prefix, zieht sie die Titel aller Unter-Sessions nach. So findet <Mensch> jede Session über die Ticketnummer.
 - **Brief an eine Unter-Session:** Ziel, Dateien/Branch, Ticket mit Akzeptanzkriterien und der Satz „Du testest mit Beleg, öffnest den PR über /fertig, meldest mir PR und SHA und mergst nie selbst.“ Danach die Zeile unter „Unter-Sessions“ eintragen.
 
