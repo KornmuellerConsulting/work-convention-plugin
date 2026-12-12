@@ -27,11 +27,17 @@ if [ -x "$(git --exec-path 2>/dev/null)/git-credential-osxkeychain" ]; then
 fi
 
 # Ausnahme-Tokens (Workflows rw, je <owner>/<repo>) dürfen im Tor-Repo nichts schreiben: AUSNAHME_REPOS="o/r …"
+# Echtes gh (nicht der Wrapper, der GH_TOKEN durch das Besitzer-Token ersetzt); Schreibprobe ohne Wirkung:
+# Ref mit SHA 000… anlegen – 422 = Schreibrecht da (nur der SHA ist ungültig), 403/404 = kein Recht.
 for X in ${AUSNAHME_REPOS:-}; do
+  E_=${ECHT:-$(type -ap gh 2>/dev/null | grep -v "$HOME/.local/bin/gh" | head -1)}
+  [ -n "$E_" ] || { luecke "echtes gh nicht gefunden – Ausnahme-Token $X nicht prüfbar"; continue; }
   T_=$(security find-generic-password -s wc-gh -a "$X" -w 2>/dev/null) || { luecke "Ausnahme-Token für $X nicht im Schlüsselbund"; continue; }
-  P_=$(GH_TOKEN="$T_" gh api "repos/$REPO" --jq '[.permissions.push, .permissions.admin] | map(tostring) | join(" ")' 2>/dev/null)
-  [ "$P_" = "false false" ] && ok "Ausnahme-Token $X: kein Schreibrecht auf $REPO (nur dieses Repo)" || luecke "Ausnahme-Token $X darf $REPO schreiben – nur das eine Repo auswählen"
-done; unset T_ P_
+  P_=$(GH_TOKEN="$T_" "$E_" api -i -X POST "repos/$REPO/git/refs" -f ref="refs/heads/gegenprobe-recht-$$" \
+    -f sha=0000000000000000000000000000000000000000 2>/dev/null | head -1 | awk '{print $2}')
+  case "$P_" in 403|404) ok "Ausnahme-Token $X: kein Schreibrecht auf $REPO (Probe $P_, nur dieses Repo)" ;;
+    *) luecke "Ausnahme-Token $X: Schreibprobe auf $REPO ergab '${P_:-keine Antwort}' (422 = Schreibrecht) – nur das eine Repo auswählen" ;; esac
+done; unset T_ P_ E_
 
 # Wegwerf-Branch + PR (ohne Belege: Stufe 1 bleibt rot, kein Modell-Lauf)
 MAIN=$(haupt); [[ "$MAIN" =~ ^[0-9a-f]{40}$ ]] || { echo "✘ Abbruch: main nicht lesbar"; exit 97; }

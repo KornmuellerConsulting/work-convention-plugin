@@ -64,4 +64,18 @@ mut "Security auf Sonnet"           $A "--model opus --effort xhigh" "--model so
 mut "Agent security-reviewer schwächer" plugins/work-convention/agents/security-reviewer.md "effort: xhigh" "effort: medium"
 mut "Stufe 1 checkt aus"             .github/abnahme/stufe1.sh "rm -rf .abnahme; mkdir -p .abnahme/head" "git checkout -q refs/abnahme/head; rm -rf .abnahme; mkdir -p .abnahme/head"
 mut "Stufe 1 mit ext-diff"           .github/abnahme/stufe1.sh "git diff --no-ext-diff --no-textconv --no-renames \"\$BASIS\"" "git diff --ext-diff \"\$BASIS\""
+# K2: Gegenprobe prüft das Ausnahme-Token mit dem ECHTEN gh (der Wrapper vorn im PATH würde das Besitzer-Token nehmen)
+# und per Schreibprobe ohne Wirkung (422 = Recht da). Stubs: security, echtes gh (meldet Code je Token), Wrapper.
+GT=$(mktemp -d); mkdir -p "$GT/home/.local/bin" "$GT/echt" "$GT/stub"
+install -m 755 plugins/work-convention/scripts/gh-je-owner.sh "$GT/home/.local/bin/gh"
+printf '#!/usr/bin/env bash\na=""; while [ $# -gt 0 ]; do [ "$1" = -a ] && a="$2"; shift; done\ncase "$a" in Acme) echo TOKEN-OWNER ;; Acme/apps) echo TOKEN-AUSNAHME ;; *) exit 44 ;; esac\n' > "$GT/stub/security"
+printf '#!/usr/bin/env bash\necho "$GH_TOKEN" >> "$GT_LOG"\ncase "$GH_TOKEN" in TOKEN-AUSNAHME) echo "HTTP/2.0 ${GT_CODE:-422}" ;; *) echo "HTTP/2.0 404" ;; esac\n' > "$GT/echt/gh"
+chmod +x "$GT/stub/security" "$GT/echt/gh"
+a=$(grep -n 'for X in \${AUSNAHME_REPOS' .github/abnahme/gegenprobe.sh | cut -d: -f1); b=$(grep -n 'done; unset T_ P_' .github/abnahme/gegenprobe.sh | cut -d: -f1)
+{ echo 'F=0; ok() { echo "ok $*"; }; luecke() { echo "LUECKE $*"; }; REPO=Acme/Torrepo'; sed -n "${a},${b}p" .github/abnahme/gegenprobe.sh; } > "$GT/teil.sh"
+gp() { (cd "$GT" && env -i HOME="$GT/home" GT_LOG="$GT/log" GT_CODE="$1" PATH="$GT/home/.local/bin:$GT/stub:$GT/echt:/usr/bin:/bin" AUSNAHME_REPOS=Acme/apps bash "$GT/teil.sh" | cut -c1-6); }
+pruef "Gegenprobe K2: Ausnahme-Token mit Schreibrecht (422) → Lücke" "LUECKE" "$(gp 422)"
+pruef "Gegenprobe K2: echtes gh bekam das Ausnahme-Token"            "TOKEN-AUSNAHME" "$(sort -u "$GT/log")"
+pruef "Gegenprobe K2: ohne Recht (404) → ok"                         "ok Aus" "$(gp 404)"
+rm -rf "$GT"
 echo "test-tor: $((T - F))/$T grün"; [ "$F" = 0 ]
