@@ -63,17 +63,16 @@ if [ -n "$R" ] && command -v gh >/dev/null; then
   N=$(GH_REPO="$R" gh api "repos/$R/rules/branches/main" --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[] | select(.context=="abnahme" and .integration_id==15368)] | length' 2>/dev/null)
   [[ "$N" =~ ^[0-9]+$ ]] && [ "$N" -ge 1 ] && ok "Merge-Tor: Ruleset verlangt abnahme von GitHub Actions" || warn "Merge-Tor in $R nicht hart (docs/MERGE_TOR.md, Abschnitt Übergang und Repos ohne Tor)"
   # Session-Token: Recht auf Administration oder Deployments öffnet das Tor. Commit-Status ist erlaubt (im Übergangsweg
-  # nötig, im Tor-Repo wirkungslos: das Ruleset verlangt GitHub Actions). Proben ohne Wirkung; 403 = kein Recht.
+  # nötig, im Tor-Repo wirkungslos: das Ruleset verlangt GitHub Actions). Nur lesende Proben; Deployments-Schreibrecht
+  # lässt sich nicht lesend prüfen und steht deshalb als Warnung da (im Token-Dialog prüfen).
   SC=$(GH_REPO="$R" gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: *//p')
   case ",$(printf '%s' "$SC" | tr -d ' ')," in
     *,repo,*|*,workflow,*|*,admin:*|*,delete_repo,*) warn "Session-Token hat Scopes '$SC' (Admin-Login) – fein granulares Token je Besitzer nehmen (docs/MERGE_TOR.md, Einrichten B)" ;;
     *) code() { GH_REPO="$R" gh api -i "$@" 2>/dev/null | head -1 | awk '{print $2}'; }
        T2=$(code "repos/$R/actions/permissions")
-       T3=$(code -X POST "repos/$R/deployments" -f ref=0000000000000000000000000000000000000000 -F auto_merge=false)
-       F=""; for c in "$T2" "$T3"; do [[ "$c" =~ ^[0-9]{3}$ ]] || F=" Proben ohne Antwort (${T2:-?}/${T3:-?})"; done
-       [ "$T2" = 200 ] && F="$F Administration"; { [ "$T3" = 409 ] || [ "$T3" = 422 ]; } && F="$F Deployments"
-       [ -z "$F" ] && ok "Session-Token ohne Admin- und Deployment-Recht (Proben HTTP $T2/$T3); Workflows/Actions im Token-Dialog prüfen" \
-         || warn "Session-Token:$F – entziehen bzw. prüfen (docs/MERGE_TOR.md, Einrichten B)" ;;
+       F=""; [[ "$T2" =~ ^[0-9]{3}$ ]] || F=" Probe ohne Antwort (${T2:-?})"; [ "$T2" = 200 ] && F="$F Administration"
+       [ -z "$F" ] && ok "Session-Token ohne Admin-Recht (Probe HTTP $T2)" || warn "Session-Token:$F – entziehen bzw. prüfen (docs/MERGE_TOR.md, Einrichten B)"
+       warn "Deployments, Workflows, Actions (schreiben) lesend nicht prüfbar – im Token-Dialog prüfen: nie erteilt (Einrichten B4)" ;;
   esac
   FP=$(GH_REPO="$R" gh api "repos/$R/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy 2>/dev/null)
   case "$FP" in all_external_contributors) ok "Fork-PRs: Freigabe für alle externen Beitragenden" ;; '') warn "Fork-Freigabe mit Session-Token nicht lesbar – im Browser prüfen (Settings → Actions → General)" ;;
