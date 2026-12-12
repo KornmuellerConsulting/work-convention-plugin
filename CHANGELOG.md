@@ -16,6 +16,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **KANN-D** `github-merge-tor.sh`: Der Probelauf zeigt `bypass_actors` und warnt bei `bypass_mode: always`. Direkt-Commits zählen nur auf der first-parent-Kette (Merges ohne Squash zählen nicht mehr; dieses Repo: 46 → 0).
 - **Solver:** `eskalation/<sid>.solver` als Symlink zählt nicht. Die Aktivierung erlaubt keine Steuerzeichen und als einzige Expansion `${CLAUDE_PROJECT_DIR}` (kein `{…}`, `${…@P}`, `\`); Test „einzeilige Aktivierung mit Token im Argument → 2“.
 - `.env.example` ohne Leerzeile am Ende.
+- **Lokale Prüfung ohne Tor** (gemeldet bei apps#1795): `abnahme` und `security-reviewer` werten die mitgegebenen Ausgaben der prüfenden Session (Tests, gitleaks, Trockenlauf) als CI-Ergebnis und führen nichts selbst aus (kein Bash); fehlen sie, ist das `nicht_pruefbar`, kein Mangel des PRs. `/abnahme` Schritt 5: im Brief Ausgaben mitgeben, nie „führe selbst aus“. `security-reviewer` lokal `maxTurns: 30` wie `--max-turns 30` im Workflow (bisher 25).
 - Nicht dazu: KANN-E (notify-Variablen, bleibt bis #38).
 
 ## [3.0.0] — 2026-12-11

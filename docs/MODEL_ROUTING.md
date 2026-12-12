@@ -29,7 +29,7 @@ in den Apps.
 | `reviewer` | `sonnet` | Standard | Drift-Detection auf Abruf. Nur lesend (`Read, Grep, Glob`), `maxTurns: 20`. (v3.0) |
 | `tester` | `sonnet` | high | Ende-zu-Ende mit Beleg (Playwright, Maestro, Bruno). Viel Ausführen, wenig Urteil – Sonnet reicht, Effort hoch für saubere Repros. (v2.2) |
 | `abnahme` | `opus` | high | Prüfauftrag des GitHub-Merge-Tors; lokal nur in Repos ohne Workflow. Nur lesend, `maxTurns: 25`. Im Workflow: Opus/high für Code und Tor (hooks/, scripts/, .github/, agents/), Sonnet/medium nur für reine Doku- und Skill-Texte. (v3.0) |
-| `security-reviewer` | `opus` | xhigh | Security-Durchgang im Merge-Tor (jede Code-Änderung, auch auf GitHub Opus/xhigh) und lokaler Vorprüfer vor dem Push bei Außenwirkung. Prüftiefe bleibt bewusst hoch (PLUGIN-028). Nur lesend, `maxTurns: 25`. (v3.0) |
+| `security-reviewer` | `opus` | xhigh | Security-Durchgang im Merge-Tor (jede Code-Änderung, auch auf GitHub Opus/xhigh) und lokaler Vorprüfer vor dem Push bei Außenwirkung. Prüftiefe bleibt bewusst hoch (PLUGIN-028). Nur lesend, `maxTurns: 30` (wie `--max-turns 30` im Workflow; xhigh liest lokal Diff, Belege und mitgegebene Ausgaben)`. (v3.0) |
 
 ## Hauptmodell und Aufwand (v2.4)
 

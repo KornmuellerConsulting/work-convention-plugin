@@ -203,6 +203,15 @@ lauf session-start.sh >/dev/null; erwarte "Symlink git-hooks.stand: Ziel bleibt 
 rm -f "$APP/.claude/state/git-hooks.stand" "$APP/.env"
 
 echo "— Skills"
+# PLUGIN-044 (apps#1795): lokal urteilen die Prüf-Agents nur über mitgegebene Ausgaben, nie selbst ausführen
+for a in abnahme security-reviewer; do
+  enthaelt "Agent $a: lokal mitgegebene Ausgaben = CI-Ergebnis" "sind die mitgegebenen Ausgaben der prüfenden Session das CI-Ergebnis" "$(cat "$ROOT/agents/$a.md")"
+  enthaelt "Agent $a: nicht selbst ausführen" "Nicht selbst ausführen – du hast kein Bash" "$(cat "$ROOT/agents/$a.md")"
+done
+enthaelt "Agent abnahme: fehlende Ausgaben = nicht_pruefbar, kein Mangel" 'als `nicht_pruefbar` melden, nicht als Mangel des PRs' "$(cat "$ROOT/agents/abnahme.md")"
+# shellcheck disable=SC1111  # die Anführungszeichen sind Teil des geprüften Skill-Texts
+enthaelt "abnahme-Skill Schritt 5: Ausgaben mitgeben" "Im Brief die Ausgaben mitgeben, nie „führe selbst aus“ schreiben" "$(cat "$ROOT/skills/abnahme/SKILL.md")"
+erwarte "security-reviewer maxTurns 30 wie im Workflow" "maxTurns: 30" "$(grep '^maxTurns:' "$ROOT/agents/security-reviewer.md")"
 HQS=$(cat "$ROOT/skills/hq/SKILL.md")
 # shellcheck disable=SC1111  # die Anführungszeichen sind Teil des geprüften Skill-Texts
 enthaelt "hq: Titel bei neuem Ticket im selben Zug (PLUGIN-043)" "im selben Zug \`set_session_title\` auf „<TICKET>: <Kurzbeschreibung>“" "$HQS"
