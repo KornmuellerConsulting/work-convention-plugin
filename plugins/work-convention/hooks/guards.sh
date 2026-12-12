@@ -71,7 +71,8 @@ if grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*migrate' <<<"$C
   OP=$(envwert CURRENT_OPERATOR); OP="${OP:-${CLAUDE_PLUGIN_OPTION_OPERATOR:-unknown}}"; L="$S/migration.lock"
   [ "$(find "$L" -mmin +30 -print 2>/dev/null)" = "$L" ] && rm -f "$L"
   H=$(cat "$L" 2>/dev/null); [ -n "$H" ] && [ "$H" != "$OP" ] && block "Migrations-Slot belegt von $H. Nur wenn er sicher nicht migriert: rm $L"
-  mkdir -p "$S" && echo "$OP" > "$L"
+  [ -L "$L" ] && block "migration.lock ist ein Symlink – entfernen: rm $L"
+  mkdir -p "$S" && T_=$(mktemp "$S/.migration.XXXXXX") && echo "$OP" > "$T_" && mv -f "$T_" "$L"
 fi
 # 5. Merge-Wache aus v2.10.4 als Übergangsmodul (hooks/uebergang/, fällt weg, sobald alle Repos ein Tor haben).
 #    Gleicher Vorfilter wie v2.10.4: Text ohne Zitate/Maskierung, jedes „merge“ und jedes gh.

@@ -40,10 +40,10 @@ case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in opus*|claude-opus*) ok "M
 
 # Admin-Reste: kein gh-Login, kein github.com-Eintrag im Schlüsselbund, keine weiteren Ablagen (nur Exit-Code/Leere, nie der Wert)
 grep -qs 'github\.com' "$HOME/.git-credentials" && warn ".git-credentials im Home enthält github.com – Datei löschen (Einrichten B9)" || ok "keine .git-credentials für github.com im Home"
-grep -qi manager <<<"$(git config --global --get-all credential.helper 2>/dev/null)" && warn "Git Credential Manager als globaler Helfer – entfernen (Einrichten B7/B9)"
-grep -qsE '^[[:space:]]*(default|machine[[:space:]]+([a-z.]*\.)?github\.com)' "$HOME/.netrc" && warn ".netrc im Home enthält github.com – Eintrag löschen (Einrichten B9)" || ok "keine .netrc für github.com im Home"
-grep -qE 'password=|gh[pousr]_[A-Za-z0-9]|github_pat_' <<<"$(git config --global --get-regexp '^credential\..*helper$' 2>/dev/null)" \
-  && warn "globaler git-Credential-Helfer mit Token im Befehl – entfernen, nur den Wrapper (Einrichten B7)"
+grep -qi manager <<<"$(git config --global --includes --get-regexp '^credential\..*helper$' 2>/dev/null)" && warn "Git Credential Manager als globaler Helfer – entfernen (Einrichten B7/B9)"
+grep -qsiE '(^|[[:space:]])(default|machine[[:space:]]+([a-z0-9.-]*\.)?github\.com)([[:space:]]|$)' "$HOME/.netrc" && warn ".netrc im Home enthält github.com – Eintrag löschen (Einrichten B9)" || ok "keine .netrc für github.com im Home"
+grep -qiE 'password=|gh[pousr]_[A-Za-z0-9]|github_pat_|store([[:space:]]|$)' <<<"$(git config --global --includes --get-regexp '^credential\..*helper$' 2>/dev/null)" \
+  && warn "globaler git-Credential-Helfer mit Token im Befehl oder store (Klartext-Datei) – entfernen, nur den Wrapper (Einrichten B7)"
 RC=$(grep -lsE '^[[:space:]]*(export[[:space:]]+)?(GH_TOKEN|GITHUB_TOKEN)=' "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.zprofile" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" | tr '\n' ' ')
 [ -z "$RC" ] && ok "kein GH_TOKEN/GITHUB_TOKEN in Shell-Startdateien" || warn "GH_TOKEN/GITHUB_TOKEN gesetzt in: $RC– entfernen, Token nur über den Wrapper (Einrichten B)"
 ECHT=$(type -ap gh 2>/dev/null | grep -v "$HOME/.local/bin/gh" | head -1)
