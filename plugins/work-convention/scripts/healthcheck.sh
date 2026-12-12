@@ -41,6 +41,9 @@ case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in opus*|claude-opus*) ok "M
 # Admin-Reste: kein gh-Login, kein github.com-Eintrag im Schlüsselbund, keine weiteren Ablagen (nur Exit-Code/Leere, nie der Wert)
 grep -qs 'github\.com' "$HOME/.git-credentials" && warn ".git-credentials im Home enthält github.com – Datei löschen (Einrichten B9)" || ok "keine .git-credentials für github.com im Home"
 grep -qi manager <<<"$(git config --global --get-all credential.helper 2>/dev/null)" && warn "Git Credential Manager als globaler Helfer – entfernen (Einrichten B7/B9)"
+grep -qsE '^[[:space:]]*(default|machine[[:space:]]+([a-z.]*\.)?github\.com)' "$HOME/.netrc" && warn ".netrc im Home enthält github.com – Eintrag löschen (Einrichten B9)" || ok "keine .netrc für github.com im Home"
+grep -qE 'password=|gh[pousr]_[A-Za-z0-9]|github_pat_' <<<"$(git config --global --get-regexp '^credential\..*helper$' 2>/dev/null)" \
+  && warn "globaler git-Credential-Helfer mit Token im Befehl – entfernen, nur den Wrapper (Einrichten B7)"
 RC=$(grep -lsE '^[[:space:]]*(export[[:space:]]+)?(GH_TOKEN|GITHUB_TOKEN)=' "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.zprofile" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" | tr '\n' ' ')
 [ -z "$RC" ] && ok "kein GH_TOKEN/GITHUB_TOKEN in Shell-Startdateien" || warn "GH_TOKEN/GITHUB_TOKEN gesetzt in: $RC– entfernen, Token nur über den Wrapper (Einrichten B)"
 ECHT=$(type -ap gh 2>/dev/null | grep -v "$HOME/.local/bin/gh" | head -1)
@@ -58,7 +61,7 @@ else warn "kein git-Repo – git-Hooks übersprungen"; fi
 R=$(git -C "$APP" remote get-url origin 2>/dev/null | sed -E 's#.*github.com[:/]##; s#\.git$##')
 if [ -n "$R" ] && command -v gh >/dev/null; then
   N=$(GH_REPO="$R" gh api "repos/$R/rules/branches/main" --jq '[.[] | select(.type=="required_status_checks") | .parameters.required_status_checks[] | select(.context=="abnahme" and .integration_id==15368)] | length' 2>/dev/null)
-  [[ "$N" =~ ^[0-9]+$ ]] && [ "$N" -ge 1 ] && ok "Merge-Tor: Ruleset verlangt abnahme von GitHub Actions" || warn "Merge-Tor in $R nicht hart (docs/MERGE_TOR.md, Abschnitt „Übergang und Repos ohne Tor“)"
+  [[ "$N" =~ ^[0-9]+$ ]] && [ "$N" -ge 1 ] && ok "Merge-Tor: Ruleset verlangt abnahme von GitHub Actions" || warn "Merge-Tor in $R nicht hart (docs/MERGE_TOR.md, Abschnitt Übergang und Repos ohne Tor)"
   # Session-Token: Recht auf Administration oder Deployments öffnet das Tor. Commit-Status ist erlaubt (im Übergangsweg
   # nötig, im Tor-Repo wirkungslos: das Ruleset verlangt GitHub Actions). Proben ohne Wirkung; 403 = kein Recht.
   SC=$(GH_REPO="$R" gh api -i user 2>/dev/null | tr -d '\r' | sed -n 's/^[Xx]-[Oo][Aa]uth-[Ss]copes: *//p')
