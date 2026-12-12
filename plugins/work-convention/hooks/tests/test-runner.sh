@@ -176,6 +176,14 @@ enthaelt "HQ-Anker im hq-Branch" "# HQ Test" "$(cat "$TMP/out")"
 EIN='{"source":"compact","cwd":"'"$APP"'"}'; lauf session-start.sh CLAUDE_PLUGIN_OPTION_REGELN_LADEN=false >/dev/null
 enthaelt "HQ-Anker nach Compaction" "HQ-Anker (compact)" "$(cat "$TMP/out")"
 enthaelt "Anker nach Compaction: Ticket" "Ticket APP-1" "$(cat "$TMP/out")"
+# KANN-C: active-ticket.txt nur als echte Datei und nur in Ticket-Form
+mkdir -p "$APP/.claude/state"; printf 'https://u:%s@github.com/x\n' "$GHP" > "$TMP/ticketziel"; ln -sf "$TMP/ticketziel" "$APP/.claude/state/active-ticket.txt"
+lauf session-start.sh CLAUDE_PLUGIN_OPTION_REGELN_LADEN=false >/dev/null
+erwarte "KANN-C: Symlink-Ticket mit Token nicht gelesen" "" "$(grep -o 'github.com/x\|ghp_' "$TMP/out")"
+rm -f "$APP/.claude/state/active-ticket.txt"; echo "PLUGIN-044" > "$APP/.claude/state/active-ticket.txt"
+lauf session-start.sh CLAUDE_PLUGIN_OPTION_REGELN_LADEN=false >/dev/null; enthaelt "KANN-C: echtes Ticket übernommen" "Ticket PLUGIN-044" "$(cat "$TMP/out")"
+echo "kein ticket; rm -rf x" > "$APP/.claude/state/active-ticket.txt"; lauf session-start.sh CLAUDE_PLUGIN_OPTION_REGELN_LADEN=false >/dev/null
+erwarte "KANN-C: Fremdtext statt Ticket verworfen" "" "$(grep -o 'rm -rf' "$TMP/out")"; rm -f "$APP/.claude/state/active-ticket.txt"
 rm -f "$APP/HQ.md"; git -C "$APP" switch -q -
 
 echo "— git-hook.sh"
