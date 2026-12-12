@@ -1,6 +1,6 @@
 # Hooks (v3.0)
 
-Lean Core: Ein Hook ist eine deterministische Wache (blockt bei Verstoß, schweigt sonst) oder er existiert nicht. Ausnahmen sind bewusst klein: Regelblock und HQ-Anker beim Sessionstart.
+Lean Core: Ein Hook ist eine deterministische Wache (blockt bei Verstoß, schweigt sonst) oder er existiert nicht. Ausnahmen sind bewusst klein: Regelblock und HQ-Anker beim Sessionstart sowie die Anweisung für die Compaction-Zusammenfassung (PreCompact, nur bei einer Compaction, unter 1000 Zeichen).
 
 ## Claude-Code-Hooks (`hooks/hooks.json`, 10 Registrierungen auf 7 Ereignissen)
 

@@ -2,7 +2,7 @@
 
 Claude-Code-Plugin-Marketplace für das Kornmueller-Consulting-Empire (Patrick + Justin): Merge-Tor auf GitHub, fail-closed Guards, HQ.md als Gedächtnis, model-gepinnte Subagents, Eval-Suite. Überblick: [README.md](README.md).
 
-**Lean-Core-Prinzip:** Jede Zeile Session-Output und jedes Kontext-Snippet zahlt jede Session. Ein Hook ist eine deterministische Wache (blockt bei Verstoß, schweigt sonst) oder er existiert nicht. Bewusste Ausnahmen: der Regelblock (< 1000 Zeichen, abschaltbar) und der HQ-Anker. Garantien gehören auf den Server (Merge-Tor), nicht in Shell-Parser.
+**Lean-Core-Prinzip:** Jede Zeile Session-Output und jedes Kontext-Snippet zahlt jede Session. Ein Hook ist eine deterministische Wache (blockt bei Verstoß, schweigt sonst) oder er existiert nicht. Bewusste Ausnahmen: der Regelblock (< 1000 Zeichen, abschaltbar), der HQ-Anker und die PreCompact-Anweisung (nur bei einer Compaction). Garantien gehören auf den Server (Merge-Tor), nicht in Shell-Parser.
 
 ## Architektur (Pattern D)
 Public Plugin-Repo (dieses, MIT) + privates Apps-Repo, beide bei `KornmuellerConsulting`. Installation: `claude plugin install work-convention@kornmueller-empire`.
