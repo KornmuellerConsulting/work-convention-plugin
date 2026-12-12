@@ -41,6 +41,17 @@ EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-a"}'); e
 EIN=$(jq -nc --arg c "touch \"$APP/.claude/state/solver-activated.flag\"; rm -rf /tmp/x" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-c"}')
 echo 4 > "$APP/.claude/state/eskalation/s-c.zaehler"; erwarte "Aktivierung mit Anhang blockt" 2 "$(lauf guards.sh bash)"
 edit_in "$APP/.claude/state/eskalation/s-c.solver" "x"; erwarte "Eskalationszustand per Write/Edit blockt" 2 "$(lauf guards.sh edit)"
+# Abnahme 25b896a: Solver-Symlink zählt nicht; Security: einzeilige Aktivierung mit Token -> Geheimnis-Wache blockt
+ln -sf "$TMP/irgendwas" "$APP/.claude/state/eskalation/s-c.solver"; EIN=$(jq -nc '{tool_name:"Bash",tool_input:{command:"ls"},session_id:"s-c"}')
+erwarte "Solver-Symlink gilt nicht als aktiv" 2 "$(lauf guards.sh bash)"; rm -f "$APP/.claude/state/eskalation/s-c.solver"
+EIN=$(jq -nc --arg c "touch \"$APP/.claude/state/solver-activated.flag\" $GHP" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-t"}')
+erwarte "einzeilige Aktivierung mit Token im Argument blockt" 2 "$(lauf guards.sh bash)"
+for v in 'touch {a,b} "${CLAUDE_PROJECT_DIR}/.claude/state/solver-activated.flag"' 'touch ${PS4@P} "${CLAUDE_PROJECT_DIR}/.claude/state/solver-activated.flag"'; do
+  EIN=$(jq -nc --arg c "$v" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-x"}'); lauf guards.sh bash >/dev/null
+done
+erwarte "Aktivierung mit {…} oder \${…@P} legt kein Flag an" nein "$([ -e "$APP/.claude/state/eskalation/s-x.solver" ] && echo ja || echo nein)"
+EIN=$(jq -nc --arg c 'touch "${CLAUDE_PROJECT_DIR}/.claude/state/solver-activated.flag"' '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-y"}'); lauf guards.sh bash >/dev/null
+erwarte "Aktivierung wie im Skill (\${CLAUDE_PROJECT_DIR}) legt Flag an" ja "$([ -e "$APP/.claude/state/eskalation/s-y.solver" ] && echo ja || echo nein)"
 # MUSS-1 (Abnahme/Security 787cbbc): mehrzeilig mit der touch-Zeile vorn umgeht keine Wache
 TZ="touch \"$APP/.claude/state/solver-activated.flag\""; MG2="gh pr mer""ge"; PM="pul""ls/5/mer""ge"
 for v in "$MG2 12 --admin" "gh api -X PUT repos/o/r/$PM" "echo $GHP" "rm -rf /data/abcref123"; do
@@ -55,9 +66,23 @@ bash_in "supabase db push";                  erwarte "Migration nimmt Slot"     
 erwarte "Slot gehört justin" justin "$(cat "$APP/.claude/state/migration.lock")"
 erwarte "Patrick blockt bei belegtem Slot" 2 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_OPERATOR=patrick)"
 touch -t 202001010000 "$APP/.claude/state/migration.lock"; erwarte "abgelaufener Slot frei" 0 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_OPERATOR=patrick)"
-rm -f "$APP/.claude/state/migration.lock"; echo "ZIEL" > "$TMP/lockziel"; ln -s "$TMP/lockziel" "$APP/.claude/state/migration.lock"
-erwarte "KANN-4: migration.lock als Symlink blockt" 2 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_OPERATOR=justin)"
-erwarte "KANN-4: Symlink-Ziel unverändert" ZIEL "$(cat "$TMP/lockziel")"; rm -f "$APP/.claude/state/migration.lock"
+# KANN-4/KANN-A: Symlink vor dem Lesen ablehnen – Ziel = Operatorname (wäre sonst „eigener Slot“) und Ziel mit Geheimnis
+rm -f "$APP/.claude/state/migration.lock"; echo "justin" > "$TMP/lockziel"; ln -s "$TMP/lockziel" "$APP/.claude/state/migration.lock"
+erwarte "KANN-A: Symlink mit Operatorname als Ziel blockt" 2 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_OPERATOR=justin)"
+erwarte "KANN-A: Symlink-Ziel unverändert" justin "$(cat "$TMP/lockziel")"
+GZ="aws_secret_access_key = GEHEIM""ZIEL123"; printf '%s\n' "$GZ" > "$TMP/lockziel"
+erwarte "KANN-A: Symlink auf Geheimnis blockt" 2 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_OPERATOR=justin)"
+erwarte "KANN-A: Zielinhalt nicht in der Meldung" "" "$(grep -o 'GEHEIMZIEL123\|aws_secret' "$TMP/err")"
+rm -f "$APP/.claude/state/migration.lock"; printf 'x; touch $HOME/N #\n' > "$APP/.claude/state/migration.lock"
+erwarte "KANN-A: fremder Slot-Inhalt gefiltert" "" "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_OPERATOR=justin >/dev/null; grep -o 'touch \$HOME' "$TMP/err")"
+rm -f "$APP/.claude/state/migration.lock"
+# KANN-B: .claude/state als Symlink -> nichts schreiben bzw. blocken
+mv "$APP/.claude/state" "$TMP/state-echt"; mkdir -p "$TMP/fremd-state"; ln -s "$TMP/fremd-state" "$APP/.claude/state"
+erwarte "KANN-B: Migration bei Symlink-Ordner blockt" 2 "$(lauf guards.sh bash CLAUDE_PLUGIN_OPTION_OPERATOR=justin)"
+EIN=$(jq -nc --arg c "touch \"$APP/.claude/state/solver-activated.flag\"" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-sl"}'); lauf guards.sh bash >/dev/null
+EIN='{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","session_id":"s-sl"}'; lauf post-tool-state.sh >/dev/null
+erwarte "KANN-B: nichts im fremden Ordner geschrieben" "" "$(find "$TMP/fremd-state" -type f)"
+rm -f "$APP/.claude/state"; mv "$TMP/state-echt" "$APP/.claude/state"
 rm -f "$APP/.claude/state/migration.lock"
 mkdir -p "$TMP/nojq"; for b in bash cat sed grep head tr date env find mkdir rm; do ln -sf "$(command -v $b)" "$TMP/nojq/$b"; done
 bash_in "ls"; erwarte "ohne jq blockt (fail-closed)" 2 "$(printf '%s' "$EIN" | env -i HOME="$TMP" PATH="$TMP/nojq" CLAUDE_PROJECT_DIR="$APP" "$TMP/nojq/bash" "$H/guards.sh" bash >/dev/null 2>&1; echo $?)"

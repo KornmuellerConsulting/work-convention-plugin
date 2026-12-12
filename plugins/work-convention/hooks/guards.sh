@@ -4,6 +4,7 @@
 set -uo pipefail
 MODUS="${1:-bash}"; IN=$(cat 2>/dev/null)
 P="${CLAUDE_PROJECT_DIR:-$PWD}"; S="$P/.claude/state"
+SL=""; { [ -L "$P/.claude" ] || [ -L "$S" ] || [ -L "$S/eskalation" ]; } && SL=1   # Zustand über Symlink: nie schreiben
 block() { printf '🚫 BLOCKED: %s\n' "$*" >&2; exit 2; }
 envwert() { [ -f "$P/.env" ] && sed -n "s/^$1=//p" "$P/.env" 2>/dev/null | head -1 | tr -d "\"'"; }
 command -v jq >/dev/null 2>&1 || block "jq fehlt – die work-convention-Wachen können nicht prüfen (brew install jq)."
@@ -45,10 +46,11 @@ N=$(cat "$S/eskalation/$SID.zaehler" 2>/dev/null); case "$N" in ''|*[!0-9]*) N=0
 # Solver-Flag trägt die Session-ID: Nur der Aktivierungsbefehl DIESER Session (/escalate 2, solver.md) legt
 # eskalation/<sid>.solver an; ein Flag ohne Session-Bezug zählt nicht. Erfolg der Session löscht es (post-tool-state.sh).
 # Nur ein einzeiliger Befehl zählt; danach laufen alle übrigen Wachen normal weiter (kein exit).
-if [[ "$CMD" != *$'\n'* ]] && grep -qE '^[[:space:]]*touch[[:space:]]+[^;&|<>`()]*/\.claude/state/solver-activated\.flag"?[[:space:]]*$' <<<"$CMD"; then
-  mkdir -p "$S/eskalation" && [ ! -L "$S/eskalation" ] && [ ! -L "$S/eskalation/$SID.solver" ] && echo "$SID" > "$S/eskalation/$SID.solver"
+R_=${CMD//\$\{CLAUDE_PROJECT_DIR\}/}; R_=${R_//\$CLAUDE_PROJECT_DIR/}   # einzige erlaubte Expansion; kein {…}, $…, \
+if [[ "$CMD" != *[$'\n\r\v\f']* ]] && [[ "$R_" != *[\$\{\}\\\`]* ]] && grep -qE '^[[:space:]]*touch[[:space:]]+[^;&|<>`()]*/\.claude/state/solver-activated\.flag"?[[:space:]]*$' <<<"$CMD"; then
+  [ -z "$SL" ] && mkdir -p "$S/eskalation" && [ ! -L "$S/eskalation/$SID.solver" ] && echo "$SID" > "$S/eskalation/$SID.solver"
 fi
-[ "$N" -ge 4 ] && [ ! -f "$S/eskalation/$SID.solver" ] \
+[ "$N" -ge 4 ] && { [ ! -f "$S/eskalation/$SID.solver" ] || [ -L "$S/eskalation/$SID.solver" ] || [ -n "$SL" ]; } \
   && block "$N Fehler in Folge – erst den Solver aktivieren: /escalate 2 (Reset nur bewusst: /escalate reset)."
 # 2. Geheimnisse im Befehl (dazu Schlüsseldateien, Twilio-SID, Stripe pk_; gitleaks als zweite Stufe)
 geheim "$GEHEIM|pk_(live|test)_[A-Za-z0-9]{24,}|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----|AC[a-f0-9]{32}" "$CMD" "Bash-Befehl"
@@ -69,9 +71,10 @@ done
 # 4. Migrations-Slot zwischen den Operatoren (läuft 30 Min. nach dem letzten Migrationsbefehl ab)
 if grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*migrate' <<<"$CMD"; then
   OP=$(envwert CURRENT_OPERATOR); OP="${OP:-${CLAUDE_PLUGIN_OPTION_OPERATOR:-unknown}}"; L="$S/migration.lock"
-  [ "$(find "$L" -mmin +30 -print 2>/dev/null)" = "$L" ] && rm -f "$L"
-  H=$(cat "$L" 2>/dev/null); [ -n "$H" ] && [ "$H" != "$OP" ] && block "Migrations-Slot belegt von $H. Nur wenn er sicher nicht migriert: rm $L"
+  [ -n "$SL" ] && block ".claude oder .claude/state ist ein Symlink – Migrations-Slot nicht nutzbar, Ordner prüfen."
   [ -L "$L" ] && block "migration.lock ist ein Symlink – entfernen: rm $L"
+  [ "$(find "$L" -mmin +30 -print 2>/dev/null)" = "$L" ] && rm -f "$L"
+  H=$(head -c 40 "$L" 2>/dev/null | LC_ALL=C tr -cd '[:alnum:]_.-'); [ -n "$H" ] && [ "$H" != "$OP" ] && block "Migrations-Slot belegt von $H. Nur wenn er sicher nicht migriert: rm $L"
   mkdir -p "$S" && T_=$(mktemp "$S/.migration.XXXXXX") && echo "$OP" > "$T_" && mv -f "$T_" "$L"
 fi
 # 5. Merge-Wache aus v2.10.4 als Übergangsmodul (hooks/uebergang/, fällt weg, sobald alle Repos ein Tor haben).
