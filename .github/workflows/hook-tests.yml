@@ -67,6 +67,9 @@ jobs:
       - name: Übergangsmodul (Merge-Wache aus v2.10.4)
         run: bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh
 
+      - name: notification-push (v2.10.5)
+        run: bash plugins/work-convention/hooks/tests/test-notification-push.sh
+
   shellcheck:
     runs-on: ubuntu-latest
     steps:
@@ -115,6 +118,7 @@ jobs:
           git cat-file -e origin/main:.github/abnahme/test-tor.sh 2>/dev/null || exit 0
           git checkout -q origin/main -- plugins/work-convention/hooks/tests/
           bash plugins/work-convention/hooks/tests/test-runner.sh
+          [ ! -f plugins/work-convention/hooks/tests/test-notification-push.sh ] || CI= bash plugins/work-convention/hooks/tests/test-notification-push.sh
           if git cat-file -e origin/main:plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh 2>/dev/null; then
             git checkout -q origin/main -- plugins/work-convention/hooks/uebergang/tests/
             CI= bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh   # CI= : Arbeitsbaum enthält hier absichtlich Dateien aus main

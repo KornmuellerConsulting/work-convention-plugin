@@ -51,7 +51,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/starter.sh\" notification-push.sh || true"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/notification-push.sh\" || true"
           }
         ]
       }

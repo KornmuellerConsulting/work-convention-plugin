@@ -31,3 +31,4 @@ Die Abnahme macht GitHub: Der Workflow `abnahme.yml` (aus `main`, nicht fälschb
 ## Harte Regeln
 - Nie `--admin`, nie `--no-verify`, nie Merge per API. Einen Status von Hand nur im Übergangsweg (Schritt 5), nie in einem Repo mit Tor.
 - Ein roter Security-Befund heißt beheben und neu prüfen lassen, kein Ja des Menschen; zu ihm nur, was sich vor dem Merge nicht beheben lässt.
+- Projekt-Arbeit wird nicht an eine andere HQ weitergereicht. **Plugin-Arbeit** (Work-Plugin) geht als Meldung an die HQ Work-Plugin, die baut, abnimmt und mergt; gibt es keine, Rückfall wie `/gelernt` 5a.

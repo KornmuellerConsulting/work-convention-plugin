@@ -2,7 +2,7 @@
 
 Lean Core: Ein Hook ist eine deterministische Wache (blockt bei Verstoß, schweigt sonst) oder er existiert nicht. Ausnahmen sind bewusst klein: Regelblock und HQ-Anker beim Sessionstart.
 
-## Claude-Code-Hooks (`hooks/hooks.json`, 8 Registrierungen auf 6 Ereignissen)
+## Claude-Code-Hooks (`hooks/hooks.json`, 9 Registrierungen auf 6 Ereignissen)
 
 | Ereignis | Skript | Was | Bei Fehler |
 |---|---|---|---|
@@ -13,7 +13,8 @@ Lean Core: Ein Hook ist eine deterministische Wache (blockt bei Verstoß, schwei
 | (aus `guards.sh bash`, bei jedem „merge“ oder `gh` im Text ohne Zitate) | `uebergang/merge-wache.sh` + `merge-tor.awk` | Merge-Wache aus v2.10.4, unverändert (docs/MERGE_TOR.md, „Übergang“): liest den Befehl wie die Shell, blockt jede unklare Form, API-Merge, `--admin`, Fork-PRs; verlangt `--match-head-commit` und grünes `abnahme`. Repos **ohne** Tor zusätzlich Urteilsdatei (und Freigabe-Datei). Tor-Repo laut `gh api` (Workflow + Ruleset 15368, Arbeitsordner = Ziel): Urteil entscheidet GitHub | blockt (fail-closed) |
 | PreToolUse `Edit\|Write` | `guards.sh edit` | Plugin-Dateien in Apps, `enabledPlugins`/`extraKnownMarketplaces`, Cross-App-Edits, Geheimnisse im Inhalt | `onFailure: "block"` |
 | PostToolUse, PostToolUseFailure | `post-tool-state.sh` | Fehlerzähler; ab 3 Hinweis in Claudes Kontext (`additionalContext`) | still |
-| Notification (async) | `notification-push.sh` | Push aufs Handy, wenn eine Session auf den Menschen wartet (ntfy) | still |
+| Notification (async) | `notification-push.sh` | Push aufs Handy, wenn eine Session nach `push_nach_minuten` (Standard 5) noch auf den Menschen wartet; nur echte Wartestellen (ntfy) | still |
+| PreToolUse `mcp__.*\|AskUserQuestion` | `notification-push.sh` (`\|\| true`) | Freigabe-Dialoge der App für MCP-Werkzeuge und Rückfragen melden kein Notification-Ereignis; Push nach der Wartezeit, wenn zur `tool_use_id` noch kein Ergebnis kam (v2.10.5) | still, blockt nie |
 
 `onFailure: "block"` steht nur an den Wachen, nie an einem Wrapper (sonst sperrt ein Fehler alles). Gilt ab Claude Code 2.1.295; der Healthcheck prüft die Version. Beleg: Eine abstürzende Wache blockt mit dem Feld, ohne Feld lief der Befehl durch (CHANGELOG 3.0.0).
 
