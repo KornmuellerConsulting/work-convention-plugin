@@ -141,8 +141,13 @@ if [ "${1:-}" = "--pruefen" ]; then
       for ag in $(printf '%s\n' $AGS | sort -u); do
         [ -f "${TR%.jsonl}/subagents/agent-$ag.jsonl" ] && set -- "$@" "${TR%.jsonl}/subagents/agent-$ag.jsonl"
       done
-      FERTIG=" $(awk -v ids="$IDS" 'BEGIN { n = split(ids, a, " ") }
-        index($0, "\"type\":\"tool_result\"") { for (i = 1; i <= n; i++) if (!(a[i] in f) && index($0, "\"tool_use_id\":\"" a[i] "\"")) { f[a[i]] = 1; print a[i] } }' "$@" 2>/dev/null | tr '\n' ' ')"
+      # Erledigt (PLUGIN-046): tool_result zur ID – auch zur ID ohne Suffix „_<klein>“ (Desktop-Werkzeuge wie
+      # SendMessage rufen das MCP-Werkzeug mit <id>_desktop, das Ergebnis steht unter <id>) – oder ein
+      # PostToolUse-/PostToolUseFailure-Anhang mit "toolUseID" zur ID bzw. Basis-ID.
+      FERTIG=" $(awk -v ids="$IDS" 'BEGIN { n = split(ids, a, " "); for (i = 1; i <= n; i++) { b[i] = a[i]; sub(/_[a-z]+$/, "", b[i]) } }
+        function treffer(feld, i) { return index($0, "\"" feld "\":\"" a[i] "\"") || (b[i] != a[i] && index($0, "\"" feld "\":\"" b[i] "\"")) }
+        index($0, "\"type\":\"tool_result\"") { for (i = 1; i <= n; i++) if (!(a[i] in f) && treffer("tool_use_id", i)) { f[a[i]] = 1; print a[i] } }
+        index($0, "\"hookEvent\":\"PostToolUse") { for (i = 1; i <= n; i++) if (!(a[i] in f) && treffer("toolUseID", i)) { f[a[i]] = 1; print a[i] } }' "$@" 2>/dev/null | tr '\n' ' ')"
     fi
     # Rückfrage erledigt, wenn das Transkript nach ihr weitergeschrieben wurde.
     if [ -f "$D/notif" ]; then
@@ -158,8 +163,12 @@ if [ "${1:-}" = "--pruefen" ]; then
       n="$(basename "$f")"
       case "$FERTIG" in *" ${n%.gemeldet} "*) rm -f "$f" 2>/dev/null; continue ;; esac
       case "$n" in *.gemeldet) continue ;; esac
-      _zeit_ok "$(_zeile "$f" 1)" || rm -f "$f" 2>/dev/null
+      T0="$(_zeile "$f" 1)"
+      if ! _zeit_ok "$T0" || [ $(( JETZT - T0 )) -gt $(( WARTEN_SEK + 3600 )) ]; then rm -f "$f" 2>/dev/null; fi   # zu alt: still
     done
+    if [ -f "$D/notif" ]; then T0="$(_zeile "$D/notif" 1)"
+      _zeit_ok "$T0" && [ $(( JETZT - T0 )) -gt $(( WARTEN_SEK + 3600 )) ] && rm -f "$D/notif" 2>/dev/null
+    fi
     # Aktive Einträge sammeln, frühesten Zeitpunkt merken.
     FRUEH=""; TITEL=""; MSG=""; AKTIV=()
     for f in "$D/notif" "$D"/ids/*; do
