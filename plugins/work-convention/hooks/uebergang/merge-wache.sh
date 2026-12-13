@@ -7,7 +7,8 @@
 #   1. Hat das ZIEL-Repo nachweislich ein Tor (abnahme.yml auf dem Default-Branch per gh api UND
 #      Ruleset mit integration_id 15368), entfallen Urteilsdatei und Freigabe-Datei: GitHub entscheidet,
 #      hier bleiben nur Form, --match-head-commit und grüner Check. Unklar oder Fehler = Übergang.
-#   2. Der Check "abnahme" zählt als Status-Kontext UND als Check-Run; im Tor-Repo nur der Check-Run.
+#   2. Status-Kontext "abnahme" per REST (wie v2.10.4); Check-Runs nur, wenn lesbar (PATs haben kein Checks-Recht).
+#      Im Tor-Repo zählt der Check-Run; ist er nicht lesbar, entscheidet GitHub (Ruleset).
 #   3. PRs aus Forks werden abgelehnt.
 # Fällt weg, sobald alle Repos ein Tor haben. Aufruf: guards.sh (PreToolUse Bash, onFailure block).
 # =============================================================================
@@ -179,21 +180,35 @@ CDLISTE
 
     if [ -n "$PRUEFEN" ] && [ -z "$GRUND" ]; then
       _T=""; command -v timeout >/dev/null 2>&1 && _T="timeout 20"
-      # Head-Commit, PR-URL und GitHub-Status "abnahme" in einem Aufruf.
+      # Head-Commit, PR-URL, Basis und Fork per gh pr view – ohne statusCheckRollup: fein granulare PATs haben kein
+      # Recht „Checks“ (403), das Feld würde den ganzen Aufruf scheitern lassen (PLUGIN-045).
       INFO=$(cd "$ORT" 2>/dev/null && $_T gh pr view ${PR_NR:+"$PR_NR"} ${REPO:+-R "$REPO"} \
-        --json headRefOid,url,statusCheckRollup,isCrossRepository,baseRefName \
-        -q 'def st(f): [(.statusCheckRollup // [])[] | select((.context // .name) == "abnahme") | select(f) | ((.state // .conclusion) // "" | ascii_upcase)] | if length == 0 then "FEHLT" elif all(. == "SUCCESS") then "SUCCESS" else (map(select(. != "SUCCESS")) | .[0] | if . == "" then "OFFEN" else . end) end; .headRefOid + " " + .url + " " + st(true) + " CR=" + st(.__typename == "CheckRun") + " BASE=" + (.baseRefName // "") + (if .isCrossRepository == false then "" else " FORK" end)' \
+        --json headRefOid,url,isCrossRepository,baseRefName \
+        -q '.headRefOid + " " + .url + " BASE=" + (.baseRefName // "") + (if .isCrossRepository == false then "" else " FORK" end)' \
         2>/dev/null | head -1)
       SHA="${INFO%% *}"
       case "$SHA" in *[!0-9a-f]*) SHA="" ;; esac
       [ "${#SHA}" -eq 40 ] || SHA=""
-      _rest="${INFO#* }"; URL="${_rest%% *}"; STATUS=""
-      # Rest: <Status aller abnahme-Einträge> CR=<nur Check-Runs> BASE=<Basis-Branch> [FORK]
+      _rest="${INFO#* }"; URL="${_rest%% *}"
       _ws=(); case "$_rest" in *" "*) read -r -a _ws <<<"${_rest#* }" ;; esac
-      STATUS="${_ws[0]:-}"; CR=""; BASE=""; FORK=""
-      for _w in "${_ws[@]:1}"; do
-        case "$_w" in CR=*) CR="${_w#CR=}" ;; BASE=*) BASE="${_w#BASE=}" ;; FORK) FORK=1 ;; esac
+      BASE=""; FORK=""
+      for _w in ${_ws[@]+"${_ws[@]}"}; do   # leeres Array unter set -u (Bash 3.2)
+        case "$_w" in BASE=*) BASE="${_w#BASE=}" ;; FORK) FORK=1 ;; esac
       done
+      _zr=$(printf '%s' "$URL" | sed -nE 's#^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pull/[0-9]+$#\1/\2#p')
+      # Status-Kontext "abnahme" per REST (Recht „Commit statuses: read“) – wie v2.10.4 der Maßstab im Übergang.
+      # Check-Runs "abnahme" nur, wenn lesbar (PATs: 403 → UNLESBAR). Jeder Fehler = leer bzw. UNLESBAR, nie „grün“.
+      STATUS=""; CR=UNLESBAR
+      if [ -n "$SHA" ] && [ -n "$_zr" ]; then
+        if _st=$(cd "$ORT" 2>/dev/null && $_T gh api "repos/$_zr/commits/$SHA/status" \
+             --jq '[.statuses[]? | select(.context == "abnahme") | .state | ascii_upcase] | if length == 0 then "FEHLT" else .[0] end' 2>/dev/null | head -1); then
+          STATUS="${_st##* }"; [[ "$STATUS" =~ ^[A-Z_]+$ ]] || STATUS=""
+        fi
+        if _cr=$(cd "$ORT" 2>/dev/null && $_T gh api "repos/$_zr/commits/$SHA/check-runs?check_name=abnahme" \
+             --jq '[.check_runs[]? | select(.name == "abnahme") | ((.conclusion // "") | ascii_upcase)] | if length == 0 then "FEHLT" elif all(. == "SUCCESS") then "SUCCESS" else (map(select(. != "SUCCESS")) | .[0] | if . == "" then "OFFEN" else . end) end' 2>/dev/null | head -1); then
+          CR="${_cr##* }"; [[ "$CR" =~ ^[A-Z_]+$ ]] || CR=UNLESBAR
+        fi
+      fi
       # Repo-Kennung <owner>__<repo> (klein): aus der PR-URL, sonst aus -R.
       SLUG=$(printf '%s' "$URL" | sed -nE 's#^https?://[^/]+/([^/]+)/([^/[:space:]]+)/pull/[0-9]+.*#\1__\2#p')
       if [ -z "$SLUG" ] && [ -n "$REPO" ]; then
@@ -210,7 +225,6 @@ CDLISTE
         _origin=$(git -C "$ORT" remote get-url origin 2>/dev/null | sed -E 's#\.git/*$##; s#/+$##' \
           | awk -F'[/:]' 'NF>=2{print $(NF-1) "__" $NF}' | tr '[:upper:]' '[:lower:]')
         if [ -n "$_origin" ] && [ "$_origin" = "$SLUG" ]; then
-          _zr=$(printf '%s' "$URL" | sed -nE 's#^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pull/[0-9]+$#\1/\2#p')
           _db=""; [ -n "$_zr" ] && _db=$($_T gh api "repos/$_zr" --jq .default_branch 2>/dev/null | head -1)
           # K1: nur, wenn der PR in den Default-Branch geht; Regeln genau für diese Basis
           if [ -n "$_db" ] && [ "$BASE" = "$_db" ] && grep -qE '^[A-Za-z0-9._/-]+$' <<<"$_db"; then
@@ -258,13 +272,17 @@ DIRS
         GRUND="Abnahme bestanden, aber sie verlangt das Ja des Menschen (unbehebbarer Security-Befund oder Merge = Scharfschalten, <sha>.freigabe)."
       elif [ "$STATUS" != "SUCCESS" ]; then
         GRUND="GitHub-Status 'abnahme' für Commit ${SHA:0:10} ist ${STATUS:-FEHLT} (nötig: success) – /abnahme setzt ihn nach BESTANDEN."
+      elif [ "$CR" != SUCCESS ] && [ "$CR" != FEHLT ] && [ "$CR" != UNLESBAR ]; then
+        GRUND="Check 'abnahme' (Check-Run) für Commit ${SHA:0:10} ist $CR – nicht mergen."
       elif [ -z "$MATCH" ]; then
         # Pflicht bei jedem Merge: GitHub lehnt dann jeden anderen Stand ab
         # (Push kurz vorher, Branch-Wechsel, anderes Repo/Host, --auto).
         GRUND="--match-head-commit fehlt – an den Merge anhängen: --match-head-commit $SHA"
       fi
       if [ -z "$GRUND" ] && [ "$ZIEL_TOR" = 1 ]; then
-        if [ "$CR" != "SUCCESS" ]; then   # K1: im Tor zählt nur der Check-Run (einen Status kann eine Session setzen)
+        # K1: im Tor zählt nur der Check-Run (einen Status kann eine Session setzen). Ist er mit dem Session-Token nicht
+        # lesbar (PAT ohne Checks-Recht), entscheidet GitHub: Das Ruleset verlangt ihn ohnehin von GitHub Actions.
+        if [ "$CR" != "SUCCESS" ] && [ "$CR" != UNLESBAR ]; then
           GRUND="Check 'abnahme' (Check-Run) für Commit ${SHA:0:10} ist ${CR:-FEHLT} (nötig: success) – das Tor auf GitHub ist noch nicht durch."
         elif [ -z "$MATCH" ]; then
           GRUND="--match-head-commit fehlt – an den Merge anhängen: --match-head-commit $SHA"
