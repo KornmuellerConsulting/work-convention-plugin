@@ -221,6 +221,12 @@ lauf session-start.sh >/dev/null; erwarte "Symlink git-hooks.stand: Ziel bleibt 
 rm -f "$APP/.claude/state/git-hooks.stand" "$APP/.env"
 
 echo "— Skills"
+# PLUGIN-045: PATs ohne Checks-Recht – Skills nennen den Weg über Actions und den REST-Status
+for sk in abnahme fertig; do
+  enthaelt "Skill $sk: PAT ohne Checks-Recht → Actions + REST-Status" 'gh api repos/<owner>/<repo>/commits/<sha>/status' "$(cat "$ROOT/skills/$sk/SKILL.md")"
+  enthaelt "Skill $sk: im Tor-Repo zählt nur der Actions-Job abnahme" 'Im Tor-Repo zählt nur der Actions-Job `abnahme`' "$(cat "$ROOT/skills/$sk/SKILL.md")"
+  enthaelt "Skill $sk: REST-Status nur im Übergang (von Session setzbar)" 'nur im Übergang ohne Tor lesen: Diesen Status kann eine Session mit ihrem eigenen Token setzen' "$(cat "$ROOT/skills/$sk/SKILL.md")"
+done
 # PLUGIN-044 (apps#1795): lokal urteilen die Prüf-Agents nur über mitgegebene Ausgaben, nie selbst ausführen
 for a in abnahme security-reviewer; do
   enthaelt "Agent $a: lokal mitgegebene Ausgaben = CI-Ergebnis" "sind die mitgegebenen Ausgaben der prüfenden Session das CI-Ergebnis" "$(cat "$ROOT/agents/$a.md")"
@@ -343,6 +349,12 @@ erwarte "-R anderer Besitzer → normales Login" "TOKEN=keins" "$(WG pr view 1 -
 erwarte "Repo-Token gewinnt vor Owner-Token" "TOKEN=$TAP" "$(WG pr view 1 -R KornmuellerConsulting/apps)"
 chmod 644 "$TMP/tok/KornmuellerConsulting"; erwarte "Token-Datei ohne Rechte 600 wird nicht genutzt" "TOKEN=keins" "$(WG api user 2>/dev/null)"; chmod 600 "$TMP/tok/KornmuellerConsulting"
 erwarte "git-Helfer liefert das Org-Token" "password=$TKC" "$(GC | tail -1)"
+# PLUGIN-045: git-Helfer als eigene Datei funktioniert ohne gh-Wrapper (Wrapper pausiert)
+install -m 755 "$ROOT/scripts/gh-je-owner.sh" "$TMP/wrap/wc-git-credential"; mv "$TMP/wrap/gh" "$TMP/wrap/gh.aus"
+erwarte "wc-git-credential liefert das Token, auch wenn der gh-Wrapper pausiert" "password=$TKC" "$(printf 'protocol=https\n\n' | env WC_GH_DIR="$TMP/tok" PATH="$TMP/nosec:/usr/bin:/bin" "$TMP/wrap/wc-git-credential" git-credential KornmuellerConsulting get | tail -1)"
+mv "$TMP/wrap/gh.aus" "$TMP/wrap/gh"
+enthaelt "MERGE_TOR B7: git-Helfer als eigene Datei" '"!$HOME/.local/bin/wc-git-credential git-credential <owner>"' "$(cat "$ROOT/../../docs/MERGE_TOR.md")"
+erwarte "MERGE_TOR: kein git-Helfer mehr über den gh-Wrapper" "" "$(grep -o 'local/bin/gh git-credential' "$ROOT/../../docs/MERGE_TOR.md")"
 # Vorfall 13.12.: 6-Zeichen-Wert statt Token -> nie durchreichen, Rückfall, Warnung ohne Wert
 echo "abc123" > "$TMP/tok/KornmuellerConsulting"; chmod 600 "$TMP/tok/KornmuellerConsulting"
 erwarte "ungültiger Wert → normales Login" "TOKEN=keins" "$(WG api user 2>/dev/null)"
@@ -367,6 +379,22 @@ HCO=$(PATH="$TMP/hcsec:$PATH" HOME="$TMP/hchome" HC_GUT="$TKC" CLAUDE_PROJECT_DI
 enthaelt "Healthcheck: unplausibler wc-gh-Eintrag warnt" "wc-gh/Acme: kein gültiges Token (6 Zeichen)" "$HCO"
 enthaelt "Healthcheck: plausibler Eintrag ok" "wc-gh/Gut: plausibles Token" "$HCO"
 erwarte "Healthcheck: Werte nie in der Ausgabe" "" "$(grep -o "abc123\|$TKC" <<<"$HCO")"
+# Fork-Freigabe mit Session-Token (#41): 403 und 404 = „nicht prüfbar“ (Hinweis), anderes = Warnung
+mkdir -p "$TMP/hcfork/bin" "$TMP/hcfork/app"; git -C "$TMP/hcfork/app" init -q; git -C "$TMP/hcfork/app" remote add origin https://github.com/Acme/Widget.git
+cat > "$TMP/hcfork/bin/gh" <<'GHS'
+#!/bin/sh
+case "$*" in
+  "api -i user") printf 'HTTP/2.0 200 OK\r\n' ;;
+  "api -i repos/Acme/Widget/actions/permissions") printf 'HTTP/2.0 403 Forbidden\r\n' ;;
+  "api -i repos/Acme/Widget/actions/permissions/fork-pr-contributor-approval") printf 'HTTP/2.0 %s X\r\n' "$HC_FC" ;;
+  *) exit 1 ;;
+esac
+GHS
+chmod +x "$TMP/hcfork/bin/gh"
+hcf() { (cd "$TMP/hcfork/app" && PATH="$TMP/hcfork/bin:$PATH" HOME="$TMP/hchome" HC_FC="$1" CLAUDE_PROJECT_DIR="$TMP/hcfork/app" bash "$ROOT/scripts/healthcheck.sh" 2>&1 | grep 'Fork'); }
+enthaelt "Healthcheck: Fork-Freigabe 403 → nicht prüfbar, kein Administration-Recht" "ℹ️  Fork-Freigabe mit Session-Token nicht prüfbar (HTTP 403, kein Administration-Recht)" "$(hcf 403)"
+enthaelt "Healthcheck: Fork-Freigabe 404 → nicht prüfbar, eigener Text" "ℹ️  Fork-Freigabe nicht prüfbar (HTTP 404: GitHub verbirgt" "$(hcf 404)"
+enthaelt "Healthcheck: Fork-Freigabe 502 → Warnung" "⚠️  Fork-Freigabe nicht lesbar (502)" "$(hcf 502)"
 
 echo "— hooks.json"
 J="$H/hooks.json"

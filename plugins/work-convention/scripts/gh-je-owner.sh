@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # gh-je-owner.sh — fein granulares Session-Token je Repo-Besitzer, für gh und git (MIGRATE-026, docs/MERGE_TOR.md).
 #   als gh:   install -m 755 <plugin>/scripts/gh-je-owner.sh ~/.local/bin/gh   (Kopie; ~/.local/bin vor Homebrew im PATH)
-#   für git:  git config --global credential."https://github.com/<owner>/".helper ""   (Liste für den Owner leeren;
+#   für git:  eigene Kopie, nie über den gh-Wrapper: install -m 755 <plugin>/scripts/gh-je-owner.sh ~/.local/bin/wc-git-credential
+#             git config --global credential."https://github.com/<owner>/".helper ""   (Liste für den Owner leeren;
 #             für ein Repo mit eigenem Token dasselbe für …/<owner>/<repo> und …/<owner>/<repo>.git mit "<owner>/<repo>")
-#             git config --global --add credential."https://github.com/<owner>/".helper "!$HOME/.local/bin/gh git-credential <owner>"
+#             git config --global --add credential."https://github.com/<owner>/".helper "!$HOME/.local/bin/wc-git-credential git-credential <owner>"
 #             git config --global credential."https://github.com/<owner>/".useHttpPath true
 # Token je Repo oder Owner (das Repo gewinnt): Schlüsselbund  security add-generic-password -U -s wc-gh -a <owner>[/<repo>] -w
 #   (sonst Datei ${WC_GH_DIR:-~/.config/wc-gh}/<owner>[__<repo>], nur mit Rechten 600). Ohne Eintrag: das normale gh-Login.

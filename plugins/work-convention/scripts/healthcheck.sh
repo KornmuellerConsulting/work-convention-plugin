@@ -50,6 +50,8 @@ if command -v security >/dev/null 2>&1; then
   done < <(wcgh_konten); unset T_ A_
 fi
 # Admin-Reste: kein gh-Login, kein github.com-Eintrag im Schlüsselbund, keine weiteren Ablagen (nur Exit-Code/Leere, nie der Wert)
+grep -qE '/\.local/bin/gh git-credential' <<<"$(git config --global --includes --get-regexp '^credential\..*helper$' 2>/dev/null)" \
+  && warn "git-Helfer hängt am gh-Wrapper (~/.local/bin/gh) – eigene Datei ~/.local/bin/wc-git-credential nutzen (docs/MERGE_TOR.md B7)"
 grep -qs 'github\.com' "$HOME/.git-credentials" && warn ".git-credentials im Home enthält github.com – Datei löschen (Einrichten B9)" || ok "keine .git-credentials für github.com im Home"
 grep -qi manager <<<"$(git config --global --includes --get-regexp '^credential\..*helper$' 2>/dev/null)" && warn "Git Credential Manager als globaler Helfer – entfernen (Einrichten B7/B9)"
 grep -qsiE '(^|[[:space:]])(default|machine[[:space:]]+([a-z0-9.-]*\.)?github\.com)([[:space:]]|$)' "$HOME/.netrc" && warn ".netrc im Home enthält github.com – Eintrag löschen (Einrichten B9)" || ok "keine .netrc für github.com im Home"
@@ -86,7 +88,11 @@ if [ -n "$R" ] && command -v gh >/dev/null; then
        warn "Deployments, Workflows, Actions (schreiben) lesend nicht prüfbar – im Token-Dialog prüfen: nie erteilt (Einrichten B4)" ;;
   esac
   FP=$(GH_REPO="$R" gh api "repos/$R/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy 2>/dev/null)
-  case "$FP" in all_external_contributors) ok "Fork-PRs: Freigabe für alle externen Beitragenden" ;; '') warn "Fork-Freigabe mit Session-Token nicht lesbar – im Browser prüfen (Settings → Actions → General)" ;;
+  FC=""; [ -n "$FP" ] || FC=$(GH_REPO="$R" gh api -i "repos/$R/actions/permissions/fork-pr-contributor-approval" 2>/dev/null | head -1 | awk '{print $2}')
+  case "$FP|$FC" in all_external_contributors\|*) ok "Fork-PRs: Freigabe für alle externen Beitragenden" ;;
+    \|403) echo "  ℹ️  Fork-Freigabe mit Session-Token nicht prüfbar (HTTP 403, kein Administration-Recht) – im Browser prüfen (Settings → Actions → General)" ;;
+    \|404) echo "  ℹ️  Fork-Freigabe nicht prüfbar (HTTP 404: GitHub verbirgt die Einstellung ohne Administration-Recht, oder das Repo ist für diesen Token nicht sichtbar) – im Browser prüfen (Settings → Actions → General)" ;;
+    \|*) warn "Fork-Freigabe nicht lesbar (${FC:-keine Antwort}) – im Browser prüfen (Settings → Actions → General)" ;;
     *) warn "Fork-PRs: approval_policy '$FP' – auf all_external_contributors stellen" ;; esac
   grep -qsE '^/?\.claude/state/?$|^\.claude/?$' "$APP/.gitignore" && ok ".claude/state in .gitignore" || warn ".claude/state fehlt in .gitignore (Eskalationszähler, Migrations-Sperre nicht committen)"
 fi

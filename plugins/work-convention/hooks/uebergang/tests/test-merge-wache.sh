@@ -116,7 +116,7 @@ SHA7="7777777777777777777777777777777777777777"
 cat > "$TOR/bin/gh" <<STUB
 #!/usr/bin/env bash
 echo "\$(pwd -P)|\$*" >> "$TOR/gh.log"
-case " \$* " in *" -R "*|*"--repo"*|*"github.com/"*) ;; *) git rev-parse --git-dir >/dev/null 2>&1 || exit 1 ;; esac
+case " \$* " in *" -R "*|*"--repo"*|*"github.com/"*|" api "*) ;; *) git rev-parse --git-dir >/dev/null 2>&1 || exit 1 ;; esac   # gh api braucht kein git-Repo
 _sha="$TOR_SHA"; [ "\${3:-}" = 7 ] && _sha="$SHA7"
 echo "\${STUB_SHA:-\$_sha} https://github.com/Acme/Widget/pull/42 \${STUB_STATUS:-SUCCESS}"
 STUB
@@ -374,7 +374,7 @@ diff_case() {
   local name="$1" c="$2" sh want got gpr="" grepo=""
   : > "$TOR/gh.log"
   cmd_json "$c" | env "${TOR_ENV[@]}" bash "$GUARDS" >/dev/null 2>&1
-  got=$(tail -1 "$TOR/gh.log" | sed -E 's/^[^|]*\|pr view //; s/ ?--json.*//')
+  got=$(grep '|pr view ' "$TOR/gh.log" | tail -1 | sed -E 's/^[^|]*\|pr view //; s/ ?--json.*//')
   set -f; set -- $got; set +f
   while [ $# -gt 0 ]; do case "$1" in -R) grepo="${2:-}"; shift ;; *) gpr="$1" ;; esac; shift; done
   for sh in bash zsh; do
@@ -735,6 +735,18 @@ case "$art" in
       repos/Acme/Torrepo/contents/.github/workflows/abnahme.yml\?ref=main)
         [ "${GHT_KEIN_WF:-}" = 1 ] && { echo '{"message":"Not Found"}'; exit 1; }
         j='{"path":".github/workflows/abnahme.yml"}' ;;
+      repos/Acme/Torrepo/commits/*/status)
+        j=$(printf '%s' "$GHT_PR_JSON" | jq -c '{statuses: [(.statusCheckRollup // [])[] | select(.__typename == "StatusContext") | {context, state: (.state | ascii_downcase)}]}') ;;
+      repos/Acme/Torrepo/commits/*/check-runs*)
+        # Fehlerbilder wie das echte gh api: Meldung „gh: … (HTTP nnn)“ auf stderr, Exit 1; Timeout = Exit 124 ohne Meldung
+        [ "${GHT_CHECKS_403:-}" = 1 ] && { echo '{"message":"Resource not accessible by personal access token","status":"403"}'; echo 'gh: Resource not accessible by personal access token (HTTP 403)' >&2; exit 1; }
+        case "${GHT_CHECKS_FEHLER:-}" in
+          5xx) echo 'gh: Server Error (HTTP 502)' >&2; exit 1 ;;
+          timeout) exit 124 ;;
+          ratelimit) echo 'gh: API rate limit exceeded for user ID 1. (HTTP 403)' >&2; exit 1 ;;
+          netz) echo 'error connecting to api.github.com' >&2; exit 1 ;;
+        esac
+        j=$(printf '%s' "$GHT_PR_JSON" | jq -c '{check_runs: [(.statusCheckRollup // [])[] | select(.__typename == "CheckRun") | {name, conclusion: ((.conclusion // "") | ascii_downcase)}]}') ;;
       repos/Acme/Torrepo/rules/branches/release) j='[]' ;;
       repos/Acme/Torrepo/rules/branches/main)
         j="[{\"type\":\"pull_request\"},{\"type\":\"required_status_checks\",\"parameters\":{\"required_status_checks\":[{\"context\":\"abnahme\",\"integration_id\":${GHT_IID:-15368}}]}}]" ;;
@@ -779,9 +791,32 @@ run_grund "v3.0 Übergang: Fork-PR im Tor-Repo blockt" "Fork" "$(cmd_json "$ZM")
 run_grund "v3.0 Übergang: Fork unklar (null) blockt" "Fork" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$CR_OK" null)"
 # Übergang (kein Tor): Urteil + Check-Run success zählt wie Status-Kontext
 mkdir -p "$ZT/.git/abnahme"; echo '{"ergebnis":"BESTANDEN"}' > "$ZT/.git/abnahme/$ZSHA.json"
-run_test_stdin "v3.0 Übergang: Urteil + Check-Run success erlaubt" 0 "$GUARDS" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$CR_OK")" GHT_KEIN_WF=1
+# v3.0.2: Im Übergang zählt wie in v2.10.4 der Status-Kontext; ein Check-Run allein reicht nicht
+run_grund "v3.0 Übergang: Urteil + nur Check-Run success blockt (Status nötig)" "GitHub-Status" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$CR_OK")" GHT_KEIN_WF=1
+run_test_stdin "v3.0 Übergang: Urteil + Status + Check-Run success erlaubt" 0 "$GUARDS" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json '[{"__typename":"StatusContext","context":"abnahme","state":"SUCCESS"},{"__typename":"CheckRun","name":"abnahme","conclusion":"SUCCESS"}]')" GHT_KEIN_WF=1
 run_grund "v3.0 Übergang: Urteil + Check-Run failure blockt" "GitHub-Status" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$MIX")" GHT_KEIN_WF=1
 run_grund "v3.0 Übergang: Urteil, aber Fork blockt" "Fork" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$CR_OK" true)" GHT_KEIN_WF=1
+# PLUGIN-045: Session-Token ohne Checks-Recht (check-runs → 403). pr view fragt statusCheckRollup nicht mehr ab.
+SC_FAIL='[{"__typename":"StatusContext","context":"abnahme","state":"FAILURE"}]'
+run_test_stdin "v3.0.2 Checks 403, Übergang: Urteil + Status success erlaubt" 0 "$GUARDS" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$SC_OK")" GHT_KEIN_WF=1 GHT_CHECKS_403=1
+run_grund "v3.0.2 Checks 403, Übergang: Status failure blockt" "GitHub-Status" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$SC_FAIL")" GHT_KEIN_WF=1 GHT_CHECKS_403=1
+run_grund "v3.0.2 Checks 403, Übergang: Status fehlt blockt" "FEHLT" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json '[]')" GHT_KEIN_WF=1 GHT_CHECKS_403=1
+rm -f "$ZT/.git/abnahme/$ZSHA.json"
+run_grund "v3.0.2 Checks 403, Übergang: ohne Urteil blockt" "Keine Abnahme" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$SC_OK")" GHT_KEIN_WF=1 GHT_CHECKS_403=1
+run_test_stdin "v3.0.2 Checks 403, Tor-Repo: GitHub entscheidet, Form + SHA frei" 0 "$GUARDS" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json '[]')" GHT_CHECKS_403=1
+run_grund "v3.0.2 Checks 403, Tor-Repo: ohne --match-head-commit blockt" "--match-head-commit fehlt" "$(cmd_json "$MERGE 9 --merge")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json '[]')" GHT_CHECKS_403=1
+run_grund "v3.0.2 Checks 403, Tor-Repo: Fork blockt" "Fork" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json '[]' true)" GHT_CHECKS_403=1
+# Security gelb 1 (#41): UNLESBAR nur bei echtem 403 – Timeout, 5xx, Rate-Limit, Netzfehler blocken wie bisher
+for _fb in 5xx timeout ratelimit netz; do
+  run_grund "v3.0.2 Checks $_fb, Tor-Repo: blockt (kein Freifahrtschein)" "nicht abrufbar" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json '[]')" GHT_CHECKS_FEHLER=$_fb
+done
+echo '{"ergebnis":"BESTANDEN"}' > "$ZT/.git/abnahme/$ZSHA.json"
+for _fb in 5xx timeout ratelimit; do
+  run_grund "v3.0.2 Checks $_fb, Übergang: Urteil + Status success blockt trotzdem" "nicht abrufbar" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$SC_OK")" GHT_KEIN_WF=1 GHT_CHECKS_FEHLER=$_fb
+done
+rm -f "$ZT/.git/abnahme/$ZSHA.json"
+run_grund "v3.0.2 Checks lesbar, Tor-Repo: Check failure blockt" "FAILURE" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$MIX")"
+run_grund "v3.0.2 Status-API scheitert, Übergang: blockt" "Keine Abnahme" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$SC_OK")" GHT_API_FEHLER=1
 # Fehlalarme: lesende gh-Befehle bleiben frei
 run_test_stdin "v3.0 Übergang: gh pr view --json mergeable frei" 0 "$GUARDS" "$(cmd_json "gh pr view 9 --json mergeable,mergeStateStatus")" "${ZT_ENV[@]}"
 run_test_stdin "v3.0 Übergang: gh pr checks frei" 0 "$GUARDS" "$(cmd_json "gh pr checks 9")" "${ZT_ENV[@]}"

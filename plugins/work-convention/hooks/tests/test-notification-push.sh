@@ -185,6 +185,34 @@ run_test_args "v2.10.5 notification-push: Nicht-MCP-Werkzeug (Bash) -> kein Mark
 run_test_args "v2.10.5 notification-push: *__build -> kein Marker" 1 test -e "$W39/build/.claude/state/warten-s-build"
 # zweites Ereignis derselben Session, solange der Prüfer läuft: ein Prüfer, ein Push
 _w39n doppelt idle_prompt
+# PLUGIN-046: Desktop-Werkzeug SendMessage ruft intern mcp__ccd_session_mgmt__send_message mit <id>_desktop auf;
+# Ergebnis und PostToolUse-Anhang stehen unter <id>. Anonymisierter Ausschnitt aus einem echten Transkript (13.12.2026).
+mkdir -p "$W39/desk"; cat > "$W39/desk/t.jsonl" <<'TRANSKRIPT'
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"toolu_01TESTdesktopABCDEFGHIJ","name":"SendMessage","input":{"to":"x","message":"y"}}]}}
+{"type":"attachment","attachment":{"type":"hook_success","hookName":"PreToolUse:SendMessage","toolUseID":"toolu_01TESTdesktopABCDEFGHIJ","hookEvent":"PreToolUse","content":"","stdout":"{}\n","stderr":"","exitCode":0}}
+{"type":"data-flow-records"}
+{"type":"user","message":{"content":[{"tool_use_id":"toolu_01TESTdesktopABCDEFGHIJ","type":"tool_result","content":"ok"}]},"toolUseResult":{"success":true}}
+{"type":"attachment","attachment":{"type":"hook_success","hookName":"PostToolUse:SendMessage","toolUseID":"toolu_01TESTdesktopABCDEFGHIJ","hookEvent":"PostToolUse","content":"","stdout":"{}\n","stderr":"","exitCode":0}}
+{"type":"attachment","attachment":{"type":"hook_success","hookName":"PreToolUse:mcp__ccd_session_mgmt__send_message","toolUseID":"toolu_01TESTdesktopABCDEFGHIJ_desktop","hookEvent":"PreToolUse","content":"","stdout":"{}\n","stderr":"","exitCode":0}}
+TRANSKRIPT
+_w39 desk "$(printf '{"hook_event_name":"PreToolUse","session_id":"s-desk","cwd":"/x/wt-desk","transcript_path":"%s","tool_name":"mcp__ccd_session_mgmt__send_message","tool_use_id":"toolu_01TESTdesktopABCDEFGHIJ_desktop","tool_input":{}}' "$W39/desk/t.jsonl")"
+# (b) nur ein PostToolUse-Anhang mit der Basis-ID (kein tool_result) gilt auch als erledigt
+mkdir -p "$W39/deskpost"; printf '{"type":"attachment","attachment":{"type":"hook_success","hookName":"PostToolUse:SendMessage","toolUseID":"toolu_01TESTpostABCDEFGHIJKL","hookEvent":"PostToolUse","exitCode":0}}\n' > "$W39/deskpost/t.jsonl"
+_w39 deskpost "$(printf '{"hook_event_name":"PreToolUse","session_id":"s-deskpost","cwd":"/x/wt-deskpost","transcript_path":"%s","tool_name":"mcp__computer-use__request_access","tool_use_id":"toolu_01TESTpostABCDEFGHIJKL_desktop","tool_input":{}}' "$W39/deskpost/t.jsonl")"
+# PostToolUseFailure-Anhang zählt ebenso (ohne Suffix)
+mkdir -p "$W39/deskfail"; printf '{"type":"attachment","attachment":{"type":"hook_success","hookName":"PostToolUseFailure:mcp__x__y","toolUseID":"toolu_01TESTfailABCDEFGHIJKL","hookEvent":"PostToolUseFailure","exitCode":0}}\n' > "$W39/deskfail/t.jsonl"
+_w39 deskfail "$(printf '{"hook_event_name":"PreToolUse","session_id":"s-deskfail","cwd":"/x/wt-deskfail","transcript_path":"%s","tool_name":"mcp__x__y","tool_use_id":"toolu_01TESTfailABCDEFGHIJKL","tool_input":{}}' "$W39/deskfail/t.jsonl")"
+# (c) ein liegengebliebener Eintrag (2 Tage alt) wird still aufgeräumt, wenn ein neues Ereignis den Prüfer weckt
+mkdir -p "$W39/alt/.claude/state/warten-s-alt/ids"; : > "$W39/alt/t.jsonl"
+printf '%s\n\n%s\n%s\n' "$(( $(date +%s) - 172800 ))" "wt-alt" "mcp__x__y läuft ohne Ergebnis" > "$W39/alt/.claude/state/warten-s-alt/ids/toolu_ALTeintrag01"
+_w39t alt mcp__x__y toolu_ALTneu01; _w39r alt toolu_ALTneu01
+# (c) dasselbe für eine liegengebliebene Rückfrage ($D/notif, 2 Tage alt). Das Transkript ist älter als die Rückfrage,
+# sonst räumt schon „Transkript weitergeschrieben“ auf; das neue Ereignis betrifft einen schon erledigten Aufruf.
+mkdir -p "$W39/altnotif/.claude/state/warten-s-altnotif/ids"
+printf '{"type":"user","message":{"content":[{"tool_use_id":"toolu_ALTN1","type":"tool_result","content":"ok"}]}}\n' > "$W39/altnotif/t.jsonl"
+touch -t 202001010000 "$W39/altnotif/t.jsonl"
+printf '%s\n%s\n%s\n' "$(( $(date +%s) - 172800 ))" "wt-altnotif (permission_prompt)" "Claude needs your permission" > "$W39/altnotif/.claude/state/warten-s-altnotif/notif"
+_w39 altnotif "$(printf '{"hook_event_name":"PreToolUse","session_id":"s-altnotif","cwd":"/x/wt-altnotif","transcript_path":"%s","tool_name":"mcp__x__y","tool_use_id":"toolu_ALTN1","tool_input":{}}' "$W39/altnotif/t.jsonl")"
 perl -e 'select(undef,undef,undef,1.2)'
 _w39r mcperledigt toolu_B1                       # MCP-Ergebnis kam nach 1 s
 echo '{"type":"tool_result"}' >> "$W39/erteilt/t.jsonl"   # Freigabe nach gut 1 s erteilt
@@ -198,6 +226,13 @@ run_test_args "v2.10.5 notification-push: Freigabe vorher erteilt -> kein Push" 
 run_test_args "v2.10.5 notification-push: MCP-Aufruf ohne Ergebnis (App-Freigabe) -> genau ein Push" 0 test "$(_w39z mcpoffen)" = 1
 run_test_args "v2.10.5 notification-push: Push-Text nennt das MCP-Werkzeug" 0 grep -q '^warten|Claude wartet seit [0-9]* min: wt-mcpoffen|Claude_Browser__preview_start läuft ohne Ergebnis' "$W39/mcpoffen/push.log"
 run_test_args "v2.10.5 notification-push: MCP-Ergebnis vor der Wartezeit -> kein Push" 1 test -s "$W39/mcperledigt/push.log"
+run_test_args "PLUGIN-046 SendMessage (<id>_desktop, Ergebnis unter <id>) -> kein Push" 1 test -s "$W39/desk/push.log"
+run_test_args "PLUGIN-046 PostToolUse-Anhang mit Basis-ID -> erledigt, kein Push" 1 test -s "$W39/deskpost/push.log"
+run_test_args "PLUGIN-046 PostToolUseFailure-Anhang -> erledigt, kein Push" 1 test -s "$W39/deskfail/push.log"
+run_test_args "PLUGIN-046 Eintrag älter als Wartezeit + 60 min -> kein Push" 1 test -s "$W39/alt/push.log"
+run_test_args "PLUGIN-046 alter Eintrag still aufgeräumt" 1 test -e "$W39/alt/.claude/state/warten-s-alt/ids/toolu_ALTeintrag01"
+run_test_args "PLUGIN-046 Rückfrage älter als Wartezeit + 60 min -> kein Push" 1 test -s "$W39/altnotif/push.log"
+run_test_args "PLUGIN-046 alte Rückfrage (notif) still aufgeräumt" 1 test -e "$W39/altnotif/.claude/state/warten-s-altnotif/notif"
 run_test_args "v2.10.5 notification-push: AskUserQuestion ohne Antwort -> genau ein Push" 0 test "$(_w39z frage)" = 1
 run_test_args "PLUGIN-041 idle_prompt (fertige Session) -> keine Rückfrage, kein Push" 0 bash -c "! test -e '$W39/leerlauf/.claude/state/warten-s-leerlauf/notif' && ! test -s '$W39/leerlauf/push.log'"
 run_test_args "v2.10.5 notification-push: AskUserQuestion-Text „wartet auf deine Antwort“" 0 grep -q '^warten|Claude wartet seit [0-9]* min: wt-frage|AskUserQuestion wartet auf deine Antwort$' "$W39/frage/push.log"
