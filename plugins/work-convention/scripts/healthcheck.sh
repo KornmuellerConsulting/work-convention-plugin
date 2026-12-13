@@ -86,7 +86,10 @@ if [ -n "$R" ] && command -v gh >/dev/null; then
        warn "Deployments, Workflows, Actions (schreiben) lesend nicht prüfbar – im Token-Dialog prüfen: nie erteilt (Einrichten B4)" ;;
   esac
   FP=$(GH_REPO="$R" gh api "repos/$R/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy 2>/dev/null)
-  case "$FP" in all_external_contributors) ok "Fork-PRs: Freigabe für alle externen Beitragenden" ;; '') warn "Fork-Freigabe mit Session-Token nicht lesbar – im Browser prüfen (Settings → Actions → General)" ;;
+  FC=""; [ -n "$FP" ] || FC=$(GH_REPO="$R" gh api -i "repos/$R/actions/permissions/fork-pr-contributor-approval" 2>/dev/null | head -1 | awk '{print $2}')
+  case "$FP|$FC" in all_external_contributors\|*) ok "Fork-PRs: Freigabe für alle externen Beitragenden" ;;
+    \|403|\|404) echo "  ℹ️  Fork-Freigabe mit Session-Token nicht prüfbar (HTTP $FC, kein Administration-Recht) – im Browser prüfen (Settings → Actions → General)" ;;
+    \|*) warn "Fork-Freigabe nicht lesbar (${FC:-keine Antwort}) – im Browser prüfen (Settings → Actions → General)" ;;
     *) warn "Fork-PRs: approval_policy '$FP' – auf all_external_contributors stellen" ;; esac
   grep -qsE '^/?\.claude/state/?$|^\.claude/?$' "$APP/.gitignore" && ok ".claude/state in .gitignore" || warn ".claude/state fehlt in .gitignore (Eskalationszähler, Migrations-Sperre nicht committen)"
 fi
