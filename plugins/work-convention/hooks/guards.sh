@@ -46,8 +46,11 @@ N=$(cat "$S/eskalation/$SID.zaehler" 2>/dev/null); case "$N" in ''|*[!0-9]*) N=0
 # Solver-Flag trägt die Session-ID: Nur der Aktivierungsbefehl DIESER Session (/escalate 2, solver.md) legt
 # eskalation/<sid>.solver an; ein Flag ohne Session-Bezug zählt nicht. Erfolg der Session löscht es (post-tool-state.sh).
 # Nur ein einzeiliger Befehl zählt; danach laufen alle übrigen Wachen normal weiter (kein exit).
-R_=${CMD//\$\{CLAUDE_PROJECT_DIR\}/}; R_=${R_//\$CLAUDE_PROJECT_DIR/}   # einzige erlaubte Expansion; kein {…}, $…, \
-if [[ "$CMD" != *[$'\n\r\v\f']* ]] && [[ "$R_" != *[\$\{\}\\\`]* ]] && grep -qE '^[[:space:]]*touch[[:space:]]+[^;&|<>`()]*/\.claude/state/solver-activated\.flag"?[[:space:]]*$' <<<"$CMD"; then
+# Einzige erlaubte Expansion: genau ${CLAUDE_PROJECT_DIR} bzw. $CLAUDE_PROJECT_DIR ohne folgendes Namenszeichen.
+# Danach darf nichts mehr expandieren: kein Steuerzeichen, kein $ { } \ ` und keine Tilde/Pfadnamen-Expansion ~ * ? [
+R_=$(printf '%s' "$CMD" | sed -E 's/\$\{CLAUDE_PROJECT_DIR\}/P/g; s/\$CLAUDE_PROJECT_DIR([^A-Za-z0-9_]|$)/P\1/g')
+VERB='[]$`{}\~*?[]'
+if [[ "$CMD" != *[[:cntrl:]]* ]] && ! [[ "$R_" =~ $VERB ]] && grep -qE '^[[:space:]]*touch[[:space:]]+[^;&|<>`()]*/\.claude/state/solver-activated\.flag"?[[:space:]]*$' <<<"$CMD"; then
   [ -z "$SL" ] && mkdir -p "$S/eskalation" && [ ! -L "$S/eskalation/$SID.solver" ] && echo "$SID" > "$S/eskalation/$SID.solver"
 fi
 [ "$N" -ge 4 ] && { [ ! -f "$S/eskalation/$SID.solver" ] || [ -L "$S/eskalation/$SID.solver" ] || [ -n "$SL" ]; } \
@@ -71,7 +74,7 @@ done
 # 4. Migrations-Slot zwischen den Operatoren (läuft 30 Min. nach dem letzten Migrationsbefehl ab)
 if grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*migrate' <<<"$CMD"; then
   OP=$(envwert CURRENT_OPERATOR); OP="${OP:-${CLAUDE_PLUGIN_OPTION_OPERATOR:-unknown}}"; L="$S/migration.lock"
-  [ -n "$SL" ] && block ".claude oder .claude/state ist ein Symlink – Migrations-Slot nicht nutzbar, Ordner prüfen."
+  [ -n "$SL" ] && block ".claude, .claude/state oder .claude/state/eskalation ist ein Symlink – Migrations-Slot nicht nutzbar, Ordner prüfen."
   [ -L "$L" ] && block "migration.lock ist ein Symlink – entfernen: rm $L"
   [ "$(find "$L" -mmin +30 -print 2>/dev/null)" = "$L" ] && rm -f "$L"
   H=$(head -c 40 "$L" 2>/dev/null | LC_ALL=C tr -cd '[:alnum:]_.-'); [ -n "$H" ] && [ "$H" != "$OP" ] && block "Migrations-Slot belegt von $H. Nur wenn er sicher nicht migriert: rm $L"

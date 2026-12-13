@@ -50,6 +50,16 @@ for v in 'touch {a,b} "${CLAUDE_PROJECT_DIR}/.claude/state/solver-activated.flag
   EIN=$(jq -nc --arg c "$v" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-x"}'); lauf guards.sh bash >/dev/null
 done
 erwarte "Aktivierung mit {…} oder \${…@P} legt kein Flag an" nein "$([ -e "$APP/.claude/state/eskalation/s-x.solver" ] && echo ja || echo nein)"
+# Kriterium 5 (Tor-Urteil 3a45420): Steuerzeichen, Tilde/Pfadnamen-Expansion, ähnliche Variablennamen legen kein Flag an
+FL='/.claude/state/solver-activated.flag'; K5=0
+for v in "touch"$'\t'"\"\${CLAUDE_PROJECT_DIR}$FL\"" "touch \"\${CLAUDE_PROJECT_DIR}$FL\""$'\e' "touch \"\${CLAUDE_PROJECT_DIR}$FL\""$'\x01' \
+         "touch ~$FL" "touch \"\${CLAUDE_PROJECT_DIR}\"/*$FL" "touch \"\${CLAUDE_PROJECT_DIR}\"/?$FL" "touch \"\${CLAUDE_PROJECT_DIR}\"/[a]$FL" \
+         "touch \"\$CLAUDE_PROJECT_DIR_X$FL\"" "touch \"\${CLAUDE_PROJECT_DIR_X}$FL\""; do
+  K5=$((K5 + 1)); EIN=$(jq -nc --arg c "$v" --arg s "s-k5-$K5" '{tool_name:"Bash",tool_input:{command:$c},session_id:$s}'); lauf guards.sh bash >/dev/null
+done
+erwarte "Kriterium 5: TAB, ESC, \\x01, ~, *, ?, [, \$CLAUDE_PROJECT_DIR_X legen kein Flag an" "" "$(find "$APP/.claude/state/eskalation" -name 's-k5-*' 2>/dev/null)"
+EIN=$(jq -nc --arg c "touch \"\$CLAUDE_PROJECT_DIR$FL\"" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-k5-ok"}'); lauf guards.sh bash >/dev/null
+erwarte "Kriterium 5: \$CLAUDE_PROJECT_DIR ohne Klammern gilt" ja "$([ -e "$APP/.claude/state/eskalation/s-k5-ok.solver" ] && echo ja || echo nein)"
 EIN=$(jq -nc --arg c 'touch "${CLAUDE_PROJECT_DIR}/.claude/state/solver-activated.flag"' '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-y"}'); lauf guards.sh bash >/dev/null
 erwarte "Aktivierung wie im Skill (\${CLAUDE_PROJECT_DIR}) legt Flag an" ja "$([ -e "$APP/.claude/state/eskalation/s-y.solver" ] && echo ja || echo nein)"
 # MUSS-1 (Abnahme/Security 787cbbc): mehrzeilig mit der touch-Zeile vorn umgeht keine Wache
@@ -82,6 +92,14 @@ erwarte "KANN-B: Migration bei Symlink-Ordner blockt" 2 "$(lauf guards.sh bash C
 EIN=$(jq -nc --arg c "touch \"$APP/.claude/state/solver-activated.flag\"" '{tool_name:"Bash",tool_input:{command:$c},session_id:"s-sl"}'); lauf guards.sh bash >/dev/null
 EIN='{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","session_id":"s-sl"}'; lauf post-tool-state.sh >/dev/null
 erwarte "KANN-B: nichts im fremden Ordner geschrieben" "" "$(find "$TMP/fremd-state" -type f)"
+rm -f "$APP/.claude/state"; mv "$TMP/state-echt" "$APP/.claude/state"
+# post-tool-state: <sid>.zaehler als Symlink -> Ziel unverändert (Fehler und Erfolg)
+mkdir -p "$APP/.claude/state/eskalation"; echo "ZIEL" > "$TMP/zziel"; ln -sf "$TMP/zziel" "$APP/.claude/state/eskalation/s-zl.zaehler"
+EIN='{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","session_id":"s-zl"}'; lauf post-tool-state.sh >/dev/null
+erwarte "post-tool-state: Zähler-Symlink, Ziel unverändert" ZIEL "$(cat "$TMP/zziel")"
+EIN='{"hook_event_name":"PostToolUse","tool_name":"Bash","session_id":"s-zl","tool_response":{"exit_code":0}}'; lauf post-tool-state.sh >/dev/null
+erwarte "post-tool-state: Erfolg entfernt nur den Link" "ZIEL nein" "$(cat "$TMP/zziel") $([ -L "$APP/.claude/state/eskalation/s-zl.zaehler" ] && echo ja || echo nein)"
+mv "$APP/.claude/state" "$TMP/state-echt"; ln -s "$TMP/fremd-state" "$APP/.claude/state"
 rm -f "$APP/.claude/state"; mv "$TMP/state-echt" "$APP/.claude/state"
 rm -f "$APP/.claude/state/migration.lock"
 mkdir -p "$TMP/nojq"; for b in bash cat sed grep head tr date env find mkdir rm; do ln -sf "$(command -v $b)" "$TMP/nojq/$b"; done
