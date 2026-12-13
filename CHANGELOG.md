@@ -17,6 +17,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **Solver:** `eskalation/<sid>.solver` als Symlink zählt nicht. Die Aktivierung erlaubt keine Steuerzeichen und als einzige Expansion `${CLAUDE_PROJECT_DIR}` (kein `{…}`, `${…@P}`, `\`); Test „einzeilige Aktivierung mit Token im Argument → 2“.
 - `.env.example` ohne Leerzeile am Ende.
 - **Lokale Prüfung ohne Tor** (gemeldet bei apps#1795): `abnahme` und `security-reviewer` werten die mitgegebenen Ausgaben der prüfenden Session (Tests, gitleaks, Trockenlauf) als CI-Ergebnis und führen nichts selbst aus (kein Bash); fehlen sie, ist das `nicht_pruefbar`, kein Mangel des PRs. `/abnahme` Schritt 5: im Brief Ausgaben mitgeben, nie „führe selbst aus“. `security-reviewer` lokal `maxTurns: 30` wie `--max-turns 30` im Workflow (bisher 25).
+- **Vorfall 13.12.2026 (falsche wc-gh-Einträge):** `gh-je-owner.sh` reicht nur plausible Tokens durch (`^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$`), sonst Warnung ohne Wert und Rückfall aufs normale Login bzw. keine Antwort an git. MERGE_TOR.md: Schritt 5a prüft jedes Token vor Wrapper und git-Helfer, dazu eine Rückbau-Anleitung. Der Healthcheck warnt bei unplausiblen Einträgen (nur Länge und Präfix). Der Runner fragt den echten Schlüsselbund nicht mehr ab.
 - Nicht dazu: KANN-E (notify-Variablen, bleibt bis #38).
 
 ## [3.0.0] — 2026-12-11
