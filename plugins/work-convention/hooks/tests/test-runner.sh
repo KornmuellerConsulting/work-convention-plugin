@@ -224,6 +224,8 @@ echo "— Skills"
 # PLUGIN-045: PATs ohne Checks-Recht – Skills nennen den Weg über Actions und den REST-Status
 for sk in abnahme fertig; do
   enthaelt "Skill $sk: PAT ohne Checks-Recht → Actions + REST-Status" 'gh api repos/<owner>/<repo>/commits/<sha>/status' "$(cat "$ROOT/skills/$sk/SKILL.md")"
+  enthaelt "Skill $sk: im Tor-Repo zählt nur der Actions-Job abnahme" 'Im Tor-Repo zählt nur der Actions-Job `abnahme`' "$(cat "$ROOT/skills/$sk/SKILL.md")"
+  enthaelt "Skill $sk: REST-Status nur im Übergang (von Session setzbar)" 'nur im Übergang ohne Tor lesen: Diesen Status kann eine Session mit ihrem eigenen Token setzen' "$(cat "$ROOT/skills/$sk/SKILL.md")"
 done
 # PLUGIN-044 (apps#1795): lokal urteilen die Prüf-Agents nur über mitgegebene Ausgaben, nie selbst ausführen
 for a in abnahme security-reviewer; do
