@@ -738,7 +738,14 @@ case "$art" in
       repos/Acme/Torrepo/commits/*/status)
         j=$(printf '%s' "$GHT_PR_JSON" | jq -c '{statuses: [(.statusCheckRollup // [])[] | select(.__typename == "StatusContext") | {context, state: (.state | ascii_downcase)}]}') ;;
       repos/Acme/Torrepo/commits/*/check-runs*)
-        [ "${GHT_CHECKS_403:-}" = 1 ] && { echo '{"message":"Resource not accessible by personal access token","status":"403"}'; exit 1; }
+        # Fehlerbilder wie das echte gh api: Meldung „gh: … (HTTP nnn)“ auf stderr, Exit 1; Timeout = Exit 124 ohne Meldung
+        [ "${GHT_CHECKS_403:-}" = 1 ] && { echo '{"message":"Resource not accessible by personal access token","status":"403"}'; echo 'gh: Resource not accessible by personal access token (HTTP 403)' >&2; exit 1; }
+        case "${GHT_CHECKS_FEHLER:-}" in
+          5xx) echo 'gh: Server Error (HTTP 502)' >&2; exit 1 ;;
+          timeout) exit 124 ;;
+          ratelimit) echo 'gh: API rate limit exceeded for user ID 1. (HTTP 403)' >&2; exit 1 ;;
+          netz) echo 'error connecting to api.github.com' >&2; exit 1 ;;
+        esac
         j=$(printf '%s' "$GHT_PR_JSON" | jq -c '{check_runs: [(.statusCheckRollup // [])[] | select(.__typename == "CheckRun") | {name, conclusion: ((.conclusion // "") | ascii_downcase)}]}') ;;
       repos/Acme/Torrepo/rules/branches/release) j='[]' ;;
       repos/Acme/Torrepo/rules/branches/main)
@@ -799,6 +806,15 @@ run_grund "v3.0.2 Checks 403, Übergang: ohne Urteil blockt" "Keine Abnahme" "$(
 run_test_stdin "v3.0.2 Checks 403, Tor-Repo: GitHub entscheidet, Form + SHA frei" 0 "$GUARDS" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json '[]')" GHT_CHECKS_403=1
 run_grund "v3.0.2 Checks 403, Tor-Repo: ohne --match-head-commit blockt" "--match-head-commit fehlt" "$(cmd_json "$MERGE 9 --merge")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json '[]')" GHT_CHECKS_403=1
 run_grund "v3.0.2 Checks 403, Tor-Repo: Fork blockt" "Fork" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json '[]' true)" GHT_CHECKS_403=1
+# Security gelb 1 (#41): UNLESBAR nur bei echtem 403 – Timeout, 5xx, Rate-Limit, Netzfehler blocken wie bisher
+for _fb in 5xx timeout ratelimit netz; do
+  run_grund "v3.0.2 Checks $_fb, Tor-Repo: blockt (kein Freifahrtschein)" "nicht abrufbar" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json '[]')" GHT_CHECKS_FEHLER=$_fb
+done
+echo '{"ergebnis":"BESTANDEN"}' > "$ZT/.git/abnahme/$ZSHA.json"
+for _fb in 5xx timeout ratelimit; do
+  run_grund "v3.0.2 Checks $_fb, Übergang: Urteil + Status success blockt trotzdem" "nicht abrufbar" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$SC_OK")" GHT_KEIN_WF=1 GHT_CHECKS_FEHLER=$_fb
+done
+rm -f "$ZT/.git/abnahme/$ZSHA.json"
 run_grund "v3.0.2 Checks lesbar, Tor-Repo: Check failure blockt" "FAILURE" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$MIX")"
 run_grund "v3.0.2 Status-API scheitert, Übergang: blockt" "Keine Abnahme" "$(cmd_json "$ZM")" "${ZT_ENV[@]}" GHT_PR_JSON="$(pr_json "$SC_OK")" GHT_API_FEHLER=1
 # Fehlalarme: lesende gh-Befehle bleiben frei

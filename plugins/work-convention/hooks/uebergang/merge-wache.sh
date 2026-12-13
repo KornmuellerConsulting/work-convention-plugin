@@ -197,17 +197,22 @@ CDLISTE
       done
       _zr=$(printf '%s' "$URL" | sed -nE 's#^https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pull/[0-9]+$#\1/\2#p')
       # Status-Kontext "abnahme" per REST (Recht „Commit statuses: read“) – wie v2.10.4 der Maßstab im Übergang.
-      # Check-Runs "abnahme" nur, wenn lesbar (PATs: 403 → UNLESBAR). Jeder Fehler = leer bzw. UNLESBAR, nie „grün“.
-      STATUS=""; CR=UNLESBAR
+      # Check-Runs "abnahme": UNLESBAR nur bei einem echten HTTP 403 ohne Rate-Limit (PAT ohne Checks-Recht).
+      # Timeout, 5xx, Rate-Limit, Netzfehler oder unklare Ausgabe lassen CR leer – dann blockt die Wache wie bisher.
+      STATUS=""; CR=""
       if [ -n "$SHA" ] && [ -n "$_zr" ]; then
         if _st=$(cd "$ORT" 2>/dev/null && $_T gh api "repos/$_zr/commits/$SHA/status" \
              --jq '[.statuses[]? | select(.context == "abnahme") | .state | ascii_upcase] | if length == 0 then "FEHLT" else .[0] end' 2>/dev/null | head -1); then
           STATUS="${_st##* }"; [[ "$STATUS" =~ ^[A-Z_]+$ ]] || STATUS=""
         fi
+        _crerr=$(mktemp "${TMPDIR:-/tmp}/wc-cr.XXXXXX" 2>/dev/null) || _crerr=""
         if _cr=$(cd "$ORT" 2>/dev/null && $_T gh api "repos/$_zr/commits/$SHA/check-runs?check_name=abnahme" \
-             --jq '[.check_runs[]? | select(.name == "abnahme") | ((.conclusion // "") | ascii_upcase)] | if length == 0 then "FEHLT" elif all(. == "SUCCESS") then "SUCCESS" else (map(select(. != "SUCCESS")) | .[0] | if . == "" then "OFFEN" else . end) end' 2>/dev/null | head -1); then
-          CR="${_cr##* }"; [[ "$CR" =~ ^[A-Z_]+$ ]] || CR=UNLESBAR
+             --jq '[.check_runs[]? | select(.name == "abnahme") | ((.conclusion // "") | ascii_upcase)] | if length == 0 then "FEHLT" elif all(. == "SUCCESS") then "SUCCESS" else (map(select(. != "SUCCESS")) | .[0] | if . == "" then "OFFEN" else . end) end' 2>"${_crerr:-/dev/null}" | head -1); then
+          CR="${_cr##* }"; [[ "$CR" =~ ^[A-Z_]+$ ]] || CR=""
+        elif [ -n "$_crerr" ] && grep -q 'HTTP 403' "$_crerr" 2>/dev/null && ! grep -qi 'rate limit' "$_crerr" 2>/dev/null; then
+          CR=UNLESBAR                   # gh api meldet „… (HTTP 403)“ auf stderr: kein Checks-Recht
         fi
+        [ -n "$_crerr" ] && rm -f "$_crerr"
       fi
       # Repo-Kennung <owner>__<repo> (klein): aus der PR-URL, sonst aus -R.
       SLUG=$(printf '%s' "$URL" | sed -nE 's#^https?://[^/]+/([^/]+)/([^/[:space:]]+)/pull/[0-9]+.*#\1__\2#p')
@@ -273,7 +278,7 @@ DIRS
       elif [ "$STATUS" != "SUCCESS" ]; then
         GRUND="GitHub-Status 'abnahme' für Commit ${SHA:0:10} ist ${STATUS:-FEHLT} (nötig: success) – /abnahme setzt ihn nach BESTANDEN."
       elif [ "$CR" != SUCCESS ] && [ "$CR" != FEHLT ] && [ "$CR" != UNLESBAR ]; then
-        GRUND="Check 'abnahme' (Check-Run) für Commit ${SHA:0:10} ist $CR – nicht mergen."
+        GRUND="Check 'abnahme' (Check-Run) für Commit ${SHA:0:10} ist ${CR:-nicht abrufbar (Timeout/Serverfehler)} – nicht mergen."
       elif [ -z "$MATCH" ]; then
         # Pflicht bei jedem Merge: GitHub lehnt dann jeden anderen Stand ab
         # (Push kurz vorher, Branch-Wechsel, anderes Repo/Host, --auto).
@@ -283,7 +288,7 @@ DIRS
         # K1: im Tor zählt nur der Check-Run (einen Status kann eine Session setzen). Ist er mit dem Session-Token nicht
         # lesbar (PAT ohne Checks-Recht), entscheidet GitHub: Das Ruleset verlangt ihn ohnehin von GitHub Actions.
         if [ "$CR" != "SUCCESS" ] && [ "$CR" != UNLESBAR ]; then
-          GRUND="Check 'abnahme' (Check-Run) für Commit ${SHA:0:10} ist ${CR:-FEHLT} (nötig: success) – das Tor auf GitHub ist noch nicht durch."
+          GRUND="Check 'abnahme' (Check-Run) für Commit ${SHA:0:10} ist ${CR:-nicht abrufbar (Timeout/Serverfehler)} (nötig: success) – das Tor auf GitHub ist noch nicht durch."
         elif [ -z "$MATCH" ]; then
           GRUND="--match-head-commit fehlt – an den Merge anhängen: --match-head-commit $SHA"
         fi
