@@ -1,7 +1,7 @@
 {
   "name": "kornmueller-empire",
   "description": "Kornmueller Consulting Plugin-Marketplace für das Multi-App-Empire.",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "owner": {
     "name": "Kornmueller Consulting",
     "url": "https://github.com/KornmuellerConsulting"
@@ -14,7 +14,7 @@
       "name": "work-convention",
       "source": "./plugins/work-convention",
       "description": "Merge-Tor auf GitHub (nicht fälschbar), fail-closed Guards für Secrets/Prod/Migrationen, HQ mit Gedächtnis statt Wechsel, model-gepinnte Prüfer, Eval-Suite.",
-      "version": "3.0.0",
+      "version": "3.0.1",
       "author": {
         "name": "Kornmueller Consulting",
         "url": "https://github.com/KornmuellerConsulting"

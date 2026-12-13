@@ -15,7 +15,7 @@ Die Abnahme macht GitHub: Der Workflow `abnahme.yml` (aus `main`, nicht fälschb
 4. **`freigabe` wartet:** Nur der Mensch gibt frei (Actions → Run → „Review deployments“). Mit Grund melden: „Merge = Scharfschalten“, Änderung am Tor (`.github/`, Prüf-Agents) oder unbehebbarer Security-Befund.
 5. **Repo ohne Tor** (auf GitHub kein `abnahme.yml` im Default-Branch oder kein Ruleset-Check `abnahme` von GitHub Actions, z. B. apps – nur in diesem Fall): Übergangsweg wie v2.10.4, **fälschbar wie vor v3**, denn eine Session setzt den Status. Die lokale Merge-Wache (`hooks/uebergang/`) verlangt Urteilsdatei **und** Status.
    1. Selbst deterministisch prüfen: Tests des Repos und `gitleaks git --log-opts=<basis>..<sha>`, beide Ausgaben festhalten.
-   2. `work-convention:abnahme` und, bei Code/Außenwirkung, `work-convention:security-reviewer` als Subagenten mit frischem Kontext (nur lesend), mit PR, SHA, Kriterien, Diff (`gh pr diff`), Belegen und den Test- und gitleaks-Ausgaben. Der Agent `abnahme` liefert einen JSON-Block.
+   2. `work-convention:abnahme` und, bei Code/Außenwirkung, `work-convention:security-reviewer` als Subagenten mit frischem Kontext (nur lesend), mit PR, SHA, Kriterien, Diff (`gh pr diff`), Belegen und den Test- und gitleaks-Ausgaben. Im Brief die Ausgaben mitgeben, nie „führe selbst aus“ schreiben (die Agents haben kein Bash). Der Agent `abnahme` liefert einen JSON-Block.
    3. Urteil speichern (gilt nur für genau diesen Commit):
       ```bash
       SLUG=$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]' | sed 's#/#__#')

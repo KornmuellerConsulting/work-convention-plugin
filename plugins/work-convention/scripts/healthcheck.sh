@@ -38,6 +38,17 @@ case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in opus*|claude-opus*) ok "M
 [ -n "${CLAUDE_PLUGIN_OPTION_OPERATOR:-$(jq -r '.pluginConfigs["work-convention@kornmueller-empire"].options.operator // empty' "$US" 2>/dev/null)}" ] || grep -qsE '^CURRENT_OPERATOR="?(justin|patrick)' "$APP/.env" \
   && ok "Operator gesetzt" || warn "Operator fehlt: claude plugin configure work-convention@kornmueller-empire"
 
+# wc-gh-Einträge (Session-Tokens je Besitzer): nur Länge und Präfix prüfen, nie den Wert ausgeben (Vorfall 13.12.2026)
+wcgh_konten() { security dump-keychain 2>/dev/null | awk '/^keychain:/{s="";a=""} /"svce"<blob>="wc-gh"/{s=1}
+  /"acct"<blob>=/{x=$0; sub(/.*"acct"<blob>="/,"",x); sub(/"$/,"",x); a=x} s && a {print a; s=""; a=""}' | sort -u; }
+if command -v security >/dev/null 2>&1; then
+  while IFS= read -r A_; do
+    [[ "$A_" =~ ^[A-Za-z0-9._/-]+$ ]] || continue
+    T_=$(security find-generic-password -s wc-gh -a "$A_" -w 2>/dev/null)
+    if [[ "$T_" =~ ^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$ ]]; then ok "wc-gh/$A_: plausibles Token (${#T_} Zeichen)"
+    else warn "wc-gh/$A_: kein gültiges Token (${#T_} Zeichen) – gh-je-owner.sh ignoriert es; neu ablegen und prüfen (docs/MERGE_TOR.md B5/5a)"; fi
+  done < <(wcgh_konten); unset T_ A_
+fi
 # Admin-Reste: kein gh-Login, kein github.com-Eintrag im Schlüsselbund, keine weiteren Ablagen (nur Exit-Code/Leere, nie der Wert)
 grep -qs 'github\.com' "$HOME/.git-credentials" && warn ".git-credentials im Home enthält github.com – Datei löschen (Einrichten B9)" || ok "keine .git-credentials für github.com im Home"
 grep -qi manager <<<"$(git config --global --includes --get-regexp '^credential\..*helper$' 2>/dev/null)" && warn "Git Credential Manager als globaler Helfer – entfernen (Einrichten B7/B9)"

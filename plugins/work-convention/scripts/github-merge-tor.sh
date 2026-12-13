@@ -14,7 +14,10 @@ if gh api "repos/$REPO/contents/.github/workflows/abnahme.yml?ref=$B" >/dev/null
   CHECK='{"context":"abnahme","integration_id":15368}'; ART="hart (Workflow vorhanden)"
 else CHECK='{"context":"abnahme"}'; ART="Übergang ohne Workflow (Status fälschbar, API-Merge und Direkt-Push gesperrt)"; fi
 SEIT=$(date -u -v-30d +%FT00:00:00Z 2>/dev/null || date -u -d '30 days ago' +%FT00:00:00Z)
-DIREKT=$(gh api --paginate "repos/$REPO/commits?sha=$B&since=$SEIT&per_page=100" --jq '.[] | select((.commit.message | split("\n")[0] | test("\\(#[0-9]+\\)$|^Merge pull request #")) | not) | .sha' | wc -l | tr -d ' ')
+# Direkt-Commits = auf der first-parent-Kette von $B, ein Elternteil, kein „(#nr)“ – Commits aus Merges ohne Squash zählen nicht.
+DIREKT=$(gh api --paginate "repos/$REPO/commits?sha=$B&since=$SEIT&per_page=100" --jq '.[] | {sha, p: [.parents[].sha], m: (.commit.message | split("\n")[0])}' \
+  | jq -s 'INDEX(.sha) as $i | def kette($s): if $i[$s] then $i[$s], kette($i[$s].p[0] // "") else empty end;
+      [if length > 0 then kette(.[0].sha) else empty end | select((.p | length) == 1 and (.m | test("\\(#[0-9]+\\)$") | not))] | length')
 ID=$(gh api "repos/$REPO/rulesets" --jq '[.[] | select(.name=="Merge-Tor")][0].id // empty')
 ALT='{"name":"Merge-Tor","target":"branch","enforcement":"active","bypass_actors":[],"rules":[]}'
 [ -n "$ID" ] && ALT=$(gh api "repos/$REPO/rulesets/$ID")
@@ -29,6 +32,9 @@ BODY=$(jq --arg b "refs/heads/$B" --argjson c "$CHECK" '{name, target, enforceme
        {type: "non_fast_forward"}, {type: "deletion"}] | unique_by(.type))}' <<<"$ALT")
 echo "Repo $REPO, Branch $B, Ruleset: $([ -n "$ID" ] && echo "vorhanden (id $ID), wird ergänzt" || echo neu) · Tor: $ART"
 echo "$BODY" | jq -c '.rules[] | {type, checks: .parameters.required_status_checks?}'
+echo "bypass_actors: $(jq -c '.bypass_actors' <<<"$BODY")"
+jq -e '[.bypass_actors[]? | select(.bypass_mode == "always")] | length > 0' <<<"$BODY" >/dev/null \
+  && echo "⚠️  bypass_mode always im Ruleset: diese Akteure umgehen ALLE Regeln, auch das Tor – im Ruleset prüfen und entfernen."
 [ "$DIREKT" -gt 0 ] && echo "⚠️  $DIREKT Direkt-Commits auf $B in 30 Tagen. Sie werden künftig abgewiesen – vorher die Pushes auf PRs umstellen."
 [ "$ANW" = 1 ] || { echo "→ Probelauf. Mit --anwenden setzen (Admin)."; exit 0; }
 if [ -n "$ID" ]; then echo "$BODY" | gh api -X PUT "repos/$REPO/rulesets/$ID" --input - --jq '"✅ Ruleset aktualisiert: " + (.id|tostring)'

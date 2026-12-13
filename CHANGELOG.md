@@ -7,6 +7,19 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [3.0.1] — 2026-12-12
+
+### Fixed: Härtung aus dem Security-Abschluss von #37 (PLUGIN-044)
+- **KANN-A** `guards.sh`: `migration.lock` wird erst auf Symlink geprüft, dann gelesen; der Inhalt geht gekürzt und gefiltert (`head -c 40`, nur `[:alnum:]_.-`) in die Meldung. Ein fremdes Repo kann so keine Dateiinhalte (z. B. AWS-Keys) mehr ins Transkript holen.
+- **KANN-B** `guards.sh`, `post-tool-state.sh`: Ist `.claude`, `.claude/state` oder `eskalation/` ein Symlink, wird nichts geschrieben; der Migrations-Slot blockt, ein Solver-Flag zählt nicht.
+- **KANN-C** `session-start.sh`: `active-ticket.txt` nur als echte Datei und nur in der Form `^[A-Z][A-Z0-9]*-[0-9]+$`.
+- **KANN-D** `github-merge-tor.sh`: Der Probelauf zeigt `bypass_actors` und warnt bei `bypass_mode: always`. Direkt-Commits zählen nur auf der first-parent-Kette (Merges ohne Squash zählen nicht mehr; dieses Repo: 46 → 0).
+- **Solver:** `eskalation/<sid>.solver` als Symlink zählt nicht. Die Aktivierung erlaubt keine Steuerzeichen und als einzige Expansion `${CLAUDE_PROJECT_DIR}` (kein `{…}`, `${…@P}`, `\`); Test „einzeilige Aktivierung mit Token im Argument → 2“.
+- `.env.example` ohne Leerzeile am Ende.
+- **Lokale Prüfung ohne Tor** (gemeldet bei apps#1795): `abnahme` und `security-reviewer` werten die mitgegebenen Ausgaben der prüfenden Session (Tests, gitleaks, Trockenlauf) als CI-Ergebnis und führen nichts selbst aus (kein Bash); fehlen sie, ist das `nicht_pruefbar`, kein Mangel des PRs. `/abnahme` Schritt 5: im Brief Ausgaben mitgeben, nie „führe selbst aus“. `security-reviewer` lokal `maxTurns: 30` wie `--max-turns 30` im Workflow (bisher 25).
+- **Vorfall 13.12.2026 (falsche wc-gh-Einträge):** `gh-je-owner.sh` reicht nur plausible Tokens durch (`^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$`), sonst Warnung ohne Wert und Rückfall aufs normale Login bzw. keine Antwort an git. MERGE_TOR.md: Schritt 5a prüft jedes Token vor Wrapper und git-Helfer, dazu eine Rückbau-Anleitung. Der Healthcheck warnt bei unplausiblen Einträgen (nur Länge und Präfix). Der Runner fragt den echten Schlüsselbund nicht mehr ab.
+- Nicht dazu: KANN-E (notify-Variablen, bleibt bis #38).
+
 ## [3.0.0] — 2026-12-11
 
 ### Umbau: schlank, beweisbar, nicht fälschbar (MIGRATE-026)

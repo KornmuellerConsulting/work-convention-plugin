@@ -51,7 +51,8 @@ if [ -f "$P/HQ.md" ] && [ ! -L "$P/HQ.md" ] && { case "$(basename "$P")|$B" in h
 fi
 
 if [ "$QUELLE" = compact ]; then
-  T=$(head -1 "$P/.claude/state/active-ticket.txt" 2>/dev/null | LC_ALL=C tr -cd '[:print:]' | cut -c1-60)
+  AT="$P/.claude/state/active-ticket.txt"; T=""
+  [ -L "$P/.claude" ] || [ -L "$P/.claude/state" ] || [ -L "$AT" ] || T=$(head -1 "$AT" 2>/dev/null | grep -E '^[A-Z][A-Z0-9]*-[0-9]+$')
   [ -n "$T" ] || T=$(git -C "$P" log -1 --format=%s 2>/dev/null | grep -oE '[A-Z][A-Z0-9]*-[0-9]+' | head -1)
   echo "🧭 Nach Compaction: Branch ${B:-?}${T:+ · Ticket $T}$([ -s "$P/BLOCKERS.md" ] && echo ' · BLOCKERS.md offen')"
 fi
