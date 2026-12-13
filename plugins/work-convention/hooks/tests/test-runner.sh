@@ -221,6 +221,10 @@ lauf session-start.sh >/dev/null; erwarte "Symlink git-hooks.stand: Ziel bleibt 
 rm -f "$APP/.claude/state/git-hooks.stand" "$APP/.env"
 
 echo "— Skills"
+# PLUGIN-045: PATs ohne Checks-Recht – Skills nennen den Weg über Actions und den REST-Status
+for sk in abnahme fertig; do
+  enthaelt "Skill $sk: PAT ohne Checks-Recht → Actions + REST-Status" 'gh api repos/<owner>/<repo>/commits/<sha>/status' "$(cat "$ROOT/skills/$sk/SKILL.md")"
+done
 # PLUGIN-044 (apps#1795): lokal urteilen die Prüf-Agents nur über mitgegebene Ausgaben, nie selbst ausführen
 for a in abnahme security-reviewer; do
   enthaelt "Agent $a: lokal mitgegebene Ausgaben = CI-Ergebnis" "sind die mitgegebenen Ausgaben der prüfenden Session das CI-Ergebnis" "$(cat "$ROOT/agents/$a.md")"
