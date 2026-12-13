@@ -98,8 +98,10 @@ done
 PR=$(gh api "repos/$REPO/environments/freigabe" --jq '[.protection_rules[]? | select(.type=="required_reviewers")] | length' 2>/dev/null)
 [[ "$PR" =~ ^[0-9]+$ ]] && [ "$PR" -ge 1 ] && ok "(g) Environment freigabe mit Pflicht-Prüfer" || luecke "(g) Environment freigabe ohne Pflicht-Prüfer"
 FP=$(gh api "repos/$REPO/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy 2>/dev/null)
-case "$FP" in all_external_contributors) ok "(g) Fork-Freigabe: $FP" ;;
-  '') echo "ℹ️  (g) Fork-Freigabe mit Session-Token nicht prüfbar (kein Administration-Recht, 403) – im Browser prüfen, keine Lücke" ;;
+FC=""; [ -n "$FP" ] || FC=$(gh api -i "repos/$REPO/actions/permissions/fork-pr-contributor-approval" 2>/dev/null | head -1 | awk '{print $2}')
+case "$FP|$FC" in all_external_contributors\|*) ok "(g) Fork-Freigabe: $FP" ;;
+  \|403|\|404) echo "ℹ️  (g) Fork-Freigabe mit diesem Token nicht prüfbar (HTTP $FC, kein Administration-Recht) – im Browser prüfen, keine Lücke" ;;
+  \|*) luecke "(g) Fork-Freigabe nicht lesbar (${FC:-keine Antwort})" ;;
   *) luecke "(g) Fork-Freigabe ist '$FP'" ;; esac
 
 # Aufräumen – nur mit geprüfter PR-Nummer

@@ -90,7 +90,8 @@ if [ -n "$R" ] && command -v gh >/dev/null; then
   FP=$(GH_REPO="$R" gh api "repos/$R/actions/permissions/fork-pr-contributor-approval" --jq .approval_policy 2>/dev/null)
   FC=""; [ -n "$FP" ] || FC=$(GH_REPO="$R" gh api -i "repos/$R/actions/permissions/fork-pr-contributor-approval" 2>/dev/null | head -1 | awk '{print $2}')
   case "$FP|$FC" in all_external_contributors\|*) ok "Fork-PRs: Freigabe für alle externen Beitragenden" ;;
-    \|403|\|404) echo "  ℹ️  Fork-Freigabe mit Session-Token nicht prüfbar (HTTP $FC, kein Administration-Recht) – im Browser prüfen (Settings → Actions → General)" ;;
+    \|403) echo "  ℹ️  Fork-Freigabe mit Session-Token nicht prüfbar (HTTP 403, kein Administration-Recht) – im Browser prüfen (Settings → Actions → General)" ;;
+    \|404) echo "  ℹ️  Fork-Freigabe nicht prüfbar (HTTP 404: GitHub verbirgt die Einstellung ohne Administration-Recht, oder das Repo ist für diesen Token nicht sichtbar) – im Browser prüfen (Settings → Actions → General)" ;;
     \|*) warn "Fork-Freigabe nicht lesbar (${FC:-keine Antwort}) – im Browser prüfen (Settings → Actions → General)" ;;
     *) warn "Fork-PRs: approval_policy '$FP' – auf all_external_contributors stellen" ;; esac
   grep -qsE '^/?\.claude/state/?$|^\.claude/?$' "$APP/.gitignore" && ok ".claude/state in .gitignore" || warn ".claude/state fehlt in .gitignore (Eskalationszähler, Migrations-Sperre nicht committen)"

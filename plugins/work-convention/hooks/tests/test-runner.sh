@@ -379,6 +379,22 @@ HCO=$(PATH="$TMP/hcsec:$PATH" HOME="$TMP/hchome" HC_GUT="$TKC" CLAUDE_PROJECT_DI
 enthaelt "Healthcheck: unplausibler wc-gh-Eintrag warnt" "wc-gh/Acme: kein gültiges Token (6 Zeichen)" "$HCO"
 enthaelt "Healthcheck: plausibler Eintrag ok" "wc-gh/Gut: plausibles Token" "$HCO"
 erwarte "Healthcheck: Werte nie in der Ausgabe" "" "$(grep -o "abc123\|$TKC" <<<"$HCO")"
+# Fork-Freigabe mit Session-Token (#41): 403 und 404 = „nicht prüfbar“ (Hinweis), anderes = Warnung
+mkdir -p "$TMP/hcfork/bin" "$TMP/hcfork/app"; git -C "$TMP/hcfork/app" init -q; git -C "$TMP/hcfork/app" remote add origin https://github.com/Acme/Widget.git
+cat > "$TMP/hcfork/bin/gh" <<'GHS'
+#!/bin/sh
+case "$*" in
+  "api -i user") printf 'HTTP/2.0 200 OK\r\n' ;;
+  "api -i repos/Acme/Widget/actions/permissions") printf 'HTTP/2.0 403 Forbidden\r\n' ;;
+  "api -i repos/Acme/Widget/actions/permissions/fork-pr-contributor-approval") printf 'HTTP/2.0 %s X\r\n' "$HC_FC" ;;
+  *) exit 1 ;;
+esac
+GHS
+chmod +x "$TMP/hcfork/bin/gh"
+hcf() { (cd "$TMP/hcfork/app" && PATH="$TMP/hcfork/bin:$PATH" HOME="$TMP/hchome" HC_FC="$1" CLAUDE_PROJECT_DIR="$TMP/hcfork/app" bash "$ROOT/scripts/healthcheck.sh" 2>&1 | grep 'Fork'); }
+enthaelt "Healthcheck: Fork-Freigabe 403 → nicht prüfbar, kein Administration-Recht" "ℹ️  Fork-Freigabe mit Session-Token nicht prüfbar (HTTP 403, kein Administration-Recht)" "$(hcf 403)"
+enthaelt "Healthcheck: Fork-Freigabe 404 → nicht prüfbar, eigener Text" "ℹ️  Fork-Freigabe nicht prüfbar (HTTP 404: GitHub verbirgt" "$(hcf 404)"
+enthaelt "Healthcheck: Fork-Freigabe 502 → Warnung" "⚠️  Fork-Freigabe nicht lesbar (502)" "$(hcf 502)"
 
 echo "— hooks.json"
 J="$H/hooks.json"
