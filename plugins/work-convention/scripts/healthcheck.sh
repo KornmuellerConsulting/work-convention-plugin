@@ -50,6 +50,8 @@ if command -v security >/dev/null 2>&1; then
   done < <(wcgh_konten); unset T_ A_
 fi
 # Admin-Reste: kein gh-Login, kein github.com-Eintrag im Schlüsselbund, keine weiteren Ablagen (nur Exit-Code/Leere, nie der Wert)
+grep -qE '/\.local/bin/gh git-credential' <<<"$(git config --global --includes --get-regexp '^credential\..*helper$' 2>/dev/null)" \
+  && warn "git-Helfer hängt am gh-Wrapper (~/.local/bin/gh) – eigene Datei ~/.local/bin/wc-git-credential nutzen (docs/MERGE_TOR.md B7)"
 grep -qs 'github\.com' "$HOME/.git-credentials" && warn ".git-credentials im Home enthält github.com – Datei löschen (Einrichten B9)" || ok "keine .git-credentials für github.com im Home"
 grep -qi manager <<<"$(git config --global --includes --get-regexp '^credential\..*helper$' 2>/dev/null)" && warn "Git Credential Manager als globaler Helfer – entfernen (Einrichten B7/B9)"
 grep -qsiE '(^|[[:space:]])(default|machine[[:space:]]+([a-z0-9.-]*\.)?github\.com)([[:space:]]|$)' "$HOME/.netrc" && warn ".netrc im Home enthält github.com – Eintrag löschen (Einrichten B9)" || ok "keine .netrc für github.com im Home"

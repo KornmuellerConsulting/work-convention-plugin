@@ -347,6 +347,12 @@ erwarte "-R anderer Besitzer → normales Login" "TOKEN=keins" "$(WG pr view 1 -
 erwarte "Repo-Token gewinnt vor Owner-Token" "TOKEN=$TAP" "$(WG pr view 1 -R KornmuellerConsulting/apps)"
 chmod 644 "$TMP/tok/KornmuellerConsulting"; erwarte "Token-Datei ohne Rechte 600 wird nicht genutzt" "TOKEN=keins" "$(WG api user 2>/dev/null)"; chmod 600 "$TMP/tok/KornmuellerConsulting"
 erwarte "git-Helfer liefert das Org-Token" "password=$TKC" "$(GC | tail -1)"
+# PLUGIN-045: git-Helfer als eigene Datei funktioniert ohne gh-Wrapper (Wrapper pausiert)
+install -m 755 "$ROOT/scripts/gh-je-owner.sh" "$TMP/wrap/wc-git-credential"; mv "$TMP/wrap/gh" "$TMP/wrap/gh.aus"
+erwarte "wc-git-credential liefert das Token, auch wenn der gh-Wrapper pausiert" "password=$TKC" "$(printf 'protocol=https\n\n' | env WC_GH_DIR="$TMP/tok" PATH="$TMP/nosec:/usr/bin:/bin" "$TMP/wrap/wc-git-credential" git-credential KornmuellerConsulting get | tail -1)"
+mv "$TMP/wrap/gh.aus" "$TMP/wrap/gh"
+enthaelt "MERGE_TOR B7: git-Helfer als eigene Datei" '"!$HOME/.local/bin/wc-git-credential git-credential <owner>"' "$(cat "$ROOT/../../docs/MERGE_TOR.md")"
+erwarte "MERGE_TOR: kein git-Helfer mehr über den gh-Wrapper" "" "$(grep -o 'local/bin/gh git-credential' "$ROOT/../../docs/MERGE_TOR.md")"
 # Vorfall 13.12.: 6-Zeichen-Wert statt Token -> nie durchreichen, Rückfall, Warnung ohne Wert
 echo "abc123" > "$TMP/tok/KornmuellerConsulting"; chmod 600 "$TMP/tok/KornmuellerConsulting"
 erwarte "ungültiger Wert → normales Login" "TOKEN=keins" "$(WG api user 2>/dev/null)"
