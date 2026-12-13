@@ -312,14 +312,28 @@ erwarte "Formatänderung wird gemeldet" "Antworten ohne message.usage – Transk
 
 echo "— gh-je-owner.sh (Token je Repo-Besitzer)"
 mkdir -p "$TMP/echt" "$TMP/wrap" "$TMP/tok"; printf '#!/usr/bin/env bash\necho "TOKEN=${GH_TOKEN:-keins}"\n' > "$TMP/echt/gh"; chmod +x "$TMP/echt/gh"
-install -m 755 "$ROOT/scripts/gh-je-owner.sh" "$TMP/wrap/gh"; echo "tok-kc" > "$TMP/tok/KornmuellerConsulting"; echo "tok-apps" > "$TMP/tok/KornmuellerConsulting__apps"; chmod 600 "$TMP/tok/"*
+# Plausible Fake-Tokens zur Laufzeit gebaut (die Datei selbst enthält kein Token-Muster)
+TKC="gh""p_kc$(printf 'A%.0s' $(seq 30))"; TAP="github""_pat_apps$(printf 'B%.0s' $(seq 30))"
+install -m 755 "$ROOT/scripts/gh-je-owner.sh" "$TMP/wrap/gh"; echo "$TKC" > "$TMP/tok/KornmuellerConsulting"; echo "$TAP" > "$TMP/tok/KornmuellerConsulting__apps"; chmod 600 "$TMP/tok/"*
 git -C "$APP" remote add origin https://github.com/KornmuellerConsulting/x.git 2>/dev/null
-WG() { (cd "$APP" && env -u GH_TOKEN WC_GH_DIR="$TMP/tok" PATH="$TMP/wrap:$TMP/echt:/usr/bin:/bin" gh "$@"); }
-erwarte "Repo der Org → Token der Org" "TOKEN=tok-kc" "$(WG api user)"
+# Den echten Schlüsselbund nie abfragen: security-Stub ohne Eintrag vorn im PATH
+mkdir -p "$TMP/nosec"; printf '#!/bin/sh\nexit 44\n' > "$TMP/nosec/security"; chmod +x "$TMP/nosec/security"
+WG() { (cd "$APP" && env -u GH_TOKEN WC_GH_DIR="$TMP/tok" PATH="$TMP/nosec:$TMP/wrap:$TMP/echt:/usr/bin:/bin" gh "$@"); }
+GC() { printf 'protocol=https\n\n' | env WC_GH_DIR="$TMP/tok" PATH="$TMP/nosec:/usr/bin:/bin" bash "$ROOT/scripts/gh-je-owner.sh" git-credential KornmuellerConsulting get; }
+erwarte "Repo der Org → Token der Org" "TOKEN=$TKC" "$(WG api user)"
 erwarte "-R anderer Besitzer → normales Login" "TOKEN=keins" "$(WG pr view 1 -R anderer-besitzer/y)"
-erwarte "Repo-Token gewinnt vor Owner-Token" "TOKEN=tok-apps" "$(WG pr view 1 -R KornmuellerConsulting/apps)"
+erwarte "Repo-Token gewinnt vor Owner-Token" "TOKEN=$TAP" "$(WG pr view 1 -R KornmuellerConsulting/apps)"
 chmod 644 "$TMP/tok/KornmuellerConsulting"; erwarte "Token-Datei ohne Rechte 600 wird nicht genutzt" "TOKEN=keins" "$(WG api user 2>/dev/null)"; chmod 600 "$TMP/tok/KornmuellerConsulting"
-erwarte "git-Helfer liefert das Org-Token" "password=tok-kc" "$(printf 'protocol=https\n\n' | WC_GH_DIR="$TMP/tok" bash "$ROOT/scripts/gh-je-owner.sh" git-credential KornmuellerConsulting get | tail -1)"
+erwarte "git-Helfer liefert das Org-Token" "password=$TKC" "$(GC | tail -1)"
+# Vorfall 13.12.: 6-Zeichen-Wert statt Token -> nie durchreichen, Rückfall, Warnung ohne Wert
+echo "abc123" > "$TMP/tok/KornmuellerConsulting"; chmod 600 "$TMP/tok/KornmuellerConsulting"
+erwarte "ungültiger Wert → normales Login" "TOKEN=keins" "$(WG api user 2>/dev/null)"
+enthaelt "ungültiger Wert → Warnung" "kein gültiges Token (6 Zeichen)" "$(WG api user 2>&1 >/dev/null)"
+erwarte "Warnung ohne den Wert" "" "$(WG api user 2>&1 >/dev/null | grep -o abc123)"
+erwarte "git-Helfer mit ungültigem Wert: keine Ausgabe" "" "$(GC 2>/dev/null)"
+erwarte "git-Helfer mit ungültigem Wert: exit 0" 0 "$(GC >/dev/null 2>&1; echo $?)"
+echo "ghp_kurz" > "$TMP/tok/KornmuellerConsulting"; erwarte "zu kurzes ghp_ → normales Login" "TOKEN=keins" "$(WG api user 2>/dev/null)"
+echo "$TKC" > "$TMP/tok/KornmuellerConsulting"
 
 echo "— hooks.json"
 J="$H/hooks.json"

@@ -7,11 +7,17 @@
 #             git config --global credential."https://github.com/<owner>/".useHttpPath true
 # Token je Repo oder Owner (das Repo gewinnt): Schlüsselbund  security add-generic-password -U -s wc-gh -a <owner>[/<repo>] -w
 #   (sonst Datei ${WC_GH_DIR:-~/.config/wc-gh}/<owner>[__<repo>], nur mit Rechten 600). Ohne Eintrag: das normale gh-Login.
+# Ein Token zählt nur, wenn es plausibel ist (github_pat_/ghp_ + mind. 20 Zeichen). Sonst Warnung ohne Wert und Rückfall
+# aufs normale gh-Login bzw. keine Antwort an git – nie ein ungültiges Token durchreichen (Vorfall 13.12.2026).
 # stat: GNU zuerst, denn unter Linux ist stat -f die Dateisystem-Abfrage und scheitert nicht
-token() { local f; security find-generic-password -s wc-gh -a "$1" -w 2>/dev/null && return
+roh() { local f; security find-generic-password -s wc-gh -a "$1" -w 2>/dev/null && return
   f="${WC_GH_DIR:-$HOME/.config/wc-gh}/${1//\//__}"; [ -f "$f" ] || return 1
   [ "$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f" 2>/dev/null)" = 600 ] || { echo "gh-je-owner: $f muss Rechte 600 haben" >&2; return 1; }
   cat "$f"; }
+token() { local t; t=$(roh "$1") || return 1
+  [[ "$t" =~ ^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$ ]] && { printf '%s' "$t"; return 0; }
+  echo "gh-je-owner: Eintrag wc-gh/$1 ist kein gültiges Token (${#t} Zeichen) – ignoriert, normales Login. Neu ablegen: docs/MERGE_TOR.md B5" >&2
+  return 1; }
 if [ "${1:-}" = git-credential ]; then
   [ "${3:-}" = get ] || exit 0; T=$(token "$2") || exit 0; [ -n "$T" ] || exit 0
   printf 'username=x-access-token\npassword=%s\n' "$T"; exit 0
