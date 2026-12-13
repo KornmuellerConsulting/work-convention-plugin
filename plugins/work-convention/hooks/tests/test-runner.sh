@@ -335,6 +335,21 @@ erwarte "git-Helfer mit ungültigem Wert: exit 0" 0 "$(GC >/dev/null 2>&1; echo 
 echo "ghp_kurz" > "$TMP/tok/KornmuellerConsulting"; erwarte "zu kurzes ghp_ → normales Login" "TOKEN=keins" "$(WG api user 2>/dev/null)"
 echo "$TKC" > "$TMP/tok/KornmuellerConsulting"
 
+# Healthcheck: unplausibler wc-gh-Eintrag -> Warnung mit Länge, nie mit Wert (security-Stub, kein echter Schlüsselbund)
+mkdir -p "$TMP/hcsec"; cat > "$TMP/hcsec/security" <<'SEC'
+#!/bin/sh
+case "$1" in
+  dump-keychain) printf 'keychain: "x"\nclass: "genp"\nattributes:\n    "acct"<blob>="Acme"\n    "svce"<blob>="wc-gh"\nkeychain: "x"\nclass: "genp"\nattributes:\n    "acct"<blob>="Gut"\n    "svce"<blob>="wc-gh"\n' ;;
+  find-generic-password) for a; do [ "$p" = -a ] && k="$a"; p="$a"; done
+    [ "$k" = Acme ] && echo "abc123"; [ "$k" = Gut ] && echo "$HC_GUT" ;;
+esac
+SEC
+chmod +x "$TMP/hcsec/security"
+HCO=$(PATH="$TMP/hcsec:$PATH" HOME="$TMP/hchome" HC_GUT="$TKC" CLAUDE_PROJECT_DIR="$APP" bash "$ROOT/scripts/healthcheck.sh" 2>&1)
+enthaelt "Healthcheck: unplausibler wc-gh-Eintrag warnt" "wc-gh/Acme: kein gültiges Token (6 Zeichen)" "$HCO"
+enthaelt "Healthcheck: plausibler Eintrag ok" "wc-gh/Gut: plausibles Token" "$HCO"
+erwarte "Healthcheck: Werte nie in der Ausgabe" "" "$(grep -o "abc123\|$TKC" <<<"$HCO")"
+
 echo "— hooks.json"
 J="$H/hooks.json"
 erwarte "JSON gültig" 0 "$(jq . "$J" >/dev/null 2>&1; echo $?)"
