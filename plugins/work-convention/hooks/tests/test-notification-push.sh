@@ -206,6 +206,13 @@ _w39 deskfail "$(printf '{"hook_event_name":"PreToolUse","session_id":"s-deskfai
 mkdir -p "$W39/alt/.claude/state/warten-s-alt/ids"; : > "$W39/alt/t.jsonl"
 printf '%s\n\n%s\n%s\n' "$(( $(date +%s) - 172800 ))" "wt-alt" "mcp__x__y läuft ohne Ergebnis" > "$W39/alt/.claude/state/warten-s-alt/ids/toolu_ALTeintrag01"
 _w39t alt mcp__x__y toolu_ALTneu01; _w39r alt toolu_ALTneu01
+# (c) dasselbe für eine liegengebliebene Rückfrage ($D/notif, 2 Tage alt). Das Transkript ist älter als die Rückfrage,
+# sonst räumt schon „Transkript weitergeschrieben“ auf; das neue Ereignis betrifft einen schon erledigten Aufruf.
+mkdir -p "$W39/altnotif/.claude/state/warten-s-altnotif/ids"
+printf '{"type":"user","message":{"content":[{"tool_use_id":"toolu_ALTN1","type":"tool_result","content":"ok"}]}}\n' > "$W39/altnotif/t.jsonl"
+touch -t 202001010000 "$W39/altnotif/t.jsonl"
+printf '%s\n%s\n%s\n' "$(( $(date +%s) - 172800 ))" "wt-altnotif (permission_prompt)" "Claude needs your permission" > "$W39/altnotif/.claude/state/warten-s-altnotif/notif"
+_w39 altnotif "$(printf '{"hook_event_name":"PreToolUse","session_id":"s-altnotif","cwd":"/x/wt-altnotif","transcript_path":"%s","tool_name":"mcp__x__y","tool_use_id":"toolu_ALTN1","tool_input":{}}' "$W39/altnotif/t.jsonl")"
 perl -e 'select(undef,undef,undef,1.2)'
 _w39r mcperledigt toolu_B1                       # MCP-Ergebnis kam nach 1 s
 echo '{"type":"tool_result"}' >> "$W39/erteilt/t.jsonl"   # Freigabe nach gut 1 s erteilt
@@ -224,6 +231,8 @@ run_test_args "PLUGIN-046 PostToolUse-Anhang mit Basis-ID -> erledigt, kein Push
 run_test_args "PLUGIN-046 PostToolUseFailure-Anhang -> erledigt, kein Push" 1 test -s "$W39/deskfail/push.log"
 run_test_args "PLUGIN-046 Eintrag älter als Wartezeit + 60 min -> kein Push" 1 test -s "$W39/alt/push.log"
 run_test_args "PLUGIN-046 alter Eintrag still aufgeräumt" 1 test -e "$W39/alt/.claude/state/warten-s-alt/ids/toolu_ALTeintrag01"
+run_test_args "PLUGIN-046 Rückfrage älter als Wartezeit + 60 min -> kein Push" 1 test -s "$W39/altnotif/push.log"
+run_test_args "PLUGIN-046 alte Rückfrage (notif) still aufgeräumt" 1 test -e "$W39/altnotif/.claude/state/warten-s-altnotif/notif"
 run_test_args "v2.10.5 notification-push: AskUserQuestion ohne Antwort -> genau ein Push" 0 test "$(_w39z frage)" = 1
 run_test_args "PLUGIN-041 idle_prompt (fertige Session) -> keine Rückfrage, kein Push" 0 bash -c "! test -e '$W39/leerlauf/.claude/state/warten-s-leerlauf/notif' && ! test -s '$W39/leerlauf/push.log'"
 run_test_args "v2.10.5 notification-push: AskUserQuestion-Text „wartet auf deine Antwort“" 0 grep -q '^warten|Claude wartet seit [0-9]* min: wt-frage|AskUserQuestion wartet auf deine Antwort$' "$W39/frage/push.log"
