@@ -10,14 +10,14 @@ Nur Summen und Exit-Codes, keine Kosten, keine Namen von Verbindungen.
 | `uebergang/tests/test-merge-wache.sh`, `test-notification-push.sh` | Fail: 0 |
 | `.github/abnahme/test-tor.sh`, `angriffstest.sh` (Teil 1) | 39/39, 0 Fehler |
 | `claude plugin validate plugins/work-convention` | bestanden |
-| `shellcheck` (CI-Stufen) | ohne Befund; SC2337 in `test-p1-opus.sh` Zeile 121 (Datei per Hash gesichert) über `hooks/tests/.shellcheckrc` ausgenommen |
+| `shellcheck` (CI-Stufen) | ohne Befund. SC2337 in `test-p1-opus.sh` (C4: `grep -q` hinter einer Pipe unter `pipefail`) hat die HQ in der Testdatei behoben (Here-String statt Pipe, Hash neu); Gegenprobe: `scout` mit `Edit` → C4 rot. Keine `.shellcheckrc`-Ausnahme. |
 | `healthcheck.sh` | keine ❌; ⚠️ nur für Sollwerte, die der Mensch noch setzt (Standardmodell, `CLAUDE_CODE_SUBAGENT_MODEL`) |
 
 ## Verifizier-Lauf (`scripts/routing-verifizieren.sh`)
 - Agenten gegen die Soll-Tabelle: 11 von 11 auf Soll (Prüfer Opus, builder/debugger/tester/researcher/reviewer Sonnet, runner/scout Haiku/low).
 - Bau-Session: Diese Session, Transkript, Modell-ID der letzten Antwort `claude-sonnet-5-5`, Soll `sonnet` ✅.
 - Gegenprobe: dasselbe Transkript gegen Soll `opus` → ❌ (Exit 1); der Verifizierer unterscheidet also.
-- HQ auf Opus: der Beleg kommt aus dem Transkript der HQ (`--session HQ=opus=<Transkript>`), die HQ liefert ihn.
+- HQ auf Opus (geliefert von der HQ, 15.12.): `--session HQ=opus=<HQ-Transkript>` → `✅ HQ Soll opus, Ist claude-opus-5-5`, „12 / 12 auf Soll“; Gegenprobe gegen Soll `sonnet` → Exit 1.
 
 ## Ende-zu-Ende der Wachen (echtes Transkript dieser Sonnet-Session, `rollen_wache=block`)
 1. `rolle=bau`, Edit auf `hooks/guards.sh` (kritisch) mit gültigem Manifest: Exit 0.

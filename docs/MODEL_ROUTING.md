@@ -72,16 +72,17 @@ Kritisch (ERE auf den Pfad relativ zum Projekt): `\.sql$`, `(^|/)migrations?/`, 
 
 Die ersten **5** Sonnet-Tickets prüft vor der Übernahme zusätzlich ein **frischer Opus-Schattenprüfer** (neuer Subagent `abnahme`-Stil, kennt nur Diff, Kriterien und Belege; mindestens **2** der 5 auf kritischen Pfaden). Das Merge-Tor bleibt unverändert und setzt das Urteil. Über die ersten **15** Tickets zählt die HQ je Ticket in HQ.md:
 
-| Größe | Beobachtung |
-|---|---|
-| Rot beim ersten Tor-Versuch | ja/nein |
-| Nachbesserungs-Commits nach dem ersten Push | Zahl |
-| Solver-Einsätze (Solver-Rate) | ja/nein |
-| Reverts und Hotfixes | Zahl |
-| Fehler nach dem Übernehmen | Zahl |
-| Abgeschwächte Tests (Assertions oder Mocks gegen das Kriterium geprüft) | ja/nein |
+| Größe | Beobachtung | Schwelle über die ersten 15 Tickets (HQ, 15.12.) |
+|---|---|---|
+| Rot beim ersten Tor-Versuch | ja/nein | höchstens 8 von 15 (Opus-Vergleich P0/v3: etwa jeder zweite PR) |
+| Nachbesserungs-Commits nach dem ersten Push | Zahl | Median höchstens 2 |
+| Solver-Einsätze (Solver-Rate) | ja/nein | höchstens 3 von 15 |
+| Reverts und Hotfixes | Zahl | höchstens 1 in Summe |
+| Fehler nach dem Übernehmen | Zahl | höchstens 1 in Summe, keiner auf einem kritischen Pfad |
+| Abgeschwächte Tests (Assertions oder Mocks gegen das Kriterium geprüft) | ja/nein | 0 – schon einer stoppt |
+| Schattenprüfer rot, wo das Tor grün war (nur die ersten 5) | ja/nein | 0 auf kritischen Pfaden, höchstens 1 sonst |
 
-Die Spec nennt diese Größen, aber keine Zahlenwerte; die HQ legt die Schwellen vor dem ersten Ticket fest und trägt sie hier nach. Bei Verschlechterung baut Opus die betroffene Ticketart wieder selbst. **Prüfer werden nie herabgestuft.** Der Opus-Kostenanteil und die Kanarien-Auswertung werden nach dem Merge über die ersten Tickets gemessen, nicht im PR.
+Liegt eine Größe über ihrer Schwelle, baut Opus die betroffene Ticketart wieder selbst (kritische Pfade zuerst), bis die HQ die Ursache kennt. Ein abgeschwächter Test oder ein Schatten-Rot auf einem kritischen Pfad stoppt sofort, nicht erst nach 15 Tickets. **Prüfer werden nie herabgestuft.** Der Opus-Kostenanteil (Ziel < 40 %) und die Kanarien-Auswertung werden nach dem Merge über die ersten Tickets gemessen, nicht im PR.
 
 ### Rückweg auf v3.1.0
 

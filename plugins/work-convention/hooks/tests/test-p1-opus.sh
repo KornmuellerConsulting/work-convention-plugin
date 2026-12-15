@@ -118,7 +118,7 @@ for a in abnahme:opus:high security-reviewer:opus:xhigh solver:opus:xhigh deploy
 done
 for n in runner scout; do
   erwarte "C3 Agent $n existiert auf haiku/low" "haiku/low" "$( [ -f "$ROOT/agents/$n.md" ] && echo "$(fm "$n" model)/$(fm "$n" effort)" || echo fehlt)"
-  erwarte "C4 Agent $n ohne Edit/Write" "nein" "$( [ -f "$ROOT/agents/$n.md" ] && { fm "$n" tools | grep -qE '(^|[^A-Za-z])(Edit|Write|NotebookEdit)([^A-Za-z]|$)' && echo ja || echo nein; } || echo fehlt)"
+  erwarte "C4 Agent $n ohne Edit/Write" "nein" "$( [ -f "$ROOT/agents/$n.md" ] && { grep -qE '(^|[^A-Za-z])(Edit|Write|NotebookEdit)([^A-Za-z]|$)' <<<"$(fm "$n" tools)" && echo ja || echo nein; } || echo fehlt)"
 done
 SETZT=$(grep -rlE '(CLAUDE_CODE_SUBAGENT_MODEL_FORCE|CLAUDE_CODE_EFFORT_LEVEL)"?[[:space:]]*[:=]' "$ROOT" --include='*.sh' --include='*.json' --include='*.py' 2>/dev/null | grep -v '/tests/' || true)
 erwarte "C5 Plugin setzt weder SUBAGENT_MODEL_FORCE noch EFFORT_LEVEL" "" "$SETZT"
