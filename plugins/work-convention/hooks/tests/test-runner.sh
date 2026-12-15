@@ -526,4 +526,10 @@ if [ -f "$H/tests/test-p1-opus.sh" ] && [ -f "$ROOT/../../.opus-tests/MIGRATE-02
   erwarte "Opus-Tests: test-p1-opus.sh grün" 0 "$(bash "$H/tests/test-p1-opus.sh" >/dev/null 2>&1; echo $?)"
 fi
 
+echo "— Opus-Tests MIGRATE-030 (test-p2-opus.sh)"
+if [ -f "$ROOT/../../.opus-tests/MIGRATE-030.sha256" ]; then
+  erwarte "Opus-Tests P2: Hash der Testdatei unverändert" 0 "$(cd "$ROOT/../.." && { sha256sum -c .opus-tests/MIGRATE-030.sha256 2>/dev/null || shasum -a 256 -c .opus-tests/MIGRATE-030.sha256; } >/dev/null 2>&1; echo $?)"
+  erwarte "Opus-Tests: test-p2-opus.sh grün" 0 "$(bash "$H/tests/test-p2-opus.sh" >/dev/null 2>&1; echo $?)"
+fi
+
 echo "Hook-Tests: $((T - F))/$T grün"; [ "$F" = 0 ]
