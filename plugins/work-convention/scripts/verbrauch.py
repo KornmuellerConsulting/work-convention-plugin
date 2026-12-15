@@ -18,6 +18,7 @@ Datumsgrenzen in UTC (Zeitstempel der Transkripte).
 """
 import argparse, glob, json, os, re, sys
 from collections import Counter, defaultdict
+from datetime import datetime
 from typing import Any, Dict, Iterator
 
 HOME = os.environ.get("VERBRAUCH_HOME", os.path.expanduser("~/.claude"))
@@ -116,6 +117,29 @@ def zeilen(von=None, bis=None) -> Iterator[Dict[str, Any]]:
                 yield zeile
 
 
+def erste_ts():
+    """Zeitpunkt der ersten Anfrage je Datei über alle Tage. Wer vor dem Fenster begann, ist keine neue Session
+    (Startlast und P90 zählen sonst mehrtägige Sessions als neu, MIGRATE-028)."""
+    out = {}
+    for f in glob.glob(os.path.join(HOME, "projects", "**", "*.jsonl"), recursive=True):
+        try:
+            fh = open(f, errors="ignore")
+        except OSError:
+            continue
+        with fh:
+            for line in fh:
+                if '"usage"' not in line or '"assistant"' not in line:
+                    continue
+                try:
+                    o = json.loads(line)
+                except ValueError:
+                    continue
+                if o.get("type") == "assistant" and o.get("timestamp"):
+                    out[f] = o["timestamp"]
+                    break
+    return out
+
+
 def quantil(xs, q):
     xs = sorted(xs)
     return xs[min(len(xs) - 1, int(len(xs) * q))] if xs else 0
@@ -144,7 +168,11 @@ def bericht(von, bis):
             kontexte[r["rolle"]].append(kontext(u))
         if r["datei"] not in erste or r["ts"] < erste[r["datei"]][0]:
             erste[r["datei"]] = (r["ts"], kontext(u), r["rolle"])
-    for _, k, rolle in erste.values():
+    anfang = erste_ts()
+    for datei, (ts, k, rolle) in erste.items():
+        g = anfang.get(datei, ts)[:10]
+        if (von and g < von) or (bis and g > bis):
+            continue   # Session begann außerhalb des Fensters: ihre erste Anfrage hier ist keine Startlast
         start[rolle].append(k)
     haupt = [k for rolle in kontexte for k in kontexte[rolle]]
     haupt_start = [k for rolle in start if rolle != "Subagent" for k in start[rolle]]
@@ -169,11 +197,10 @@ def bericht(von, bis):
 def p90(ab):
     """Kontext je Anfrage in Haupt-Sessions, deren erste Anfrage ab `ab` liegt (neue Sessions mit Deckel)."""
     rs = [r for r in zeilen(ab[:10], None) if not r["sub"]]
-    erste = {}
-    for r in rs:
-        erste[r["datei"]] = min(erste.get(r["datei"], r["ts"]), r["ts"])
-    neu = [kontext(r["u"]) for r in rs if erste[r["datei"]] >= ab]
-    return {"ab": ab, "sessions": len({d for d, t in erste.items() if t >= ab}), "anfragen": len(neu),
+    anfang = erste_ts()   # über alle Tage: eine Session von vor `ab` ist nicht neu, auch wenn sie nach `ab` weiterläuft
+    ist_neu = {r["datei"] for r in rs if anfang.get(r["datei"], r["ts"]) >= ab}
+    neu = [kontext(r["u"]) for r in rs if r["datei"] in ist_neu]
+    return {"ab": ab, "sessions": len(ist_neu), "anfragen": len(neu),
             "median_k": round(quantil(neu, .5) / 1e3), "p90_k": round(quantil(neu, .9) / 1e3),
             "max_k": round(max(neu or [0]) / 1e3), "ziel_p90_k": 320}
 
@@ -208,8 +235,9 @@ def proportion():
     rs = list(zeilen(ab[0]["ts"][:10], None))
     out = []
     for a, b in zip(ab, ab[1:]):
-        if a["reset"][:13] != b["reset"][:13] and abs(int(a["reset"][11:13]) - int(b["reset"][11:13])) > 1:
-            continue   # Wochenwechsel dazwischen
+        if abs((datetime.strptime(a["reset"][:19], "%Y-%m-%dT%H:%M:%S")
+                - datetime.strptime(b["reset"][:19], "%Y-%m-%dT%H:%M:%S")).total_seconds()) > 3600:
+            continue   # Wochenwechsel dazwischen (anderer Reset-Zeitpunkt; früher verglich das nur die Stunde)
         d = b["prozent"] - a["prozent"]
         k = sum(kosten(r["fam"], r["u"]) for r in rs if a["ts"] <= r["ts"] < b["ts"])
         out.append({"von": a["ts"][:16], "bis": b["ts"][:16], "prozentpunkte": d, "usd": round(k, 2),

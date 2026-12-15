@@ -246,7 +246,7 @@ enthaelt "hq (d): Unter-Sessions jeden Turn prüfen" "**Unter-Sessions jeden Tur
 enthaelt "hq (d): neu anstoßen" "mit „Prüf git status, mach weiter“ neu anstoßen" "$HQS"
 enthaelt "hq (e): get_usage vor Opus-Prüfrunden" "vor Opus-Abnahmen und -Security \`get_usage\`" "$HQS"
 enthaelt "hq (e): 90 % sparsam, 97 % pausieren" "Ab 90 % Wochenkontingent sparsam (Sonnet, kleinere Runden), ab 97 % pausieren" "$HQS"
-erwarte "hq-Skill bleibt kurz (≤ 45 Zeilen)" ja "$([ "$(wc -l < "$ROOT/skills/hq/SKILL.md")" -le 45 ] && echo ja || echo nein)"
+erwarte "hq-Skill bleibt kurz (≤ 52 Zeilen)" ja "$([ "$(wc -l < "$ROOT/skills/hq/SKILL.md")" -le 52 ] && echo ja || echo nein)"
 enthaelt "fertig (c): CI im Hintergrund, Turn nicht beenden" "als Hintergrund-Befehl (\`run_in_background\`)" "$(cat "$ROOT/skills/fertig/SKILL.md")"
 enthaelt "fertig (c): wacht von selbst auf" "Die Session wacht beim Ende des Befehls von selbst auf" "$(cat "$ROOT/skills/fertig/SKILL.md")"
 # (a) Anker meldet zu große HQ.md; (b) PreCompact-Anweisung
@@ -264,7 +264,7 @@ erwarte "PreCompact (b): in hooks.json registriert" 'bash "${CLAUDE_PLUGIN_ROOT}
 enthaelt "hq: Titel aller Unter-Sessions bei Prefix-Wechsel" "Wechselt das Ticket-Prefix, zieht sie die Titel aller Unter-Sessions nach" "$HQS"
 enthaelt "hq: Compact-Deckel 300k beim Einrichten prüfen (MIGRATE-027)" "Ist \`context.contextWindow\` größer als 300000, fehlt der Compact-Deckel" "$HQS"
 enthaelt "hq: Deckel-Satz im Bau-Brief (MIGRATE-027)" "dass \`context.contextWindow\` höchstens 300000 ist" "$HQS"
-erwarte "hq: höchstens 42 Zeilen" ja "$([ "$(wc -l <<<"$HQS")" -le 42 ] && echo ja || echo nein)"
+erwarte "hq: höchstens 50 Zeilen (MIGRATE-028: +Rolle, Bau-Sessions, Kanarien)" ja "$([ "$(wc -l <<<"$HQS")" -le 50 ] && echo ja || echo nein)"
 
 echo "— usage-bericht.sh (PLUGIN-042, synthetische Transkripte)"
 isot() { date -u -r "$1" +%FT%TZ 2>/dev/null || date -u -d "@$1" +%FT%TZ; }
@@ -444,6 +444,71 @@ enthaelt "Healthcheck: 1M bei einem Modell → Warnung" "Compact-Deckel fehlt: g
 enthaelt "Healthcheck: nur Opus mit Eintrag, Sonnet/Haiku auf auto → Warnung" "Compact-Deckel fehlt: größtes autoCompactWindow 400000" "$(hcd '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":300000}}}')"
 enthaelt "Healthcheck: Top-Level 300k deckt alle Modelle → ok" "✅ Compact-Deckel ≤ 300k" "$(hcd '{"autoCompactWindow":300000}')"
 enthaelt "Healthcheck: ohne Eintrag (auto 400k) → Warnung" "Compact-Deckel fehlt: größtes autoCompactWindow 400000" "$(hcd '{}')"
+
+# MIGRATE-028 (v4 P1) und Abnahme-Hinweise aus #43
+echo "— MIGRATE-028: Gegenprobe ohne -I, Tagebuch über usage-bericht auto, Wochenwechsel, Startlast, P90"
+# Gegenprobe: ohne -I liefe das fremde Modul (der Marker beweist, dass der -I-Test oben etwas fangen kann)
+mkdir -p "$TMP/gp"; printf 'open(%s, "a").write("x\\n")\n' "'$TMP/gp-marker'" > "$TMP/gp/datetime.py"
+( cd "$TMP/gp" && PYTHONPATH="$TMP/gp" python3 -c 'import datetime' >/dev/null 2>&1 )
+erwarte "Gegenprobe: ohne -I läuft das fremde Modul (Marker da)" ja "$([ -e "$TMP/gp-marker" ] && echo ja || echo nein)"
+rm -f "$TMP/gp-marker"; ( cd "$TMP/gp" && PYTHONPATH="$TMP/gp" python3 -I -c 'import datetime' >/dev/null 2>&1 )
+erwarte "Gegenprobe: mit -I läuft es nicht" nein "$([ -e "$TMP/gp-marker" ] && echo ja || echo nein)"
+# usage-bericht.sh auto (ohne USAGE_NOW, wie beim echten SessionStart) schreibt das Tagebuch
+UB_D="$TMP/ub-tagebuch"; mkdir -p "$UB_D"
+env -i HOME="$TMP" PATH="$PATH" USAGE_HOME="$UB_D/h" USAGE_VERSION=9.9.9 CLAUDE_PLUGIN_OPTION_OPERATOR=justin \
+  VERBRAUCH_HOME="$VH" VERBRAUCH_APP="$VA" VERBRAUCH_DATEN="$UB_D/v" VERBRAUCH_HEUTE=2026-12-12 bash "$ROOT/scripts/usage-bericht.sh" auto >/dev/null 2>&1
+erwarte "usage-bericht auto ohne USAGE_NOW → Tagebuch mit 7 Tagen" 7 "$(wc -l < "$UB_D/v/verbrauch/tagebuch.jsonl" 2>/dev/null | tr -d ' ')"
+rm -rf "$UB_D/v"; env -i HOME="$TMP" PATH="$PATH" USAGE_HOME="$UB_D/h2" USAGE_NOW=$(date +%s) USAGE_VERSION=9.9.9 CLAUDE_PLUGIN_OPTION_OPERATOR=justin \
+  VERBRAUCH_HOME="$VH" VERBRAUCH_APP="$VA" VERBRAUCH_DATEN="$UB_D/v" VERBRAUCH_HEUTE=2026-12-12 bash "$ROOT/scripts/usage-bericht.sh" auto >/dev/null 2>&1
+erwarte "usage-bericht auto mit USAGE_NOW (Tests) → kein Tagebuch" nein "$([ -e "$UB_D/v/verbrauch/tagebuch.jsonl" ] && echo ja || echo nein)"
+# mehrtägige Session: begann am 10.12., läuft am 11.12. weiter – keine neue Session und keine Startlast des 11.12.
+V2="$TMP/vh2"; mkdir -p "$V2/projects/p"
+{ va 2026-12-10T10:00:00Z m1 claude-sonnet-5-5 100000; va 2026-12-11T10:00:00Z m2 claude-sonnet-5-5 300000; } > "$V2/projects/p/mehr.jsonl"
+v2() { VERBRAUCH_HOME="$V2" VERBRAUCH_APP="$VA" python3 "$ROOT/scripts/verbrauch.py" "$@" --json; }
+erwarte "Startlast: am Starttag zählt die erste Anfrage (100k)" 100 "$(v2 bericht --von 2026-12-10 --bis 2026-12-10 | jq -r .startlast_k.haupt_median)"
+erwarte "Startlast: mehrtägige Session am Folgetag zählt nicht als Start" 0 "$(v2 bericht --von 2026-12-11 --bis 2026-12-11 | jq -r .startlast_k.haupt_median)"
+erwarte "P90 --ab: Altsession läuft nach dem Stichtag weiter, ist nicht neu" "0 0" "$(v2 p90 --ab 2026-12-11T00:00:00Z | jq -r '"\(.sessions) \(.anfragen)"')"
+erwarte "P90 --ab: Session, die nach dem Stichtag beginnt, zählt" 1 "$(v2 p90 --ab 2026-12-10T00:00:00Z | jq -r .sessions)"
+# proportion: gleicher Stunden-Anteil, aber andere Woche (Reset +7 Tage) darf nicht verglichen werden
+V3="$TMP/vh3"; mkdir -p "$V3/projects/p"
+pl() { jq -nc --arg t "$1" --arg r "$2" --argjson p "$3" '{type:"user",timestamp:$t,message:{content:[{type:"tool_result",content:("{\"label\": \"Weekly · all models\", \"percentUsed\": \($p), \"resetsAt\": \"\($r)\"}")}]}}'; }
+{ pl 2026-12-10T12:00:00Z 2026-12-11T21:00:00.000Z 90; va 2026-12-10T13:00:00Z p1 claude-sonnet-5-5 100000; pl 2026-12-12T12:00:00Z 2026-12-18T21:00:00.000Z 5; } > "$V3/projects/p/w.jsonl"
+erwarte "proportion: Wochenwechsel bei gleicher Reset-Stunde wird übersprungen" 0 "$(VERBRAUCH_HOME="$V3" VERBRAUCH_APP="$VA" python3 "$ROOT/scripts/verbrauch.py" proportion --json | jq length)"
+{ pl 2026-12-10T12:00:00Z 2026-12-11T21:00:00.000Z 40; va 2026-12-10T13:00:00Z p1 claude-sonnet-5-5 100000; pl 2026-12-10T18:00:00Z 2026-12-11T21:00:00.348Z 44; } > "$V3/projects/p/w.jsonl"
+erwarte "proportion: gleiche Woche (Reset nur Millisekunden verschoben) bleibt, 4 Punkte" 4 "$(VERBRAUCH_HOME="$V3" VERBRAUCH_APP="$VA" python3 "$ROOT/scripts/verbrauch.py" proportion --json | jq -r '.[0].prozentpunkte')"
+
+echo "— MIGRATE-028: Routing (Agenten, Verifizierer, Healthcheck, Doku)"
+erwarte "routing-verifizieren: alle Agenten auf Soll" 0 "$(bash "$ROOT/scripts/routing-verifizieren.sh" >/dev/null 2>&1; echo $?)"
+RT="$TMP/rt"; mkdir -p "$RT/scripts" "$RT/agents"; cp "$ROOT/scripts/routing-verifizieren.sh" "$RT/scripts/"; cp "$ROOT"/agents/*.md "$RT/agents/"
+sed -i.bak 's/^model: opus$/model: sonnet/' "$RT/agents/abnahme.md"
+erwarte "routing-verifizieren: herabgestufter Prüfer (abnahme auf Sonnet) fällt auf" 1 "$(bash "$RT/scripts/routing-verifizieren.sh" >/dev/null 2>&1; echo $?)"
+cp "$ROOT/agents/abnahme.md" "$RT/agents/abnahme.md"; printf -- '---\nname: neu\nmodel: sonnet\n---\n' > "$RT/agents/neu.md"
+erwarte "routing-verifizieren: Agent ohne Soll-Eintrag fällt auf" 1 "$(bash "$RT/scripts/routing-verifizieren.sh" >/dev/null 2>&1; echo $?)"
+TS="$TMP/ts"; modell_ts() { printf '{"type":"assistant","message":{"model":"%s","content":[]}}\n' "$1" > "$TS"; }
+modell_ts claude-sonnet-5-5; erwarte "routing-verifizieren: Bau-Session auf Sonnet belegt" 0 "$(bash "$ROOT/scripts/routing-verifizieren.sh" --session "Bau=sonnet=$TS" >/dev/null 2>&1; echo $?)"
+modell_ts claude-opus-5-5;   erwarte "routing-verifizieren: HQ auf Opus belegt" 0 "$(bash "$ROOT/scripts/routing-verifizieren.sh" --session "HQ=opus=$TS" >/dev/null 2>&1; echo $?)"
+erwarte "routing-verifizieren: Opus-Session als Bau (Soll Sonnet) fällt auf" 1 "$(bash "$ROOT/scripts/routing-verifizieren.sh" --session "Bau=sonnet=$TS" >/dev/null 2>&1; echo $?)"
+hcs() { mkdir -p "$TMP/hcs/.claude"; printf '%s' "$1" > "$TMP/hcs/.claude/settings.json"; env -u CLAUDE_CODE_SUBAGENT_MODEL HOME="$TMP/hcs" CLAUDE_PROJECT_DIR="$TMP/hcs" bash "$ROOT/scripts/healthcheck.sh" 2>&1; }
+HS=$(hcs '{"model":"sonnet","effortLevel":"high","env":{"CLAUDE_CODE_SUBAGENT_MODEL":"sonnet"}}')
+enthaelt "Healthcheck: model sonnet ✅" "✅ Modell Sonnet" "$HS"; enthaelt "Healthcheck: Subagent-Modell sonnet ✅" "✅ Subagent-Standardmodell Sonnet" "$HS"
+enthaelt "Healthcheck: kein _FORCE und kein EFFORT_LEVEL ✅" "✅ CLAUDE_CODE_EFFORT_LEVEL nicht gesetzt" "$HS"
+HS=$(hcs '{"model":"opus","env":{"CLAUDE_CODE_SUBAGENT_MODEL_FORCE":"sonnet","CLAUDE_CODE_EFFORT_LEVEL":"high"}}')
+enthaelt "Healthcheck: Opus als Standard → Warnung mit Sollwert" "Standardmodell nicht Sonnet" "$HS"
+enthaelt "Healthcheck: _FORCE gesetzt → Warnung" "⚠️  CLAUDE_CODE_SUBAGENT_MODEL_FORCE ist gesetzt" "$HS"
+enthaelt "Healthcheck: EFFORT_LEVEL gesetzt → Warnung" "⚠️  CLAUDE_CODE_EFFORT_LEVEL ist gesetzt" "$HS"
+enthaelt "Healthcheck: Agent-Routing grün" "✅ Agent-Routing" "$HS"
+MR=$(cat "$ROOT/../../docs/MODEL_ROUTING.md")
+enthaelt "MODEL_ROUTING: Kanarien-Protokoll (5 Tickets, 2 kritisch)" "Die ersten **5** Sonnet-Tickets prüft vor der Übernahme zusätzlich ein **frischer Opus-Schattenprüfer**" "$MR"
+enthaelt "MODEL_ROUTING: Prüfer nie herabgestuft" "**Prüfer werden nie herabgestuft.**" "$MR"
+enthaelt "MODEL_ROUTING: Verifizier-Lauf" "scripts/routing-verifizieren.sh" "$MR"
+HQS=$(cat "$ROOT/skills/hq/SKILL.md")
+enthaelt "hq: set_session_model opus + Rolle-Datei per Write" "\`set_session_model(\"opus\")\`, dann \`.claude/state/rolle\` mit dem **Write**-Werkzeug" "$HQS"
+enthaelt "hq: Bau-Sessions mit start_session(model sonnet)" "\`start_session(model: \"claude-sonnet-5-5\", use_worktree: true)\`" "$HQS"
+enthaelt "hq: Opus-Tests vorab bei kritischen Tickets" ".opus-tests/<ticket>.sha256" "$HQS"
+enthaelt "hq: Kanarien-Verweis" "ersten 5 Sonnet-Tickets" "$HQS"
+enthaelt "ticket: Bau-Session auf Sonnet starten" "start_session(model: \"claude-sonnet-5-5\")" "$(cat "$ROOT/skills/ticket/SKILL.md")"
+erwarte "plugin.json: userConfig rollen_wache (aus|warn|block, Standard warn) und kritische_pfade" '["aus","warn","block"] warn string' \
+  "$(jq -r '"\(.userConfig.rollen_wache.options | tojson) \(.userConfig.rollen_wache.default) \(.userConfig.kritische_pfade.type)"' "$ROOT/.claude-plugin/plugin.json")"
 
 echo "— hooks.json"
 J="$H/hooks.json"

@@ -10,7 +10,7 @@ Ein Claude-Code-Plugin für das Kornmueller-Consulting-Empire (Justin + Patrick)
 
 **4. Skills für den Alltag.** `/fertig` (Tests → Beleg → PR → Tor → Merge), `/abnahme`, `/gelernt` und `/lagebild` springen von selbst an. `/hq`, `/ticket`, `/uebergabe`, `/tagesstart`, `/aufraeumen` und `/escalate` laufen auf Zuruf.
 
-**5. Prüftiefe nach Risiko.** 9 Subagents mit festem Modell, Prüfer nur lesend und mit begrenzten Zügen. Code, Skripte, Workflows und Agents prüft Opus, die Security mit `xhigh` – lokal wie auf GitHub. Sonnet nur für reine Doku- und Skill-Texte. → [docs/MODEL_ROUTING.md](docs/MODEL_ROUTING.md)
+**5. Prüftiefe nach Risiko.** 11 Subagents mit festem Modell, Prüfer nur lesend und mit begrenzten Zügen. Code, Skripte, Workflows und Agents prüft Opus, die Security mit `xhigh` – lokal wie auf GitHub. Sonnet nur für reine Doku- und Skill-Texte. → [docs/MODEL_ROUTING.md](docs/MODEL_ROUTING.md)
 
 **6. Messen statt raten.** 24 h nach jedem Plugin-Update misst `usage-bericht.sh` den Verbrauch ohne Modell-Tokens (je Modell, Haupt/Subagents, Agents, Skills, Δ zur Vorversion) und stellt die Auswertung der HQ Work-Plugin zu; Patricks Bericht kommt privat dazu.
 
@@ -34,7 +34,7 @@ Auto-Update: `/plugin` → Marketplaces → kornmueller-empire → Enable auto-u
 .github/workflows/abnahme.yml   Merge-Tor        .github/abnahme/   Stufe 1, Urteil, Angriffs- und Gegenprobe
 plugins/work-convention/
   hooks/    session-start.sh · guards.sh · post-tool-state.sh · git-hook.sh · usage-meldung.sh · notification-push.sh · uebergang/ (Merge-Wache v2.10.4 für Repos ohne Tor)
-  skills/   10 Skills            agents/   9 Subagents            scripts/   healthcheck, Ruleset, notify, statusline
+  skills/   10 Skills            agents/   11 Subagents            scripts/   healthcheck, Ruleset, notify, statusline
   evals/    4 Fälle für claude plugin eval
 ```
 Änderungen am Plugin: [CLAUDE.md](CLAUDE.md) · Historie: [CHANGELOG.md](CHANGELOG.md) · MIT-Lizenz.

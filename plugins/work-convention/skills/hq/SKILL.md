@@ -13,6 +13,7 @@ Projekt = erstes Wort (z. B. `vetting`). <Titel> = erste Zeile von HQ.md ohne �
 1. **Eine HQ je Projekt:** `list_sessions` – läuft schon eine andere Session mit <Titel>, <Mensch> deren ID nennen und stoppen. Neue HQs nur nach seinem Ja.
 2. **Worktree:** `git worktree list | grep -i hq-<projekt>`. Diese Session ist dort: weiter. Woanders: <Mensch> sagen, die HQ dort zu öffnen; stopp. Keiner: `EnterWorktree` mit Name `hq-<projekt>`. Der Haupt-Checkout bleibt frei.
 3. **Titel und Deckel:** `set_session_title` → <Titel>, nur wenn er abweicht. Modus und Rechte stellt nur <Mensch> ein. Dann `get_usage` (self): Ist `context.contextWindow` größer als 300000, fehlt der Compact-Deckel. <Mensch> eine Zeile: In `~/.claude/settings.json` gehören alle `modelSettings.*.autoCompactWindow` auf 300000, laufende Sessions übernehmen das erst nach einem Neustart. Selbst nie ändern.
+   **Modell und Rolle:** `set_session_model("opus")`, dann `.claude/state/rolle` mit dem **Write**-Werkzeug (nicht Bash) schreiben: `rolle=hq`, `modell=opus`, `klasse=normal`. Die Rollen-Wache vergleicht das Ist-Modell damit; `/model` ist in HQs und Bau-Sessions verboten.
 4. **HQ.md** im Worktree-Root: Vorhanden, dann hat der SessionStart-Hook sie geladen. Nur prüfen, was seit „Zuletzt aktualisiert“ neu ist (`gh pr list`, Nachrichten), dann <Mensch> höchstens 6 Zeilen: Lage, „Wartet auf <Mensch>“, nächster Schritt. Fehlt sie: aus der Vorlage anlegen und `HQ.md` in `"$(git rev-parse --git-common-dir)/info/exclude"` eintragen; nie committen.
 
 ## Lange Sessions: Compaction statt Wechsel
@@ -26,6 +27,8 @@ Die HQ bleibt dieselbe Session: ID, Pin, Unter-Sessions und Postfach bleiben. De
 - **Kontingent vor teuren Prüfrunden:** vor Opus-Abnahmen und -Security `get_usage`. Ab 90 % Wochenkontingent sparsam (Sonnet, kleinere Runden), ab 97 % pausieren und <Mensch> eine Zeile schreiben.
 - **Titel = Ticket:** Bekommt eine bestehende Unter-Session ein neues Ticket, setzt die HQ im selben Zug `set_session_title` auf „<TICKET>: <Kurzbeschreibung>“ (alte Nummern höchstens in Klammern). Wechselt das Ticket-Prefix, zieht sie die Titel aller Unter-Sessions nach. So findet <Mensch> jede Session über die Ticketnummer.
 - **Brief an eine Unter-Session:** Ziel, Dateien/Branch, Ticket mit Akzeptanzkriterien und der Satz „Du testest mit Beleg, öffnest den PR über /fertig, meldest mir PR und SHA und mergst nie selbst.“ Dazu der Deckel-Satz: „Prüf zuerst mit `get_usage`, dass `context.contextWindow` höchstens 300000 ist; sonst meld es mir, bevor du baust.“ Danach die Zeile unter „Unter-Sessions“ eintragen.
+- **Bau-Sessions immer Sonnet:** `start_session(model: "claude-sonnet-5-5", use_worktree: true)`, nie das Standardmodell erben. Brief: „Schreib zuerst per Write `.claude/state/rolle`: `rolle=bau`, `modell=sonnet`, `klasse=<normal|kritisch>`, `ticket=<ID>`. `/model` ist verboten.“ Kritisches Ticket (Geld/Trade, Auth/RLS, Migration/.sql, Tor/Guards/Prüfer): die HQ liefert vorab die Opus-Tests samt `.opus-tests/<ticket>.sha256` (`sha256sum`, Pfade relativ), sonst verweigert die Pfad-Wache den Bau.
+- **Kanarien:** Die ersten 5 Sonnet-Tickets prüft zusätzlich ein frischer Opus-Schattenprüfer, mindestens 2 davon auf kritischen Pfaden. Zählung und Schwellen: docs/MODEL_ROUTING.md.
 
 ## Vorlage HQ.md
 ```markdown

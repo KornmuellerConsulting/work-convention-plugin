@@ -23,6 +23,10 @@ if jq -e . "$J" >/dev/null 2>&1; then
 else err "hooks.json fehlt oder ist kein JSON – legt alle Plugin-Hooks lahm"; fi
 NP=$(grep -L '^model:' "$ROOT"/agents/*.md | wc -l | tr -d ' ')
 [ "$NP" = 0 ] && ok "alle Agents mit Modell-Pin" || err "$NP Agent(s) ohne model:"
+RV=$(bash "$ROOT/scripts/routing-verifizieren.sh" --kurz 2>&1) && ok "Agent-Routing: $RV" || err "Agent-Routing: $RV"
+VALID='SessionStart|SessionEnd|UserPromptSubmit|UserPromptExpansion|PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch|Notification|Stop|StopFailure|SubagentStart|SubagentStop|PreCompact|PostCompact|PermissionRequest|PermissionDenied|Setup|TeammateIdle|TaskCreated|TaskCompleted|Elicitation|ElicitationResult|ConfigChange|WorktreeCreate|WorktreeRemove|InstructionsLoaded|CwdChanged|FileChanged|PreSkillShellCommand|DirectoryAdded|MessageDisplay|PreModelSwitch|PostModelSwitch'
+EV=$(jq -r '.hooks | keys[]' "$J" 2>/dev/null | grep -vE "^($VALID)$" | tr '\n' ' ')
+[ -z "$EV" ] && ok "hooks.json nur gültige Events" || err "hooks.json mit ungültigem Event ($EV) – legt alle Plugin-Hooks lahm"
 AU=$(jq -r '."kornmueller-empire".autoUpdate // false' "$HOME/.claude/plugins/known_marketplaces.json" 2>/dev/null)
 [ "$AU" = true ] && ok "Auto-Update des Marketplace an" || warn "Auto-Update aus: /plugin → Marketplaces → kornmueller-empire → Enable auto-update"
 
@@ -33,8 +37,17 @@ if [ -x "$HOME/.local/bin/gh" ]; then
 else warn "kein gh-Wrapper ~/.local/bin/gh – Sessions nutzen sonst das globale gh (Einrichten B6)"
 fi
 US="$HOME/.claude/settings.json"
-case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in opus*|claude-opus*) ok "Modell Opus" ;; *) warn "Modell nicht Opus (vereinbart: \"model\": \"opus\" in $US)" ;; esac
+# Globale Sollwerte (v4 P1, MIGRATE-028): Standard Sonnet/high, Subagenten Sonnet; HQs stellt /hq per set_session_model auf Opus.
+# Bewusst NICHT gesetzt: die Erzwingen-Variante für Subagent-Modelle und die globale Aufwand-Variable (beide überstimmen die Opus-Prüfer).
+case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in sonnet*|claude-sonnet*) ok "Modell Sonnet (Standard ab v3.2.0)" ;; *) warn "Standardmodell nicht Sonnet (Sollwert: \"model\": \"sonnet\" in $US; HQs laufen über /hq auf Opus)" ;; esac
 [ "$(jq -r '.effortLevel // empty' "$US" 2>/dev/null)" = high ] && ok "Aufwand high" || warn "Aufwand nicht high (\"effortLevel\": \"high\" in $US)"
+SM=$(jq -r '.env.CLAUDE_CODE_SUBAGENT_MODEL // empty' "$US" 2>/dev/null); SM="${SM:-$(printenv CLAUDE_CODE_SUBAGENT_MODEL)}"
+case "$SM" in sonnet*|claude-sonnet*) ok "Subagent-Standardmodell Sonnet" ;; *) warn "Subagent-Standardmodell nicht Sonnet (Sollwert: \"env\": {\"CLAUDE_CODE_SUBAGENT_MODEL\": \"sonnet\"} in $US)" ;; esac
+for k in CLAUDE_CODE_SUBAGENT_MODEL_FORCE CLAUDE_CODE_EFFORT_LEVEL; do
+  [ -z "$(jq -r ".env.$k // empty" "$US" 2>/dev/null)$(printenv "$k")" ] && ok "$k nicht gesetzt (richtig)" \
+    || warn "$k ist gesetzt – überstimmt die Opus-Prüfer (abnahme, security-reviewer, solver, deployer); entfernen (docs/MODEL_ROUTING.md)"
+done
+if [ -f "$APP/.claude/state/rolle" ]; then ok "Rolle dieser Session: $(tr '\n' ' ' < "$APP/.claude/state/rolle" | cut -c1-80)"; fi
 # Compact-Deckel (v4, MIGRATE-027): wirksames Fenster je genutztem Modell (modelSettings vor Top-Level, sonst „auto“ = 400k)
 # und jeder weitere modelSettings-Eintrag; das größte zählt
 DK=$(jq -r '. as $s | [("claude-opus-5-5","claude-sonnet-5-5","claude-haiku-5-5") | ($s.modelSettings[.].autoCompactWindow // $s.autoCompactWindow // 400000)]

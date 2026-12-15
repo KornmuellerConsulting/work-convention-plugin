@@ -72,6 +72,11 @@ jobs:
       - name: notification-push (v2.10.5)
         run: bash plugins/work-convention/hooks/tests/test-notification-push.sh
 
+      - name: Opus-Tests MIGRATE-028 (Rollen-Wache, kritische Pfade; Hash unverändert)
+        run: |
+          sha256sum -c .opus-tests/MIGRATE-028.sha256
+          bash plugins/work-convention/hooks/tests/test-p1-opus.sh
+
   shellcheck:
     runs-on: ubuntu-latest
     steps:
@@ -84,9 +89,11 @@ jobs:
                               plugins/work-convention/hooks/uebergang/*.sh \
                               plugins/work-convention/scripts/*.sh \
                               .github/abnahme/*.sh
+          # test-p1-opus.sh (Opus-Tests der HQ, per Hash gesichert und unveränderlich) nur auf Stufe error: SC2337 in Zeile 121 (grep -q unter pipefail)
+          shellcheck -S error plugins/work-convention/hooks/tests/test-p1-opus.sh
           # Neue und umgebaute Dateien zusätzlich auf Stufe warning (notify.sh und notify-ntfy.sh ändert #38)
           shellcheck -S warning plugins/work-convention/hooks/*.sh plugins/work-convention/hooks/uebergang/*.sh \
-                                plugins/work-convention/hooks/tests/*.sh plugins/work-convention/hooks/uebergang/tests/*.sh \
+                                $(ls plugins/work-convention/hooks/tests/*.sh | grep -v '/test-p1-opus\.sh$') plugins/work-convention/hooks/uebergang/tests/*.sh \
                                 .github/abnahme/*.sh $(ls plugins/work-convention/scripts/*.sh | grep -vE '/notify(-ntfy)?\.sh$')
 
   angriffstest:
@@ -125,6 +132,7 @@ jobs:
           git checkout -q origin/main -- plugins/work-convention/hooks/tests/
           bash plugins/work-convention/hooks/tests/test-runner.sh
           [ ! -f plugins/work-convention/hooks/tests/test-notification-push.sh ] || CI= bash plugins/work-convention/hooks/tests/test-notification-push.sh
+          [ ! -f plugins/work-convention/hooks/tests/test-p1-opus.sh ] || bash plugins/work-convention/hooks/tests/test-p1-opus.sh
           if git cat-file -e origin/main:plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh 2>/dev/null; then
             git checkout -q origin/main -- plugins/work-convention/hooks/uebergang/tests/
             CI= bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh   # CI= : Arbeitsbaum enthält hier absichtlich Dateien aus main

@@ -1,8 +1,8 @@
 # Model-Routing
 
 Seit v1.3.0 hat **jeder** Subagent im Plugin ein explizites `model:` im Frontmatter,
-dazu eine Denkstufe `effort:`. Stand v3.0.0: 9 Agents, Haiku ist derzeit keinem
-Agent zugeordnet.
+dazu eine Denkstufe `effort:`. Stand v3.2.0: 11 Agents; Haiku haben nur `runner` und `scout`
+(mechanisch, ohne Urteil).
 
 ## Warum das nötig war
 
@@ -28,19 +28,64 @@ in den Apps.
 | `researcher` | `sonnet` | medium | Lese-lastigster Agent. Viele Quellen sichten und zu einer Tradeoff-Tabelle kondensieren ist Zusammenfassung, nicht Erfindung. |
 | `reviewer` | `sonnet` | Standard | Drift-Detection auf Abruf. Nur lesend (`Read, Grep, Glob`), `maxTurns: 20`. (v3.0) |
 | `tester` | `sonnet` | high | Ende-zu-Ende mit Beleg (Playwright, Maestro, Bruno). Viel Ausführen, wenig Urteil – Sonnet reicht, Effort hoch für saubere Repros. (v2.2) |
+| `runner` | `haiku` | low | Führt einen vorgegebenen Befehl aus und meldet Exit-Code, Dauer, Zähler, Fehlerzeilen und Logpfad. Ohne Urteil, ohne Edit/Write, `maxTurns: 8`. (v3.2.0, v4 P1) |
+| `scout` | `haiku` | low | Liefert Fundstellen (`pfad:zeile`) für breite Suchen. Ohne Urteil, nur `Read, Glob, Grep`, `maxTurns: 12`. (v3.2.0, v4 P1) |
 | `abnahme` | `opus` | high | Prüfauftrag des GitHub-Merge-Tors; lokal nur in Repos ohne Workflow. Nur lesend, `maxTurns: 25`. Im Workflow: Opus/high für Code und Tor (hooks/, scripts/, .github/, agents/), Sonnet/medium nur für reine Doku- und Skill-Texte. (v3.0) |
 | `security-reviewer` | `opus` | xhigh | Security-Durchgang im Merge-Tor (jede Code-Änderung, auch auf GitHub Opus/xhigh) und lokaler Vorprüfer vor dem Push bei Außenwirkung. Prüftiefe bleibt bewusst hoch (PLUGIN-028). Nur lesend, `maxTurns: 30` (wie `--max-turns 30` im Workflow; xhigh liest lokal Diff, Belege und mitgegebene Ausgaben). (v3.0) |
 
-## Hauptmodell und Aufwand (v2.4)
+## Sollwerte, Rollen und Wachen (v3.2.0, v4 P1)
 
-Vereinbart für Justin und Patrick:
+Der Spar-Umbau (Spec „Work-Plugin v4“) trennt Planen und Bauen: Opus plant und prüft, Sonnet baut, Haiku führt mechanisch aus.
 
-| Wo | Modell | Aufwand | Wie festlegen |
-|---|---|---|---|
-| Claude Code (HQs, Unter-Sessions) | Opus | hoch | `~/.claude/settings.json`: `"model": "opus"`, `"effortLevel": "high"` |
-| Chat | Opus | mittel | im Chat über das Modellmenü der App |
+### Globale Sollwerte (`~/.claude/settings.json`)
 
-Ein Plugin kann Hauptmodell und Aufwand **nicht** vorgeben (Plugin-`settings.json` kennt nur `agent` und `subagentStatusLine`). Der Healthcheck warnt bei Abweichung. `xhigh` als Standard macht jede Antwort langsamer und teurer, ohne bei Planen, Verteilen, Abnehmen viel zu bringen – die schwere Denkarbeit liegt bei den Agenten mit eigenem Pin (`solver` und `security-reviewer` auf `xhigh`). Fable nur gezielt per `/model` für sehr lange, harte Programmieraufgaben; es verbraucht das Kontingent schneller.
+| Einstellung | Soll | Warum |
+|---|---|---|
+| `"model"` | `"sonnet"` | Standard für Bau-Sessions und Hilfs-Sessions |
+| `"effortLevel"` | `"high"` | wie bisher |
+| `"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"}` | `sonnet` | Subagenten ohne eigenen Pin laufen auf Sonnet statt auf dem Hauptmodell |
+| `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` | **nicht gesetzt** | würde den Pin der Opus-Prüfer (`abnahme`, `security-reviewer`, `solver`, `deployer`) überstimmen |
+| `CLAUDE_CODE_EFFORT_LEVEL` | **nicht gesetzt** | würde `xhigh` der Prüfer überstimmen |
+
+Ein Plugin kann Hauptmodell und Aufwand nicht vorgeben (Plugin-`settings.json` kennt nur `agent` und `subagentStatusLine`). `healthcheck.sh` sagt nur, was gesetzt sein soll, und warnt bei Abweichung; die Datei ändert nur der Mensch. Chat bleibt Opus/mittel (Modellmenü der App). Fable nur gezielt per `/model` in Chat-Sessions, nicht in HQs und Bau-Sessions.
+
+### Rollen-Register und Rollen-Wache
+
+- **HQ:** `/hq` stellt die Session mit `set_session_model("opus")` um und schreibt `.claude/state/rolle` (Write-Werkzeug) mit `rolle=hq`, `modell=opus`, `klasse=normal`.
+- **Bau-Session:** Die HQ startet sie immer mit `start_session(model: "claude-sonnet-5-5")`. Die Session schreibt zuerst `rolle=bau`, `modell=sonnet`, `klasse=<normal|kritisch>`, `ticket=<ID>`.
+- **Wache:** `guards.sh` (Bash, Edit, Write) liest die Rolle-Datei (`.cwd` der Hook-Eingabe, aufwärts bis zur Wurzel des Arbeitsbaums) und das Ist-Modell live aus `transcript_path` (`message.model` der letzten Assistenten-Antwort). Das Ist-Modell wird **nicht** per Hook-Ereignis nachgetragen: Es gibt kein gültiges Wechsel-Ereignis in `hooks.json` (siehe CLAUDE.md), und der Transkript-Wert ist ohnehin der wahre.
+- **Schalter** `rollen_wache` (userConfig): `warn` (Standard) meldet einmal je Session und Abweichung, `block` verweigert Bash, Edit und Write, `aus` schaltet Rollen-Wache **und** Pfad-Wache ab (Rückweg auf v3.1.0).
+- **Frei bleibt:** Sessions ohne Rolle-Datei (Bestands-Sessions), unbekanntes Ist-Modell (noch keine Antwort, kein Transkript) und das Schreiben der Rolle-Datei selbst.
+- **Verboten in HQs und Bau-Sessions:** `/model`. Es stellt den globalen Standard zurück und taucht in der Rollen-Wache als Abweichung auf.
+
+### Wache für kritische Pfade (nur `rolle=bau`)
+
+Kritisch (ERE auf den Pfad relativ zum Projekt): `\.sql$`, `(^|/)migrations?/`, `^\.github/`, `^plugins/work-convention/hooks/`, `^plugins/work-convention/agents/(abnahme|security-reviewer|solver|deployer)\.md$`, dazu die kommagetrennten ERE aus der userConfig `kritische_pfade` (kein Komma innerhalb einer ERE).
+
+- Die HQ (Opus) schreibt vorab die Tests und das Manifest `.opus-tests/<ticket>.sha256` im Format von `sha256sum` (Pfade relativ zum Projekt) und liefert sie im Branch.
+- Edit/Write auf einen kritischen Pfad: ohne gültiges Manifest des Tickets (Datei da, nicht leer, jeder Hash stimmt) verweigert. Stimmt ein Hash nicht mehr, ist das Manifest ungültig und alles Kritische wieder gesperrt.
+- Edit/Write auf eine im Manifest gelistete Datei oder auf `.opus-tests/*` verweigert. Bash, das eine gelistete Datei oder `.opus-tests/` schreibend anfasst (`>`, `>>`, `sed -i`, `tee`, `mv`, `cp`, `rm`, `truncate`), verweigert; nur lesen (`cat`, `grep`) bleibt frei. **Leitplanke, keine Garantie:** Den Rest fängt der Diff-Check `vor-tor.sh` (v4 P5) und das Merge-Tor.
+- `rolle=hq` ist frei (die HQ legt die Tests an).
+- Die Pfad-Wache kennt nur `rolle=bau`; sie wirkt bei `warn` und `block` gleich hart (die Rolle-Datei ist der ausdrückliche Wunsch nach der Wache).
+
+### Kanarien-Protokoll für Sonnet
+
+Die ersten **5** Sonnet-Tickets prüft vor der Übernahme zusätzlich ein **frischer Opus-Schattenprüfer** (neuer Subagent `abnahme`-Stil, kennt nur Diff, Kriterien und Belege; mindestens **2** der 5 auf kritischen Pfaden). Das Merge-Tor bleibt unverändert und setzt das Urteil. Über die ersten **15** Tickets zählt die HQ je Ticket in HQ.md:
+
+| Größe | Beobachtung |
+|---|---|
+| Rot beim ersten Tor-Versuch | ja/nein |
+| Nachbesserungs-Commits nach dem ersten Push | Zahl |
+| Solver-Einsätze (Solver-Rate) | ja/nein |
+| Reverts und Hotfixes | Zahl |
+| Fehler nach dem Übernehmen | Zahl |
+| Abgeschwächte Tests (Assertions oder Mocks gegen das Kriterium geprüft) | ja/nein |
+
+Die Spec nennt diese Größen, aber keine Zahlenwerte; die HQ legt die Schwellen vor dem ersten Ticket fest und trägt sie hier nach. Bei Verschlechterung baut Opus die betroffene Ticketart wieder selbst. **Prüfer werden nie herabgestuft.** Der Opus-Kostenanteil und die Kanarien-Auswertung werden nach dem Merge über die ersten Tickets gemessen, nicht im PR.
+
+### Rückweg auf v3.1.0
+
+`rollen_wache = aus` (Rolle-Datei wird ignoriert), die beiden Haiku-Agenten stören nicht (nur auf Aufruf), die globalen Sollwerte setzt und nimmt der Mensch selbst zurück. Vollständig: `claude plugin install work-convention@kornmueller-empire` auf 3.1.0 festlegen.
 
 ## Das Prinzip dahinter
 
@@ -133,6 +178,18 @@ Die Test-Suite (`hooks/tests/test-runner.sh`) failt, sobald ein Agent **ohne**
 
 ## Verifizieren
 
+**Kurzweg (v3.2.0):** `scripts/routing-verifizieren.sh` zeigt alle Agenten mit Soll-Modell/-Effort gegen das Frontmatter und belegt Sessions aus dem Transkript. Der Healthcheck ruft die statische Prüfung mit auf.
+
+```bash
+bash scripts/routing-verifizieren.sh                      # Agenten gegen die Soll-Tabelle (ohne Modell)
+bash scripts/routing-verifizieren.sh --live               # differenziell mit `claude --agent` (kostet Tokens)
+bash scripts/routing-verifizieren.sh \
+  --session HQ=opus=~/.claude/projects/<slug>/<hq-session>.jsonl \
+  --session Bau=sonnet=~/.claude/projects/<slug>/<bau-session>.jsonl   # Modell-ID der letzten Antwort
+```
+
+Der Langweg unten bleibt der Beleg dafür, dass Claude Code die Pins auch *anwendet*.
+
 Die Test-Suite prüft nur, dass `model:` **dasteht**. Ob Claude Code den Pin auch
 *anwendet*, ist eine andere Frage — und `/agents` beantwortet sie nicht mehr, der
 Wizard wurde entfernt (bestätigt in Claude Code 2.1.210).
@@ -147,7 +204,7 @@ PLUGIN=~/Developer/KornmuellerConsulting/work-convention-plugin/plugins/work-con
 WORK=$(mktemp -d) && cd "$WORK"
 
 for pair in reviewer:sonnet builder:sonnet debugger:sonnet tester:sonnet \
-            researcher:sonnet abnahme:opus deployer:opus \
+            researcher:sonnet runner:haiku scout:haiku abnahme:opus deployer:opus \
             security-reviewer:opus solver:opus; do
   a="${pair%%:*}"; want="${pair##*:}"
   claude --plugin-dir "$PLUGIN" --agent "$a" --debug-file "$WORK/m-$a.log" \
@@ -183,7 +240,7 @@ Im selben Log stehen zwei weitere Antworten:
 ```bash
 grep -iE "registered.*hook|loaded .* agents from plugin work-convention" "$WORK/m-reviewer.log"
 # Registered <n> hooks from <m> plugins   (n und m hängen von allen installierten Plugins ab)
-# Loaded 9 agents from plugin work-convention default directory
+# Loaded 11 agents from plugin work-convention default directory
 ```
 
 Das ist zugleich der Hook-Loader-Check aus der CLAUDE.md. Steht dort `0`, ist ein
