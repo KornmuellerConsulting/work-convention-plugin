@@ -1,0 +1,4 @@
+== Projekt deniedMcpServers (5 Büro-Connectoren gesperrt), headless mit dem App-Binary: claude mcp list
+claude.ai-Connectoren vorher: 10, nachher: 5 (die 5 gesperrten fehlen, die übrigen 5 bleiben; Namen hier bewusst weggelassen)
+== env ENABLE_CLAUDEAI_MCP_SERVERS=false
+claude.ai-Connectoren: 0

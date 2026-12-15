@@ -1,0 +1,6 @@
+== Prompt: P0-BLOCKTEST Sag nur OK.
+{"is_error":false,"result":"UserPromptSubmit operation blocked by hook:\n[bash <scratch>/hook.sh …","num_turns":0,"total_cost_usd":0,"usage":{"in":0,"cr":0,"cw":0,"out":0},"session_id":"<session-id>"}
+== Prompt: Sag nur OK.
+{"is_error":false,"result":"OK","num_turns":1,"total_cost_usd":0.011538200000000002,"usage":{"in":2,"cr":0,"cw":57680,"out":4},"session_id":"<session-id>"}
+{"ev":"UserPromptSubmit","t":"2026-12-14T23:09:19Z","sid":"<session-id>","src":null,"tp":"<transcript_path>","prompt":"P0-BLOCKTEST Sag nur OK.","tool":null,"model":null,"title":null}
+{"ev":"UserPromptSubmit","t":"2026-12-14T23:09:22Z","sid":"<session-id>","src":null,"tp":"<transcript_path>","prompt":"Sag nur OK.","tool":null,"model":null,"title":null}

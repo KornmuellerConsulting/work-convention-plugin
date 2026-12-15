@@ -20,7 +20,7 @@ plugins/work-convention/
   hooks/uebergang/                     Merge-Wache aus v2.10.4 für Repos ohne Tor (fällt weg, wenn alle ein Tor haben)
   agents/*.md                          9 Subagents, alle mit Modell-Pin (docs/MODEL_ROUTING.md)
   skills/<name>/SKILL.md               10 Skills
-  scripts/                             healthcheck.sh, github-merge-tor.sh, usage-bericht.sh, notify*.sh, statusline.sh
+  scripts/                             healthcheck.sh, github-merge-tor.sh, usage-bericht.sh, verbrauch.py, verbrauch-tagebuch.sh, notify*.sh, statusline.sh
   evals/                               Fälle für `claude plugin eval`
 docs/                                  MERGE_TOR.md, HOOKS.md, MODEL_ROUTING.md, …
 ```
@@ -61,4 +61,4 @@ Beide gleichberechtigt und Admin in Plugin- und Apps-Repo. Wer an einem Rechner 
 - ❌ Kein `npm run build` – das Repo verteilt nur Konventionen.
 
 ## Aktuelle Version
-**v3.0.2** (2026-12-13, PLUGIN-046, PLUGIN-045): kein Fehlalarm-Push bei Desktop-Werkzeugen, Merge-Wache und Skills mit Session-Token ohne Checks-Recht (Status per REST), git-Helfer als eigene Datei. Davor **v3.0.1** (2026-12-12, PLUGIN-044): Härtung gegen fremde Repos (Symlinks im Zustand, migration.lock, active-ticket.txt), Solver-Aktivierung ohne Expansion, Ruleset-Probelauf zeigt Bypass. Davor **v3.0.0** (2026-12-11, MIGRATE-026): Merge-Tor auf GitHub, alte Wache nur noch als Übergang, HQ ohne Wechsel, Prüftiefe nach Risiko (Code: Opus, Security xhigh), Eval-Suite. Details und Historie: [CHANGELOG.md](CHANGELOG.md), Arbeitsweise: [docs/WORKING_AGREEMENT.md](docs/WORKING_AGREEMENT.md).
+**v3.1.0** (2026-12-14, MIGRATE-027): v4 P0 Messen (Verbrauch je Rolle, Tagebuch, 13 Fragen belegt) und Compact-Deckel 300k in `/hq`, Bau-Brief und Healthcheck. Davor **v3.0.2** (2026-12-13, PLUGIN-046, PLUGIN-045): kein Fehlalarm-Push bei Desktop-Werkzeugen, Merge-Wache und Skills mit Session-Token ohne Checks-Recht (Status per REST), git-Helfer als eigene Datei. Davor **v3.0.1** (2026-12-12, PLUGIN-044): Härtung gegen fremde Repos (Symlinks im Zustand, migration.lock, active-ticket.txt), Solver-Aktivierung ohne Expansion, Ruleset-Probelauf zeigt Bypass. Davor **v3.0.0** (2026-12-11, MIGRATE-026): Merge-Tor auf GitHub, alte Wache nur noch als Übergang, HQ ohne Wechsel, Prüftiefe nach Risiko (Code: Opus, Security xhigh), Eval-Suite. Details und Historie: [CHANGELOG.md](CHANGELOG.md), Arbeitsweise: [docs/WORKING_AGREEMENT.md](docs/WORKING_AGREEMENT.md).

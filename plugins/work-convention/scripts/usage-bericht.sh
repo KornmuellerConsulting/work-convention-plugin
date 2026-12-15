@@ -81,6 +81,7 @@ post() { printf '%s\n' "$2" > "$PA/$1.md"; }   # Postausgang: <art>-<version>.md
 
 auto() {
   local L T V0 T0 TN B BP
+  [ -n "${USAGE_NOW:-}" ] || bash "$ROOT/scripts/verbrauch-tagebuch.sh" auto >/dev/null 2>&1   # v4-Tagebuch, nur lokal (MIGRATE-027)
   [ -z "${USAGE_NOW:-}" ] && [ -n "$(find "$U/letzter-lauf" -mmin -360 2>/dev/null)" ] && return 0
   touch "$U/letzter-lauf"
   L=$(versionen); T=$(awk -v v="$VER" '$2 == v {print $1}' <<<"$L" | tail -1); [ -n "$T" ] || return 0

@@ -7,6 +7,14 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [3.1.0] — 2026-12-14
+
+### Added: v4 P0 Messen und Sofort-Deckel 300k (MIGRATE-027)
+- **`scripts/verbrauch.py`:** Verbrauch je Rolle (HQ, Unter-Session, Subagent, Sonstiges) aus den lokalen Transkripten und den Session-Metadaten der Desktop-App, als API-Preis-Äquivalent. Modi: `bericht` (Baseline), `p90 --ab` (Kontext-P90 neuer Sessions), `plan` (get_usage-Ablesungen aus den Transkripten), `proportion` (Dollar je Prozentpunkt Wochenlimit). Misst ohne Modell und sendet nichts.
+- **`scripts/verbrauch-tagebuch.sh`:** tägliches Tagebuch in `${CLAUDE_PLUGIN_DATA}/verbrauch/tagebuch.jsonl` (0700, nie committen). Es läuft über `usage-bericht.sh auto` asynchron beim Sessionstart, höchstens alle 20 h, und trägt nur abgeschlossene Tage nach. Kein neuer Hook.
+- **Compact-Deckel 300k:** `/hq` prüft beim Einrichten mit `get_usage`, ob das Kontextfenster höchstens 300k beträgt. Der Bau-Brief verlangt dieselbe Prüfung vor dem Bauen, und `healthcheck.sh` warnt bei einem `autoCompactWindow` über 300k. Ursache der bisherigen Grenze von 970k: `modelSettings.*.autoCompactWindow: 1000000` in `~/.claude/settings.json`. Der Wert gilt nur für neue Sessions.
+- Belege und Antworten auf die 13 offenen Fragen: [docs/belege/MIGRATE-027-p0.md](docs/belege/MIGRATE-027-p0.md).
+
 ## [3.0.2] — 2026-12-13
 
 ### Fixed: Fehlalarm-Pushes bei Desktop-Werkzeugen (PLUGIN-046, Vorfall 13.12.2026)
