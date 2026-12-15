@@ -246,7 +246,7 @@ enthaelt "hq (d): Unter-Sessions jeden Turn prüfen" "**Unter-Sessions jeden Tur
 enthaelt "hq (d): neu anstoßen" "mit „Prüf git status, mach weiter“ neu anstoßen" "$HQS"
 enthaelt "hq (e): get_usage vor Opus-Prüfrunden" "vor Opus-Abnahmen und -Security \`get_usage\`" "$HQS"
 enthaelt "hq (e): 90 % sparsam, 97 % pausieren" "Ab 90 % Wochenkontingent sparsam (Sonnet, kleinere Runden), ab 97 % pausieren" "$HQS"
-erwarte "hq-Skill bleibt kurz (≤ 52 Zeilen)" ja "$([ "$(wc -l < "$ROOT/skills/hq/SKILL.md")" -le 52 ] && echo ja || echo nein)"
+erwarte "hq-Skill bleibt kurz (≤ 45 Zeilen)" ja "$([ "$(wc -l < "$ROOT/skills/hq/SKILL.md")" -le 45 ] && echo ja || echo nein)"
 enthaelt "fertig (c): CI im Hintergrund, Turn nicht beenden" "als Hintergrund-Befehl (\`run_in_background\`)" "$(cat "$ROOT/skills/fertig/SKILL.md")"
 enthaelt "fertig (c): wacht von selbst auf" "Die Session wacht beim Ende des Befehls von selbst auf" "$(cat "$ROOT/skills/fertig/SKILL.md")"
 # (a) Anker meldet zu große HQ.md; (b) PreCompact-Anweisung
@@ -264,7 +264,7 @@ erwarte "PreCompact (b): in hooks.json registriert" 'bash "${CLAUDE_PLUGIN_ROOT}
 enthaelt "hq: Titel aller Unter-Sessions bei Prefix-Wechsel" "Wechselt das Ticket-Prefix, zieht sie die Titel aller Unter-Sessions nach" "$HQS"
 enthaelt "hq: Compact-Deckel 300k beim Einrichten prüfen (MIGRATE-027)" "Ist \`context.contextWindow\` größer als 300000, fehlt der Compact-Deckel" "$HQS"
 enthaelt "hq: Deckel-Satz im Bau-Brief (MIGRATE-027)" "dass \`context.contextWindow\` höchstens 300000 ist" "$HQS"
-erwarte "hq: höchstens 50 Zeilen (MIGRATE-028: +Rolle, Bau-Sessions, Kanarien)" ja "$([ "$(wc -l <<<"$HQS")" -le 50 ] && echo ja || echo nein)"
+erwarte "hq: höchstens 42 Zeilen" ja "$([ "$(wc -l <<<"$HQS")" -le 42 ] && echo ja || echo nein)"
 
 echo "— usage-bericht.sh (PLUGIN-042, synthetische Transkripte)"
 isot() { date -u -r "$1" +%FT%TZ 2>/dev/null || date -u -d "@$1" +%FT%TZ; }
