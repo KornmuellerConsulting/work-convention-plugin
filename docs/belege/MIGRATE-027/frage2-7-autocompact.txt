@@ -1,0 +1,11 @@
+== a) nur global (modelSettings 300k je Modell)
+Auto-compact window for Haiku 5.5: 300k tokens (from settings)
+== b) Projekt settings.local.json modelSettings haiku 200k
+Auto-compact window for Haiku 5.5: 200k tokens (from settings)
+== c) Projekt settings.local.json top-level 200k (global je Modell 300k)
+Auto-compact window for Haiku 5.5: 200k tokens (from settings)
+== e) anderer Ordner + --project-config-root=probe
+Auto-compact window for Haiku 5.5: 200k tokens (from settings)
+== f) anderer Ordner ohne --project-config-root
+Auto-compact window for Haiku 5.5: 300k tokens (from settings)
+g) Opus: Auto-compact window for Opus 5.5: 300k tokens (from settings)

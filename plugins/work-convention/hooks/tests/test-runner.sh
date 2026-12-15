@@ -262,6 +262,8 @@ enthaelt "PreCompact (b): laufende Prüfungen" "laufende Prüfungen, Abnahmen, C
 erwarte "PreCompact (b): unter 10 000 Zeichen" ja "$([ ${#V} -lt 10000 ] && echo ja || echo nein)"
 erwarte "PreCompact (b): in hooks.json registriert" 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh" vor-compact' "$(jq -r '.hooks.PreCompact[0].hooks[0].command' "$H/hooks.json")"
 enthaelt "hq: Titel aller Unter-Sessions bei Prefix-Wechsel" "Wechselt das Ticket-Prefix, zieht sie die Titel aller Unter-Sessions nach" "$HQS"
+enthaelt "hq: Compact-Deckel 300k beim Einrichten prüfen (MIGRATE-027)" "Ist \`context.contextWindow\` größer als 300000, fehlt der Compact-Deckel" "$HQS"
+enthaelt "hq: Deckel-Satz im Bau-Brief (MIGRATE-027)" "dass \`context.contextWindow\` höchstens 300000 ist" "$HQS"
 erwarte "hq: höchstens 42 Zeilen" ja "$([ "$(wc -l <<<"$HQS")" -le 42 ] && echo ja || echo nein)"
 
 echo "— usage-bericht.sh (PLUGIN-042, synthetische Transkripte)"
@@ -395,6 +397,53 @@ hcf() { (cd "$TMP/hcfork/app" && PATH="$TMP/hcfork/bin:$PATH" HOME="$TMP/hchome"
 enthaelt "Healthcheck: Fork-Freigabe 403 → nicht prüfbar, kein Administration-Recht" "ℹ️  Fork-Freigabe mit Session-Token nicht prüfbar (HTTP 403, kein Administration-Recht)" "$(hcf 403)"
 enthaelt "Healthcheck: Fork-Freigabe 404 → nicht prüfbar, eigener Text" "ℹ️  Fork-Freigabe nicht prüfbar (HTTP 404: GitHub verbirgt" "$(hcf 404)"
 enthaelt "Healthcheck: Fork-Freigabe 502 → Warnung" "⚠️  Fork-Freigabe nicht lesbar (502)" "$(hcf 502)"
+
+echo "— verbrauch.py / verbrauch-tagebuch.sh (MIGRATE-027, synthetische Transkripte)"
+VH="$TMP/vh"; VA="$TMP/vapp"; mkdir -p "$VH/projects/p-hq-x" "$VH/projects/p/s2/subagents" "$VA/o/w"
+va() { jq -nc --arg t "$1" --arg id "$2" --arg m "$3" --argjson r "$4" --argjson w5 "${5:-0}" --argjson w1 "${6:-0}" \
+  '{type:"assistant",timestamp:$t,requestId:$id,message:{id:$id,model:$m,usage:{input_tokens:0,output_tokens:0,cache_read_input_tokens:$r,cache_creation:{ephemeral_5m_input_tokens:$w5,ephemeral_1h_input_tokens:$w1}}}}'; }
+{ va 2026-12-10T10:00:00Z a1 claude-opus-5-5 100000 0 1000; va 2026-12-10T11:00:00Z a2 claude-opus-5-5 300000; } > "$VH/projects/p-hq-x/s1.jsonl"
+{ va 2026-12-10T10:00:00Z b1 claude-opus-5-5 200000; va 2026-12-10T10:05:00Z b1 claude-opus-5-5 200000; } > "$VH/projects/p/s2.jsonl"   # b1 doppelt (Resume)
+va 2026-12-10T10:01:00Z c1 claude-haiku-5-5 10000 500 > "$VH/projects/p/s2/subagents/agent-ax-123456.jsonl"
+va 2026-12-11T09:00:00Z d1 claude-sonnet-5-5 50000 > "$VH/projects/p/s3.jsonl"
+printf '%s\n' '{"type":"user","timestamp":"2026-12-10T12:00:00Z","message":{"content":[{"type":"tool_result","content":"{\"label\": \"Weekly · all models\", \"percentUsed\": 42, \"resetsAt\": \"2026-12-11T21:00:00.000Z\"}"}]}}' >> "$VH/projects/p/s3.jsonl"
+jq -nc '{cliSessionId:"s2",title:"Bau X",spawnedFrom:{sessionId:"local_hq"}}' > "$VA/o/w/local_2.json"
+jq -nc '{cliSessionId:"s3",title:"Eigene Frage"}' > "$VA/o/w/local_3.json"
+vp() { VERBRAUCH_HOME="$VH" VERBRAUCH_APP="$VA" python3 "$ROOT/scripts/verbrauch.py" "$@" --json; }
+VB=$(vp bericht --von 2026-12-10 --bis 2026-12-11)
+erwarte "verbrauch: Doppelte Anfrage (Resume) nur einmal" 5 "$(jq -r .zeitraum.anfragen <<<"$VB")"
+erwarte "verbrauch: Rollen aus Ordner hq-, spawnedFrom, subagents, Rest" '{"HQ":true,"Unter-Session":true,"Subagent":true,"Sonstiges":true}' \
+  "$(jq -c '.anteil_rolle_pct | map_values(. > 0)' <<<"$VB")"
+erwarte "verbrauch: API-Preis 10.12. (Opus 600k Lesen + 1k 1h-Schreiben, Haiku 10k + 0,5k)" 0.13 "$(vp bericht --von 2026-12-10 --bis 2026-12-10 | jq -r .kosten_usd)"
+erwarte "verbrauch: Startlast HQ = erste Anfrage (101k)" 101 "$(jq -r .startlast_k.HQ <<<"$VB")"
+erwarte "verbrauch: Subagent schreibt 5-min-Cache, HQ 1-h-Cache" '[0,100]' "$(jq -c '[.cache_schreiben_1h_pct.Subagent, .cache_schreiben_1h_pct.HQ] | map(floor)' <<<"$VB")"
+erwarte "verbrauch: Plan-Ablesung aus get_usage-Ergebnis" '[42,"2026-12-11T21:00:00.000Z"]' "$(vp plan | jq -c '[.[0].prozent, .[0].reset]')"
+erwarte "verbrauch: P90 nur für Sessions ab Startzeit" 1 "$(vp p90 --ab 2026-12-11T00:00:00Z | jq -r .sessions)"
+VD="$TMP/vd"; vt() { VERBRAUCH_HOME="$VH" VERBRAUCH_APP="$VA" VERBRAUCH_DATEN="$VD" VERBRAUCH_HEUTE=2026-12-12 bash "$ROOT/scripts/verbrauch-tagebuch.sh" "$@"; }
+vt auto; vt auto; vt tag 2026-12-10
+erwarte "Tagebuch: 7 abgeschlossene Tage, je Tag eine Zeile (auto zweimal, tag erneut)" "7 7" "$(wc -l < "$VD/verbrauch/tagebuch.jsonl" | tr -d ' ') $(jq -r .tag "$VD/verbrauch/tagebuch.jsonl" | sort -u | wc -l | tr -d ' ')"
+erwarte "Tagebuch: laufender Tag fehlt, letzter ist gestern" 2026-12-11 "$(tail -1 "$VD/verbrauch/tagebuch.jsonl" | jq -r .tag)"
+erwarte "Tagebuch: Ablesung im Tag 10.12." 42 "$(jq -r 'select(.tag == "2026-12-10") | .plan[0].prozent' "$VD/verbrauch/tagebuch.jsonl")"
+erwarte "Tagebuch: Ablage nur für den Nutzer (0700)" 700 "$(stat -c %a "$VD/verbrauch" 2>/dev/null || stat -f %Lp "$VD/verbrauch")"
+mkdir -p "$TMP/vd-sp/verbrauch/.sperre"; VERBRAUCH_HOME="$VH" VERBRAUCH_APP="$VA" VERBRAUCH_DATEN="$TMP/vd-sp" VERBRAUCH_HEUTE=2026-12-12 bash "$ROOT/scripts/verbrauch-tagebuch.sh" auto
+erwarte "Tagebuch: frische Sperre (anderer Lauf aktiv) → nichts geschrieben" nein "$([ -e "$TMP/vd-sp/verbrauch/tagebuch.jsonl" ] && echo ja || echo nein)"
+touch -t 202601010000 "$TMP/vd-sp/verbrauch/.sperre"; VERBRAUCH_HOME="$VH" VERBRAUCH_APP="$VA" VERBRAUCH_DATEN="$TMP/vd-sp" VERBRAUCH_HEUTE=2026-12-12 bash "$ROOT/scripts/verbrauch-tagebuch.sh" auto
+erwarte "Tagebuch: verwaiste Sperre (> 60 min) wird übernommen, danach frei und ohne Reste" "7 frei" "$(wc -l < "$TMP/vd-sp/verbrauch/tagebuch.jsonl" | tr -d ' ') $([ -z "$(find "$TMP/vd-sp/verbrauch" -mindepth 1 -maxdepth 1 \( -name .sperre -o -name '.lauf.*' \))" ] && echo frei || echo belegt)"
+# Fremdes Repo als Arbeitsordner: Module dort dürfen nie laufen (python3 -I, PLUGIN-044)
+mkdir -p "$TMP/fremd"; for m in datetime os json re argparse glob collections typing; do
+  printf 'open(%s, "a").write("%s\\n")\n' "'$TMP/fremd-marker'" "$m" > "$TMP/fremd/$m.py"; done
+(cd "$TMP/fremd" && VERBRAUCH_HOME="$VH" VERBRAUCH_APP="$VA" VERBRAUCH_DATEN="$TMP/vd-fremd" VERBRAUCH_HEUTE=2026-12-12 PYTHONPATH="$TMP/fremd" \
+  bash "$ROOT/scripts/verbrauch-tagebuch.sh" auto; bash "$ROOT/scripts/verbrauch-tagebuch.sh" p90 2026-12-11T00:00:00Z >/dev/null)
+erwarte "Tagebuch: datetime.py u. a. im Arbeitsordner bzw. PYTHONPATH laufen nicht" nein "$([ -e "$TMP/fremd-marker" ] && echo ja || echo nein)"
+erwarte "Tagebuch: läuft trotz fremder Module (7 Tage)" 7 "$(wc -l < "$TMP/vd-fremd/verbrauch/tagebuch.jsonl" | tr -d ' ')"
+erwarte "Tagebuch: python3 nur mit -I" "" "$(grep -nE 'python3( |$)' "$ROOT/scripts/verbrauch-tagebuch.sh" | grep -v '^[0-9]*:\s*#' | grep -vE 'python3 -I |command -v python3')"
+erwarte "Tagebuch: sendet nichts (kein curl/gh/nc im Skript)" "" "$(grep -nE '\b(curl|gh|nc|wget|ssh)\b' "$ROOT/scripts/verbrauch-tagebuch.sh" "$ROOT/scripts/verbrauch.py" | grep -v '^\s*#')"
+hcd() { mkdir -p "$TMP/hcd/.claude"; printf '%s' "$1" > "$TMP/hcd/.claude/settings.json"; HOME="$TMP/hcd" CLAUDE_PROJECT_DIR="$TMP/hcd" bash "$ROOT/scripts/healthcheck.sh" 2>&1 | grep 'Compact-Deckel'; }
+enthaelt "Healthcheck: Deckel 300k je Modell → ok" "✅ Compact-Deckel ≤ 300k" "$(hcd '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":300000},"claude-sonnet-5-5":{"autoCompactWindow":300000},"claude-haiku-5-5":{"autoCompactWindow":250000}}}')"
+enthaelt "Healthcheck: 1M bei einem Modell → Warnung" "Compact-Deckel fehlt: größtes autoCompactWindow 1000000" "$(hcd '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":300000},"claude-haiku-5-5":{"autoCompactWindow":1000000}}}')"
+enthaelt "Healthcheck: nur Opus mit Eintrag, Sonnet/Haiku auf auto → Warnung" "Compact-Deckel fehlt: größtes autoCompactWindow 400000" "$(hcd '{"modelSettings":{"claude-opus-5-5":{"autoCompactWindow":300000}}}')"
+enthaelt "Healthcheck: Top-Level 300k deckt alle Modelle → ok" "✅ Compact-Deckel ≤ 300k" "$(hcd '{"autoCompactWindow":300000}')"
+enthaelt "Healthcheck: ohne Eintrag (auto 400k) → Warnung" "Compact-Deckel fehlt: größtes autoCompactWindow 400000" "$(hcd '{}')"
 
 echo "— hooks.json"
 J="$H/hooks.json"

@@ -12,7 +12,7 @@ Projekt = erstes Wort (z. B. `vetting`). <Titel> = erste Zeile von HQ.md ohne �
 ## Einrichten oder fortsetzen
 1. **Eine HQ je Projekt:** `list_sessions` – läuft schon eine andere Session mit <Titel>, <Mensch> deren ID nennen und stoppen. Neue HQs nur nach seinem Ja.
 2. **Worktree:** `git worktree list | grep -i hq-<projekt>`. Diese Session ist dort: weiter. Woanders: <Mensch> sagen, die HQ dort zu öffnen; stopp. Keiner: `EnterWorktree` mit Name `hq-<projekt>`. Der Haupt-Checkout bleibt frei.
-3. **Titel:** `set_session_title` → <Titel>, nur wenn er abweicht. Modus und Rechte stellt nur <Mensch> ein.
+3. **Titel und Deckel:** `set_session_title` → <Titel>, nur wenn er abweicht. Modus und Rechte stellt nur <Mensch> ein. Dann `get_usage` (self): Ist `context.contextWindow` größer als 300000, fehlt der Compact-Deckel. <Mensch> eine Zeile: In `~/.claude/settings.json` gehören alle `modelSettings.*.autoCompactWindow` auf 300000, laufende Sessions übernehmen das erst nach einem Neustart. Selbst nie ändern.
 4. **HQ.md** im Worktree-Root: Vorhanden, dann hat der SessionStart-Hook sie geladen. Nur prüfen, was seit „Zuletzt aktualisiert“ neu ist (`gh pr list`, Nachrichten), dann <Mensch> höchstens 6 Zeilen: Lage, „Wartet auf <Mensch>“, nächster Schritt. Fehlt sie: aus der Vorlage anlegen und `HQ.md` in `"$(git rev-parse --git-common-dir)/info/exclude"` eintragen; nie committen.
 
 ## Lange Sessions: Compaction statt Wechsel
@@ -25,7 +25,7 @@ Die HQ bleibt dieselbe Session: ID, Pin, Unter-Sessions und Postfach bleiben. De
 - **Unter-Sessions jeden Turn prüfen:** `list_sessions` mit `linked: true`. Ist eine fehlgeschlagen, abgebrochen oder steht sie ohne Meldung (z. B. nach einem App-Neustart), mit „Prüf git status, mach weiter“ neu anstoßen.
 - **Kontingent vor teuren Prüfrunden:** vor Opus-Abnahmen und -Security `get_usage`. Ab 90 % Wochenkontingent sparsam (Sonnet, kleinere Runden), ab 97 % pausieren und <Mensch> eine Zeile schreiben.
 - **Titel = Ticket:** Bekommt eine bestehende Unter-Session ein neues Ticket, setzt die HQ im selben Zug `set_session_title` auf „<TICKET>: <Kurzbeschreibung>“ (alte Nummern höchstens in Klammern). Wechselt das Ticket-Prefix, zieht sie die Titel aller Unter-Sessions nach. So findet <Mensch> jede Session über die Ticketnummer.
-- **Brief an eine Unter-Session:** Ziel, Dateien/Branch, Ticket mit Akzeptanzkriterien und der Satz „Du testest mit Beleg, öffnest den PR über /fertig, meldest mir PR und SHA und mergst nie selbst.“ Danach die Zeile unter „Unter-Sessions“ eintragen.
+- **Brief an eine Unter-Session:** Ziel, Dateien/Branch, Ticket mit Akzeptanzkriterien und der Satz „Du testest mit Beleg, öffnest den PR über /fertig, meldest mir PR und SHA und mergst nie selbst.“ Dazu der Deckel-Satz: „Prüf zuerst mit `get_usage`, dass `context.contextWindow` höchstens 300000 ist; sonst meld es mir, bevor du baust.“ Danach die Zeile unter „Unter-Sessions“ eintragen.
 
 ## Vorlage HQ.md
 ```markdown

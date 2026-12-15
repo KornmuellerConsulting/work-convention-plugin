@@ -1,0 +1,50 @@
+{
+  "zeitraum": {
+    "von": "2026-12-09",
+    "bis": "2026-12-14",
+    "anfragen": 49863,
+    "sessions": 293
+  },
+  "kosten_usd": 5123.08,
+  "anteil_rolle_pct": {
+    "HQ": 23.3,
+    "Unter-Session": 41.7,
+    "Subagent": 26.8,
+    "Sonstiges": 8.2
+  },
+  "anteil_modell_pct": {
+    "opus": 99.5,
+    "sonnet": 0.4,
+    "haiku": 0.1
+  },
+  "anteil_bestandteil_pct": {
+    "cache_lesen": 56.1,
+    "cache_schreiben": 28.1,
+    "output": 15.8,
+    "input": 0.0
+  },
+  "anteil_ueber_400k_pct": 41.3,
+  "kontext_haupt_k": {
+    "median": 351,
+    "p90": 764,
+    "max": 977
+  },
+  "kontext_je_rolle_median_k": {
+    "HQ": 340,
+    "Unter-Session": 413,
+    "Sonstiges": 195
+  },
+  "startlast_k": {
+    "haupt_median": 102,
+    "HQ": 109,
+    "Unter-Session": 109,
+    "Subagent": 29,
+    "Sonstiges": 64
+  },
+  "cache_schreiben_1h_pct": {
+    "HQ": 100.0,
+    "Unter-Session": 100.0,
+    "Subagent": 0.0,
+    "Sonstiges": 100.0
+  }
+}
