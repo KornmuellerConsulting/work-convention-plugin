@@ -6,11 +6,11 @@ Nur Summen und Exit-Codes, keine Kosten, keine Namen von Verbindungen.
 | Lauf | Ergebnis |
 |---|---|
 | `hooks/tests/test-p1-opus.sh` (unverändert, `sha256sum -c .opus-tests/MIGRATE-028.sha256` OK) | 49/49 |
-| `hooks/tests/test-runner.sh` | 251/251 (219 vorher, 32 neu) |
+| `hooks/tests/test-runner.sh` (ruft `test-p1-opus.sh` und die Hash-Prüfung mit auf) | 253/253 (219 vorher, 34 neu) |
 | `uebergang/tests/test-merge-wache.sh`, `test-notification-push.sh` | Fail: 0 |
 | `.github/abnahme/test-tor.sh`, `angriffstest.sh` (Teil 1) | 39/39, 0 Fehler |
 | `claude plugin validate plugins/work-convention` | bestanden |
-| `shellcheck` (CI-Stufen) | ohne Befund; `test-p1-opus.sh` nur auf Stufe error (SC2337 in Zeile 121, Datei ist per Hash gesichert) |
+| `shellcheck` (CI-Stufen) | ohne Befund; SC2337 in `test-p1-opus.sh` Zeile 121 (Datei per Hash gesichert) über `hooks/tests/.shellcheckrc` ausgenommen |
 | `healthcheck.sh` | keine ❌; ⚠️ nur für Sollwerte, die der Mensch noch setzt (Standardmodell, `CLAUDE_CODE_SUBAGENT_MODEL`) |
 
 ## Verifizier-Lauf (`scripts/routing-verifizieren.sh`)

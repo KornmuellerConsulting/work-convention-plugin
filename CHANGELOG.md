@@ -16,7 +16,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 - **Skills:** `/hq` stellt die Session mit `set_session_model("opus")` um, schreibt die Rolle-Datei per Write und startet Bau-Sessions nur mit `start_session(model: "claude-sonnet-5-5")`; `/ticket` und `/fertig` nennen dasselbe. Kanarien-Protokoll für die ersten 5 Sonnet-Tickets (Opus-Schattenprüfer, mindestens 2 auf kritischen Pfaden) in `docs/MODEL_ROUTING.md`.
 - **`scripts/routing-verifizieren.sh`:** zeigt alle Agenten mit Soll-Modell/-Effort gegen das Frontmatter (statisch, im Healthcheck), mit `--live` den differenziellen Lauf und mit `--session NAME=SOLL=TRANSKRIPT` die Modell-ID der letzten Antwort einer Session.
 - **Healthcheck:** Sollwerte `model: sonnet`, `effortLevel: high`, `CLAUDE_CODE_SUBAGENT_MODEL=sonnet`; Warnung, wenn `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` oder `CLAUDE_CODE_EFFORT_LEVEL` gesetzt sind (sie würden die Opus-Prüfer überstimmen). Prüfung der Agenten gegen die Soll-Tabelle und der Events in `hooks.json`. Justins `~/.claude/settings.json` bleibt unangetastet.
-- CI: `test-p1-opus.sh` (Opus-Tests der HQ, per Hash gesichert) läuft im Job `hook-tests` und gegen main in `tests-main`.
+- CI: `test-runner.sh` führt `test-p1-opus.sh` (Opus-Tests der HQ) samt Hash-Prüfung aus, also im Job `hook-tests`. Der Workflow selbst bleibt unverändert (Sessions dürfen `.github/workflows` nicht ändern). `hooks/tests/.shellcheckrc` nimmt SC2337 für die per Hash gesicherte Testdatei aus.
 
 ### Fixed: Abnahme-Hinweise aus #43 (MIGRATE-028)
 - `verbrauch.py proportion`: Der Wochenwechsel wird am Reset-Zeitpunkt erkannt, nicht mehr nur an dessen Stunde.

@@ -1,0 +1,2 @@
+# test-p1-opus.sh (Opus-Tests der HQ, per Hash gesichert und unveränderlich) enthält SC2337 (grep -q unter pipefail, Zeile 121)
+disable=SC2337

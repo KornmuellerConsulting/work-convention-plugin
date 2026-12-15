@@ -458,7 +458,7 @@ UB_D="$TMP/ub-tagebuch"; mkdir -p "$UB_D"
 env -i HOME="$TMP" PATH="$PATH" USAGE_HOME="$UB_D/h" USAGE_VERSION=9.9.9 CLAUDE_PLUGIN_OPTION_OPERATOR=justin \
   VERBRAUCH_HOME="$VH" VERBRAUCH_APP="$VA" VERBRAUCH_DATEN="$UB_D/v" VERBRAUCH_HEUTE=2026-12-12 bash "$ROOT/scripts/usage-bericht.sh" auto >/dev/null 2>&1
 erwarte "usage-bericht auto ohne USAGE_NOW → Tagebuch mit 7 Tagen" 7 "$(wc -l < "$UB_D/v/verbrauch/tagebuch.jsonl" 2>/dev/null | tr -d ' ')"
-rm -rf "$UB_D/v"; env -i HOME="$TMP" PATH="$PATH" USAGE_HOME="$UB_D/h2" USAGE_NOW=$(date +%s) USAGE_VERSION=9.9.9 CLAUDE_PLUGIN_OPTION_OPERATOR=justin \
+rm -rf "$UB_D/v"; env -i HOME="$TMP" PATH="$PATH" USAGE_HOME="$UB_D/h2" USAGE_NOW="$(date +%s)" USAGE_VERSION=9.9.9 CLAUDE_PLUGIN_OPTION_OPERATOR=justin \
   VERBRAUCH_HOME="$VH" VERBRAUCH_APP="$VA" VERBRAUCH_DATEN="$UB_D/v" VERBRAUCH_HEUTE=2026-12-12 bash "$ROOT/scripts/usage-bericht.sh" auto >/dev/null 2>&1
 erwarte "usage-bericht auto mit USAGE_NOW (Tests) → kein Tagebuch" nein "$([ -e "$UB_D/v/verbrauch/tagebuch.jsonl" ] && echo ja || echo nein)"
 # mehrtägige Session: begann am 10.12., läuft am 11.12. weiter – keine neue Session und keine Startlast des 11.12.
@@ -517,5 +517,13 @@ erwarte "Wachen (guards.sh) nie mit || (Gegentest)" "" "$(jq -r '.. | .command? 
 erwarte "onFailure nur an den Wachen" '["guards.sh"]' "$(jq -c '[.. | objects | select(.onFailure?) | .command | capture("hooks/(?<s>[^\"]+)\"").s] | unique' "$J")"
 erwarte "Eskalationszähler nur für Bash (NP-4)" '["Bash","Bash"]' "$(jq -c '[.hooks.PostToolUse[0].matcher, .hooks.PostToolUseFailure[0].matcher]' "$J")"
 erwarte "jedes Skript existiert" "" "$(jq -r '.. | .command? // empty' "$J" | grep -oE 'hooks/[a-z-]+\.sh' | while read -r s; do [ -f "$ROOT/$s" ] || echo "$s"; done)"
+
+# Opus-Tests der HQ (MIGRATE-028): Hash unverändert und alle grün. Läuft hier statt als eigener Workflow-Schritt,
+# weil Sessions den Workflow nicht ändern dürfen (Token ohne workflow-Recht); die CI führt test-runner.sh ohnehin aus.
+echo "— Opus-Tests MIGRATE-028 (test-p1-opus.sh)"
+if [ -f "$H/tests/test-p1-opus.sh" ] && [ -f "$ROOT/../../.opus-tests/MIGRATE-028.sha256" ]; then
+  erwarte "Opus-Tests: Hash der Testdatei unverändert" 0 "$(cd "$ROOT/../.." && { sha256sum -c .opus-tests/MIGRATE-028.sha256 2>/dev/null || shasum -a 256 -c .opus-tests/MIGRATE-028.sha256; } >/dev/null 2>&1; echo $?)"
+  erwarte "Opus-Tests: test-p1-opus.sh grün" 0 "$(bash "$H/tests/test-p1-opus.sh" >/dev/null 2>&1; echo $?)"
+fi
 
 echo "Hook-Tests: $((T - F))/$T grün"; [ "$F" = 0 ]
