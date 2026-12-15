@@ -13,8 +13,96 @@ GEHEIM='sk-[A-Za-z0-9_-]{20,}|xoxb-[0-9]{10,}-[A-Za-z0-9]{20,}|xox[aprs]-[0-9A-Z
 geheim() { local m; m=$(grep -oE -m1 -e "$1" <<<"$2") || return 0
   [ -n "$m" ] && block "Geheimnis im $3 (${m:0:6}…). Geheimnisse gehören in die .env und werden per \$VAR gelesen."; }
 
+# --- Rollen-Register und Pfad-Wache (v3.2.0, MIGRATE-028) --------------------------------------------------
+# .claude/state/rolle (key=value je Zeile: rolle, modell, klasse, ticket) schreibt /hq bzw. der Bau-Brief.
+# Rollen-Wache: Ist-Modell (letzte Assistenten-Antwort im Transkript) gegen modell= der Rolle-Datei. rollen_wache aus|warn|block (Standard warn).
+# Pfad-Wache (nur rolle=bau): kritische Pfade brauchen die Opus-Tests der HQ (.opus-tests/<ticket>.sha256); die Tests bleiben unveränderlich.
+# Ohne Rolle-Datei (Bestands-Sessions) tut nichts davon etwas. Details: docs/MODEL_ROUTING.md.
+RW="${CLAUDE_PLUGIN_OPTION_ROLLEN_WACHE:-warn}"; case "$RW" in aus|warn|block) ;; *) RW=warn ;; esac
+RROOT=""; ROLLE=""; RMODELL=""; RTICKET=""
+rollenwerk() { sed -n "s/^$1=//p" "$RROOT/.claude/state/rolle" 2>/dev/null | head -1 | tr -cd '[:alnum:]_.-'; }
+rolle_laden() {
+  [ "$RW" = aus ] && return 0
+  local d n=0 cw; cw=$(j .cwd); { [ -n "$cw" ] && [ -d "$cw" ]; } || cw="$P"; d="$cw"
+  while [ -n "$d" ] && [ "$d" != / ] && [ "$n" -lt 12 ]; do   # bis zur Wurzel des Arbeitsbaums (.git), nie darüber hinaus
+    if [ -f "$d/.claude/state/rolle" ] && [ ! -L "$d/.claude" ] && [ ! -L "$d/.claude/state" ] && [ ! -L "$d/.claude/state/rolle" ]; then RROOT="$d"; break; fi
+    [ -e "$d/.git" ] && break; d=$(dirname "$d"); n=$((n + 1))
+  done
+  [ -n "$RROOT" ] || return 0
+  ROLLE=$(rollenwerk rolle); RMODELL=$(rollenwerk modell); RTICKET=$(rollenwerk ticket)
+}
+ist_modell() {
+  local t; t=$(j .transcript_path); { [ -n "$t" ] && [ -f "$t" ]; } || return 0
+  tail -n 120 "$t" 2>/dev/null | jq -Rr 'fromjson? | select(.type=="assistant") | .message.model // empty' 2>/dev/null | grep -E '^claude' | tail -1
+}
+rollen_wache() {   # nur den Aufruf der Rollen-Wache; Rückkehr 0 = frei
+  [ -n "$RROOT" ] && [ -n "$RMODELL" ] || return 0
+  local ist; ist=$(ist_modell | tr '[:upper:]' '[:lower:]'); [ -n "$ist" ] || return 0
+  case "$ist" in *"$RMODELL"*) return 0 ;; esac
+  local m="Rolle ${ROLLE:-?} soll auf $RMODELL laufen, die Session läuft auf $ist. Mit set_session_model(\"$RMODELL\") angleichen; /model ist in HQs und Bau-Sessions verboten (stellt den globalen Standard zurück)."
+  [ "$RW" = block ] && block "$m (rollen_wache=block; ausnahmsweise: Rolle-Datei $RROOT/.claude/state/rolle per Write korrigieren)"
+  local sid mk; sid=$(j .session_id); case "$sid" in ''|*[!A-Za-z0-9_-]*) sid=ohne-id ;; esac
+  mk="$RROOT/.claude/state/rollen-warnung-$sid"
+  [ "$(cat "$mk" 2>/dev/null)" = "$RMODELL|$ist" ] && return 0   # je Session nur einmal je Abweichung melden
+  [ -n "$SL" ] || [ -L "$mk" ] || printf '%s' "$RMODELL|$ist" > "$mk" 2>/dev/null
+  jq -nc --arg c "⚠️ $m" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$c}}'
+}
+# Opus-Tests: alle Manifeste .opus-tests/*.sha256 (sha256sum-Format, Pfade relativ zur Wurzel)
+sha_von() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" 2>/dev/null | cut -d' ' -f1; else shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; fi; }
+manifest_gueltig() {   # 0 = Datei da, nicht leer, jeder Hash stimmt
+  local mf="$1" h f n=0; [ -f "$mf" ] && [ ! -L "$mf" ] || return 1
+  while read -r h f; do
+    [ -n "$h" ] || continue; f="${f#\*}"
+    case "$f" in ''|/*|*..*) return 1 ;; esac
+    [ -f "$RROOT/$f" ] && [ ! -L "$RROOT/$f" ] && [ "$(sha_von "$RROOT/$f")" = "$h" ] || return 1
+    n=$((n + 1))
+  done < "$mf"
+  [ "$n" -gt 0 ]
+}
+manifest_dateien() { local mf; for mf in "$RROOT"/.opus-tests/*.sha256; do [ -f "$mf" ] && awk 'NF>=2 {f=$2; sub(/^\*/,"",f); print f}' "$mf"; done; }
+rel_pfad() {   # Pfad relativ zur Wurzel; leer, wenn außerhalb
+  local f="$1" rp; case "$f" in /*) ;; *) printf '%s' "${f#./}"; return 0 ;; esac
+  [ "${f#"$RROOT"/}" != "$f" ] && { printf '%s' "${f#"$RROOT"/}"; return 0; }
+  rp=$(cd "$RROOT" 2>/dev/null && pwd -P); [ -n "$rp" ] && [ "${f#"$rp"/}" != "$f" ] && printf '%s' "${f#"$rp"/}"; return 0
+}
+KRIT_STANDARD='\.sql$
+(^|/)migrations?/
+^\.github/
+^plugins/work-convention/hooks/
+^plugins/work-convention/agents/(abnahme|security-reviewer|solver|deployer)\.md$'
+ist_kritisch() {
+  local pat; while IFS= read -r pat; do [ -n "$pat" ] || continue; grep -qE -- "$pat" <<<"$1" && return 0; done \
+    <<<"$KRIT_STANDARD"$'\n'"$(printf '%s' "${CLAUDE_PLUGIN_OPTION_KRITISCHE_PFADE:-}" | tr ',' '\n')"
+  return 1
+}
+pfad_wache_edit() {   # $1 = Datei; nur rolle=bau
+  [ "$ROLLE" = bau ] || return 0
+  local rel t; rel=$(rel_pfad "$1"); [ -n "$rel" ] || return 0
+  case "$rel" in .opus-tests/*) block "Opus-Tests und ihr Manifest ($rel) ändert nur die HQ (Opus) – melde der HQ, was am Test nicht stimmt, statt ihn anzupassen." ;; esac
+  while IFS= read -r t; do [ "$t" = "$rel" ] && block "$rel ist ein Opus-Test der HQ und bleibt unverändert – melde der HQ, was daran nicht stimmt."; done < <(manifest_dateien)
+  ist_kritisch "$rel" || return 0
+  if [ -n "$RTICKET" ] && manifest_gueltig "$RROOT/.opus-tests/$RTICKET.sha256"; then return 0; fi
+  block "Kritischer Pfad ($rel) ohne gültige Opus-Tests: Die HQ legt die Tests vorab fest (.opus-tests/${RTICKET:-<ticket>}.sha256, Hashes müssen stimmen). Melde das der HQ, bevor du hier baust."
+}
+pfad_wache_bash() {   # Leitplanke, keine Garantie: schreibender Zugriff auf Opus-Tests oder .opus-tests/
+  [ "$ROLLE" = bau ] || return 0
+  local t r tok verb='(^|[^[:alnum:]_-])(sed[[:space:]]+-[A-Za-z]*i|tee|mv|cp|rm|truncate)([^[:alnum:]_-]|$)'
+  local ziele; ziele=$(manifest_dateien; echo ".opus-tests/")
+  tok=$(grep -oE '>>?[[:space:]]*[^[:space:];&|<>]+' <<<"$CMD" | sed -E "s/^>>?[[:space:]]*//; s/[\"']//g")
+  while IFS= read -r t; do [ -n "$t" ] || continue
+    if grep -qE "$verb" <<<"$CMD" && [[ "$CMD" == *"$t"* ]]; then block "Schreibender Zugriff auf $t – Opus-Tests der HQ bleiben unverändert (nur lesen)."; fi
+    while IFS= read -r r; do [ -n "$r" ] || continue
+      case "$r" in "$t"|"./$t"|"$RROOT/$t"|*"/$t") block "Umleitung auf $t – Opus-Tests der HQ bleiben unverändert (nur lesen)." ;; esac
+      [ "$t" = ".opus-tests/" ] && case "$r" in *".opus-tests/"*) block "Umleitung nach .opus-tests/ – nur die HQ legt Opus-Tests an." ;; esac
+    done <<<"$tok"
+  done <<<"$ziele"
+  return 0
+}
+
 if [ "$MODUS" = edit ]; then
   F=$(j .tool_input.file_path); [ -n "$F" ] || exit 0
+  rolle_laden
+  case "$F" in */.claude/state/rolle) ;; *) rollen_wache; pfad_wache_edit "$F" ;; esac   # die Rolle-Datei selbst bleibt schreibbar (/hq setzt sie)
   case "$F" in
     *.claude/state/eskalation/*) block "Eskalationszustand nicht von Hand schreiben – /escalate 2 bzw. /escalate reset." ;;
     *.claude/settings.local.json|*.claude/state/*|*.claude/app.json|*.claude/hooks/diag-*) ;;
@@ -40,6 +128,7 @@ if [ "$MODUS" = edit ]; then
 fi
 
 CMD=$(j .tool_input.command); [ -n "$CMD" ] || exit 0
+rolle_laden; rollen_wache; pfad_wache_bash
 # 1. Eskalation: ab 4 Fehlern in Folge erst den Solver-Subagent
 SID=$(j .session_id); case "$SID" in ''|*[!A-Za-z0-9_-]*) SID=ohne-id ;; esac   # Zähler je Session, nicht je Projekt
 N=$(cat "$S/eskalation/$SID.zaehler" 2>/dev/null); case "$N" in ''|*[!0-9]*) N=0 ;; esac

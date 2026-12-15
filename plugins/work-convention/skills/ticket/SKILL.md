@@ -37,7 +37,7 @@ Es gab schon doppelte Nummern. Darum: erst prüfen, dann sofort pushen.
 6. **Ticket anlegen** (Kriterien als eigener Abschnitt „Akzeptanzkriterien“ in die Beschreibung):
    - Wenn das Projekt ClickUp nutzt: ClickUp-Task über MCP in der Liste des Projekts anlegen, Titel `<P>-<nr>: <titel>`.
    - Sonst: `gh issue create --title "<P>-<nr>: <titel>" --body "<Ziel, Kontext, ## Akzeptanzkriterien>"`
-7. **Melden:** Ticket-ID mit Link, Branch-Name und die **Akzeptanzkriterien als Liste** – mit dem Satz „Sag Bescheid, wenn etwas nicht passt.“ Weiterarbeiten, nicht auf Antwort warten. Kommt Widerspruch: Kriterien im Ticket anpassen und kurz bestätigen. In einer HQ: unter „Offene Punkte“ in HQ.md eintragen.
+7. **Melden:** Ticket-ID mit Link, Branch-Name und die **Akzeptanzkriterien als Liste** – mit dem Satz „Sag Bescheid, wenn etwas nicht passt.“ Weiterarbeiten, nicht auf Antwort warten. Kommt Widerspruch: Kriterien im Ticket anpassen und kurz bestätigen. In einer HQ: unter „Offene Punkte“ in HQ.md eintragen und die Bau-Session mit `start_session(model: "claude-sonnet-5-5")` starten (Brief mit Rolle-Datei, siehe /hq).
 
 ## Harte Regeln
 - Keine Nummer ohne die Prüfung aus Schritt 3.

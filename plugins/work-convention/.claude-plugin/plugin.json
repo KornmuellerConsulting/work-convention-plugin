@@ -1,7 +1,7 @@
 {
   "name": "work-convention",
   "description": "Arbeitskonventionen für Kornmueller Consulting: Merge-Tor auf GitHub, fail-closed Guards, HQ.md als Gedächtnis, model-gepinnte Subagents, Eval-Suite – schlank und belegt.",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "author": {
     "name": "Kornmueller Consulting",
     "url": "https://github.com/KornmuellerConsulting"
@@ -98,6 +98,22 @@
       "type": "string",
       "title": "Privates Repo für Verbrauchsberichte",
       "description": "owner/repo (privat), in dessen Issue „usage-berichte“ jeder Rechner seinen 24-h-Bericht je Plugin-Version ablegt (PLUGIN-042). Leer = Berichte bleiben lokal."
+    },
+    "rollen_wache": {
+      "type": "string",
+      "title": "Rollen-Wache (Modell je Rolle)",
+      "description": "aus | warn | block. Prüft, ob die Session auf dem Modell läuft, das .claude/state/rolle verlangt (HQ Opus, Bau Sonnet). warn (Standard) meldet einmal je Abweichung, block verweigert Bash, Edit und Write. aus schaltet auch die Pfad-Wache für kritische Pfade ab (Rückweg auf v3.1.0). Ohne Rolle-Datei ändert sich nichts.",
+      "options": [
+        "aus",
+        "warn",
+        "block"
+      ],
+      "default": "warn"
+    },
+    "kritische_pfade": {
+      "type": "string",
+      "title": "Weitere kritische Pfade",
+      "description": "Kommagetrennte ERE auf den Pfad relativ zum Projekt, zusätzlich zu den festen (.sql, migrations/, .github/, hooks/, Prüf-Agenten). Bau-Sessions (rolle=bau) dürfen dort nur mit den Opus-Tests der HQ ändern. Kein Komma innerhalb einer ERE."
     }
   },
   "network": {

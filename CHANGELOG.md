@@ -7,6 +7,23 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [3.2.0] — 2026-12-15
+
+### Added: v4 P1 Routing (MIGRATE-028)
+- **Rollen-Wache** (`hooks/guards.sh`, Bash, Edit, Write): liest `.claude/state/rolle` (`rolle`, `modell`, `klasse`, `ticket`) aus dem `.cwd` der Hook-Eingabe und vergleicht `modell` mit dem Ist-Modell, das sie live aus `transcript_path` liest (`message.model` der letzten Antwort). Es gibt kein neues Hook-Ereignis; `hooks.json` bleibt unverändert. Schalter `rollen_wache` (userConfig) `aus | warn | block`, Standard `warn` (ein Hinweis je Session und Abweichung). Ohne Rolle-Datei und bei unbekanntem Ist-Modell ändert sich nichts; die Rolle-Datei selbst bleibt schreibbar. `/model` ist in HQs und Bau-Sessions verboten.
+- **Wache für kritische Pfade** (nur `rolle=bau`): `.sql`, `migrations/`, `.github/`, `hooks/`, die Prüf-Agenten und eigene Muster aus der neuen userConfig `kritische_pfade` verlangen gültige Opus-Tests der HQ (`.opus-tests/<ticket>.sha256`, Format `sha256sum`). Gelistete Tests und `.opus-tests/` sind für Edit, Write und schreibendes Bash gesperrt (Leitplanke; den Rest fängt später `vor-tor.sh`, P5).
+- **Agenten `runner` und `scout`** (Haiku/low, ohne Urteil, ohne Edit/Write). Die Prüfer `abnahme`, `security-reviewer`, `solver`, `deployer` bleiben unverändert auf Opus.
+- **Skills:** `/hq` stellt die Session mit `set_session_model("opus")` um, schreibt die Rolle-Datei per Write und startet Bau-Sessions nur mit `start_session(model: "claude-sonnet-5-5")`; `/ticket` und `/fertig` nennen dasselbe. Kanarien-Protokoll für die ersten 5 Sonnet-Tickets (Opus-Schattenprüfer, mindestens 2 auf kritischen Pfaden) in `docs/MODEL_ROUTING.md`.
+- **`scripts/routing-verifizieren.sh`:** zeigt alle Agenten mit Soll-Modell/-Effort gegen das Frontmatter (statisch, im Healthcheck), mit `--live` den differenziellen Lauf und mit `--session NAME=SOLL=TRANSKRIPT` die Modell-ID der letzten Antwort einer Session.
+- **Healthcheck:** Sollwerte `model: sonnet`, `effortLevel: high`, `CLAUDE_CODE_SUBAGENT_MODEL=sonnet`; Warnung, wenn `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` oder `CLAUDE_CODE_EFFORT_LEVEL` gesetzt sind (sie würden die Opus-Prüfer überstimmen). Prüfung der Agenten gegen die Soll-Tabelle und der Events in `hooks.json`. Justins `~/.claude/settings.json` bleibt unangetastet.
+- CI: `test-runner.sh` führt `test-p1-opus.sh` (Opus-Tests der HQ) samt Hash-Prüfung aus, also im Job `hook-tests`. Der Workflow selbst bleibt unverändert (Sessions dürfen `.github/workflows` nicht ändern). `hooks/tests/.shellcheckrc` nimmt SC2337 für die per Hash gesicherte Testdatei aus.
+
+### Fixed: Abnahme-Hinweise aus #43 (MIGRATE-028)
+- `verbrauch.py proportion`: Der Wochenwechsel wird am Reset-Zeitpunkt erkannt, nicht mehr nur an dessen Stunde.
+- `verbrauch.py bericht` (`startlast_k`) und `p90 --ab`: Eine Session, die vor dem Fenster begann, zählt nicht mehr als neue Session (erste Anfrage über alle Tage).
+- Tests: Gegenprobe ohne `-I` (fremdes Modul läuft ohne, nicht mit `-I`), `usage-bericht.sh auto` → Tagebuch, die drei Verbrauchs-Fälle.
+- Rückweg auf v3.1.0: `rollen_wache = aus`; die Haiku-Agenten laufen nur auf Aufruf.
+
 ## [3.1.0] — 2026-12-14
 
 ### Added: v4 P0 Messen und Sofort-Deckel 300k (MIGRATE-027)
