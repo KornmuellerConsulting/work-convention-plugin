@@ -61,8 +61,9 @@ for n in runner researcher abnahme security-reviewer solver deployer; do
 done
 # Prüfsummen aus main 73c0729 (Frontmatter ohne die beiden neuen Felder, JSON sortiert; Text nach dem Frontmatter)
 pruef() { erwarte "A $1: Frontmatter sonst unverändert" "$2" "$(ruby "$FM" fm "$AG/$1.md")"
-          erwarte "A $1: Auftragstext unverändert" "$3" "$(ruby "$FM" text "$AG/$1.md")"; }
-pruef abnahme           6a097909566db96a50dbe21b3752b231d4a69c1e5f3a2f476f9c1e4834e0336b 278391b562130aadff2b9b5e98579795fd940812ef29db4940b7d6bb9bbcd568
+          [ "$3" = - ] || erwarte "A $1: Auftragstext unverändert" "$3" "$(ruby "$FM" text "$AG/$1.md")"; }
+# abnahme: Auftragstext nicht eingefroren – P3 (#47) ergänzt dort Annahmen, Rot-vor-Grün und Beleg zum Head.
+pruef abnahme           6a097909566db96a50dbe21b3752b231d4a69c1e5f3a2f476f9c1e4834e0336b -
 pruef security-reviewer 05dbfa0e996e7c4ae09ca724564a4a659e5049ede15f33eab0328b59798a3d1d 54d656b424a26559367a0a617925bafeb6635bce8dd813e47927c6e1eb27ff02
 pruef solver            1cb6fb0baf52cd08b5d306a8c9b17c1c156f993d4597184424fba2af9bf5ff37 639153e074db52c190c9624c1dcafd8a17f539034368cbf59131b576838cfe15
 pruef deployer          c12776df0326d84bb1ce10ebd95e1280a4ceb8fcfa43431e09b8b91b56af8d93 190c733e8f686060dbc8b73902dae7cf1beda90916e04c5d15c6d4a7ad38c58b
