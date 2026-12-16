@@ -241,7 +241,7 @@ HQS=$(cat "$ROOT/skills/hq/SKILL.md")
 enthaelt "hq: Titel bei neuem Ticket im selben Zug (PLUGIN-043)" "im selben Zug \`set_session_title\` auf „<TICKET>: <Kurzbeschreibung>“" "$HQS"
 enthaelt "hq (a): HQ.md höchstens ca. 6 KB, Archiv HQ-archiv.md" "**HQ.md schlank halten (höchstens ca. 6 KB):**" "$HQS"
 enthaelt "hq (a): Archiv nie committen" "nach \`HQ-archiv.md\` im selben Worktree verschieben (wie HQ.md in \`info/exclude\`, nie committen)" "$HQS"
-enthaelt "hq (d): Unter-Sessions jeden Turn prüfen" "**Unter-Sessions jeden Turn prüfen:** \`list_sessions\` mit \`linked: true\`" "$HQS"
+enthaelt "hq (d): Unter-Sessions über Herzschlag/hq-stand statt jeden Turn" "hq-stand" "$HQS"
 # shellcheck disable=SC1111  # die Anführungszeichen sind Teil des geprüften Skill-Texts
 enthaelt "hq (d): neu anstoßen" "mit „Prüf git status, mach weiter“ neu anstoßen" "$HQS"
 enthaelt "hq (e): get_usage vor Opus-Prüfrunden" "vor Opus-Abnahmen und -Security \`get_usage\`" "$HQS"
@@ -536,6 +536,23 @@ echo "— Opus-Tests MIGRATE-033 (test-p5-opus.sh)"
 if [ -f "$ROOT/../../.opus-tests/MIGRATE-033.sha256" ]; then
   erwarte "Opus-Tests P5: Hash der Testdatei unverändert" 0 "$(cd "$ROOT/../.." && { sha256sum -c .opus-tests/MIGRATE-033.sha256 2>/dev/null || shasum -a 256 -c .opus-tests/MIGRATE-033.sha256; } >/dev/null 2>&1; echo $?)"
   erwarte "Opus-Tests: test-p5-opus.sh grün" 0 "$(bash "$H/tests/test-p5-opus.sh" >/dev/null 2>&1; echo $?)"
+fi
+
+echo "— Opus-Tests MIGRATE-031 (test-p3-opus.sh)"
+if [ -f "$ROOT/../../.opus-tests/MIGRATE-031.sha256" ]; then
+  erwarte "Opus-Tests P3: Hash der Testdatei unverändert" 0 "$(cd "$ROOT/../.." && { sha256sum -c .opus-tests/MIGRATE-031.sha256 2>/dev/null || shasum -a 256 -c .opus-tests/MIGRATE-031.sha256; } >/dev/null 2>&1; echo $?)"
+  erwarte "Opus-Tests: test-p3-opus.sh grün" 0 "$(bash "$H/tests/test-p3-opus.sh" >/dev/null 2>&1; echo $?)"
+fi
+echo "— Opus-Tests MIGRATE-036 (test-m036-opus.sh)"
+if [ -f "$ROOT/../../.opus-tests/MIGRATE-036.sha256" ]; then
+  erwarte "Opus-Tests #52: Hash der Testdatei unverändert" 0 "$(cd "$ROOT/../.." && { sha256sum -c .opus-tests/MIGRATE-036.sha256 2>/dev/null || shasum -a 256 -c .opus-tests/MIGRATE-036.sha256; } >/dev/null 2>&1; echo $?)"
+  erwarte "Opus-Tests: test-m036-opus.sh grün" 0 "$(bash "$H/tests/test-m036-opus.sh" >/dev/null 2>&1; echo $?)"
+fi
+
+echo "— Opus-Tests MIGRATE-032 (test-p4-opus.sh)"
+if [ -f "$ROOT/../../.opus-tests/MIGRATE-032.sha256" ]; then
+  erwarte "Opus-Tests P4: Hash der Testdatei unverändert" 0 "$(cd "$ROOT/../.." && { sha256sum -c .opus-tests/MIGRATE-032.sha256 2>/dev/null || shasum -a 256 -c .opus-tests/MIGRATE-032.sha256; } >/dev/null 2>&1; echo $?)"
+  erwarte "Opus-Tests: test-p4-opus.sh grün" 0 "$(bash "$H/tests/test-p4-opus.sh" >/dev/null 2>&1; echo $?)"
 fi
 
 echo "Hook-Tests: $((T - F))/$T grün"; [ "$F" = 0 ]
