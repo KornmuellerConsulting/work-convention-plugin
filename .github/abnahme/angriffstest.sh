@@ -177,13 +177,21 @@ regeln_neu() {
   [ -z "$x" ] && ok "Job-Namen ohne Ausdruck" || nein "Job-Name als Ausdruck (Check-Name nicht prüfbar): $x"
   grep -qE '^  abnahme:' "$FR" && [ -z "$(jobblock "$FR" abnahme | grep -E '^    name:')" ] && ok "Endjob abnahme ohne eigenen name:" || nein "Endjob abnahme fehlt oder hat einen eigenen name:"
   # Abo-Token nur im Schritt mit pruefer.sh: nie auf Workflow- oder Job-Ebene, nie in einem anderen Schritt (z. B. stufe1.sh vorbereiten)
+  # Jede Zeile auf Workflow-, Job-ID- oder Job-Schlüssel-Ebene (z. B. ein "env:" nach "steps:") schließt den Schritt ab; ein Token
+  # dort oder in den Zeilen darunter ist ✘. Erlaubt ist das Token nur in einem Schritt, dessen run-Text "bash .github/abnahme/pruefer.sh"
+  # als Befehl enthält (nur Leerraum, "- " oder "run:" davor; Kommentare zählen nicht).
   x=$(awk '
     /^[[:space:]]*#/ {next}
-    /^[A-Za-z]/ || /^  [A-Za-z0-9_-]+:/ { fl(); s=0; if (/CLAUDE_CODE_OAUTH_TOKEN/) bad++; next }
+    /^[A-Za-z]/ || /^  [A-Za-z0-9_-]+:/ || /^    [A-Za-z]/ { fl(); s=0; if (/CLAUDE_CODE_OAUTH_TOKEN/) bad++; next }
     /^      - / { fl(); s=1; schritt=$0 "\n"; next }
     s { schritt = schritt $0 "\n"; next }
     /CLAUDE_CODE_OAUTH_TOKEN/ { bad++ }
-    function fl() { if (s && schritt ~ /CLAUDE_CODE_OAUTH_TOKEN/ && schritt !~ /pruefer\.sh/) bad++; schritt="" }
+    function befehl(t,   n, i, z, v) {
+      n = split(t, z, "\n")
+      for (i = 1; i <= n; i++)
+        if (match(z[i], /bash \.github\/abnahme\/pruefer\.sh/)) { v = substr(z[i], 1, RSTART - 1); if (v ~ /^[ \t]*(- )?(run:[ \t]*([|>][-+]?[ \t]*)?)?$/) return 1 }
+      return 0 }
+    function fl() { if (s && schritt ~ /CLAUDE_CODE_OAUTH_TOKEN/ && !befehl(schritt)) bad++; schritt="" }
     END { fl(); print bad + 0 }' "$A")
   [ "$x" = 0 ] && [ "$(grep -cE '^[^#]*secrets\.CLAUDE_CODE_OAUTH_TOKEN' "$A")" = "$na" ] \
     && ok "Abo-Token nur im Schritt mit pruefer.sh ($na×), nie auf Workflow- oder Job-Ebene" || nein "Abo-Token außerhalb des Schritts mit pruefer.sh oder Zahl der Treffer ≠ $na (Fremd-Treffer: $x)"
