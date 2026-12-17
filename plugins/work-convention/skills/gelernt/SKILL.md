@@ -1,6 +1,6 @@
 ---
 name: gelernt
-description: "Korrekturen und Vorlieben von <Mensch> oder <Partner> dauerhaft festhalten: Memory, Regeln für alle als PR ins Work-Plugin, ohne Duplikate. IMMER sofort nutzen, wenn dich <Mensch> oder <Partner> selbst im Chat korrigiert oder dir einen Fehler zeigt – auch als Screenshot, „siehst du das Problem“, „wieso schon wieder“, „das war falsch“, „nein, so nicht“ –, und bei „merk dir das“, „ab jetzt immer“, „nie wieder“, „hab ich doch schon gesagt“."
+description: "Korrekturen und Vorlieben dauerhaft festhalten (Memory, Regeln fürs Work-Plugin). IMMER sofort nutzen, wenn <Mensch> oder <Partner> dich korrigiert oder einen Fehler zeigt („das war falsch“, „nein, so nicht“, „wieso schon wieder“) und bei „merk dir das“, „ab jetzt immer“, „nie wieder“."
 ---
 
 # Gelernt festhalten

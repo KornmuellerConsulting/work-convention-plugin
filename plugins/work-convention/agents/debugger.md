@@ -2,6 +2,7 @@
 name: debugger
 description: Bug-Diagnose. Reproduziert, isoliert, identifiziert Root-Cause. Schreibt KEINEN Fix — das macht Builder/Solver.
 tools: Bash, Read, Grep, Glob
+disallowedTools: mcp__*
 model: sonnet
 effort: high
 color: yellow

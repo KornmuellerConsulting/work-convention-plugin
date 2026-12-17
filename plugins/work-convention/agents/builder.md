@@ -2,6 +2,7 @@
 name: builder
 description: Standard-Modus für Feature-Implementierung. Schreibt Code, Tests, Dokumentation für ein klar abgegrenztes Ticket.
 tools: Edit, Write, Bash, Read, Glob, Grep
+disallowedTools: mcp__*
 model: sonnet
 effort: high
 color: blue

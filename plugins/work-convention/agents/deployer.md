@@ -2,6 +2,7 @@
 name: deployer
 description: Deploy-Orchestrierung. Tag-erstellung, Migration-Check, Abort-Window-Awareness. Production-Deploys NUR mit explizitem Operator-OK.
 tools: Bash, Read
+disallowedTools: mcp__*
 model: opus
 effort: high
 color: red

@@ -2,6 +2,8 @@
 name: runner
 description: Führt einen vorgegebenen Befehl aus (Tests, Build, Linter) und liefert nur Exit-Code, Dauer, Zähler, Fehlerzeilen und Berichtspfad. Ohne Urteil, schreibt keine Dateien. Für mechanisches Ausführen, bei dem die Ausgabe nicht in den Hauptkontext soll.
 tools: Bash, Read, Glob, Grep
+disallowedTools: mcp__*
+omitClaudeMd: true
 model: haiku
 effort: low
 maxTurns: 8

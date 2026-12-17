@@ -1,6 +1,6 @@
 ---
 name: ticket
-description: "Neues Ticket mit dem richtigen Präfix anlegen, die Nummer sicher reservieren (Remote-Branches, PR-Titel, Issues prüfen) und den Branch <type>/<PREFIX>-<nr>-<slug> sofort pushen. Nutzen bei „neues Ticket“, „Ticket anlegen“, „mach ein Ticket für …“, „Branch für …“, oder wenn für eine Arbeit noch keine Ticket-ID da ist."
+description: "Neues Ticket mit richtigem Präfix anlegen, Nummer sicher reservieren (Branches, PR-Titel, Issues prüfen) und den Branch <type>/<PREFIX>-<nr>-<slug> pushen. Bei „neues Ticket“, „Ticket anlegen“, „Branch für …“ und wenn noch keine Ticket-ID da ist."
 argument-hint: "[type] <titel>"
 ---
 

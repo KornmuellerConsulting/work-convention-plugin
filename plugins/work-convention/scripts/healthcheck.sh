@@ -23,6 +23,17 @@ if jq -e . "$J" >/dev/null 2>&1; then
 else err "hooks.json fehlt oder ist kein JSON – legt alle Plugin-Hooks lahm"; fi
 NP=$(grep -L '^model:' "$ROOT"/agents/*.md | wc -l | tr -d ' ')
 [ "$NP" = 0 ] && ok "alle Agents mit Modell-Pin" || err "$NP Agent(s) ohne model:"
+# Beschreibungsbudget (v4 P2, MIGRATE-030): Skills höchstens 300, Agents höchstens 250 Zeichen; abnahme und security-reviewer
+# sind ausgenommen (ihre description bleibt unverändert). Jede Beschreibung steht in der Frontmatter auf einer Zeile.
+BS=0; BA=0; ZU=""
+for f in "$ROOT"/skills/*/SKILL.md "$ROOT"/agents/*.md; do
+  [ -f "$f" ] || continue
+  d=$(sed -n '2,/^---$/s/^description:[[:space:]]*//p' "$f" | head -1); d="${d#\"}"; d="${d%\"}"
+  case "$f" in */skills/*) G=300; BS=$((BS + ${#d})) ;; *) G=250; BA=$((BA + ${#d})) ;; esac
+  case "$(basename "$(dirname "$f")")/$(basename "$f" .md)" in */abnahme|*/security-reviewer|abnahme/SKILL) continue ;; esac
+  [ "${#d}" -le "$G" ] || ZU="$ZU $(basename "$f" .md)(${#d}>$G)"
+done
+[ -z "$ZU" ] && ok "Beschreibungen im Budget (Skills $BS, Agents $BA Zeichen)" || warn "Beschreibung zu lang:$ZU – kürzen, Auslöse-Wörter behalten (Skills ≤ 300, Agents ≤ 250 Zeichen)"
 RV=$(bash "$ROOT/scripts/routing-verifizieren.sh" --kurz 2>&1) && ok "Agent-Routing: $RV" || err "Agent-Routing: $RV"
 VALID='SessionStart|SessionEnd|UserPromptSubmit|UserPromptExpansion|PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch|Notification|Stop|StopFailure|SubagentStart|SubagentStop|PreCompact|PostCompact|PermissionRequest|PermissionDenied|Setup|TeammateIdle|TaskCreated|TaskCompleted|Elicitation|ElicitationResult|ConfigChange|WorktreeCreate|WorktreeRemove|InstructionsLoaded|CwdChanged|FileChanged|PreSkillShellCommand|DirectoryAdded|MessageDisplay|PreModelSwitch|PostModelSwitch'
 EV=$(jq -r '.hooks | keys[]' "$J" 2>/dev/null | grep -vE "^($VALID)$" | tr '\n' ' ')

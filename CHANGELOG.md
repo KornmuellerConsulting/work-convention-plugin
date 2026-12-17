@@ -7,6 +7,12 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Added: v4 P2 Startlast (MIGRATE-030)
+- **Agent-Hüllen:** alle Agents mit `disallowedTools: mcp__*`; `omitClaudeMd: true` nur bei `runner` und `researcher`. Beide Felder gelten laut Claude-Code-Doku auch in Plugin-Agents (ignoriert werden dort nur `hooks`, `mcpServers`, `permissionMode`). Bei den Prüf-Agenten (`abnahme`, `security-reviewer`, `solver`, `deployer`) ändert sich sonst nichts.
+- **Beschreibungsbudget:** `tester`, `gelernt` und `ticket` gekürzt (Auslöse-Wörter bleiben); `healthcheck.sh` meldet die Summe und Überschreitungen (Skills ≤ 300, Agents ≤ 250 Zeichen, Ausnahme `abnahme`, `security-reviewer`).
+- **`templates/CLAUDE.md`:** 69 statt 153 Zeilen, ohne Doppelungen mit dem Regelblock, Branch-Regel passt zum Merge-Tor; Nachschlagewerke als Auslöser-Verweise.
+- **`scripts/startlast-einrichten.sh`:** Trockenlauf (Standard), `--anwenden`, `--zurueck`, nur `--scope project`, Sicherung außerhalb des Projekts, Büro-Connectoren über `deniedMcpServers`. Doku: `docs/STARTLAST.md`.
+
 ## [3.2.0] — 2026-12-15
 
 ### Added: v4 P1 Routing (MIGRATE-028)
