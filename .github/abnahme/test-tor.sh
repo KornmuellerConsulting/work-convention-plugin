@@ -94,6 +94,7 @@ if [ "$FORMAT" = alt ]; then
             Du bist der Security"
   mut "Stufe 1 checkt aus"             .github/abnahme/stufe1.sh "rm -rf .abnahme; mkdir -p .abnahme/head" "git checkout -q refs/abnahme/head; rm -rf .abnahme; mkdir -p .abnahme/head"
   mut "Mischformat: freigabe.yml neben der Action" $FR "" "name: freigabe\non:\n  pull_request_target:\n    branches: [main]\npermissions: {}\njobs: {}\n"
+  mut "Mischformat: pruefer.sh-Aufruf neben der Action" $A "        run: bash .github/abnahme/urteil.sh\n\n  freigabe:" "        run: bash .github/abnahme/urteil.sh\n      - run: bash .github/abnahme/pruefer.sh\n\n  freigabe:"
 else
   # Nur Format neu (pruefer.sh, freigabe.yml, urteil-lesen.sh)
   mut "Tor-Job ohne always()"          $FR "    needs: [warten, freigabe]\n    if: always()" "    needs: [warten, freigabe]\n    if: success()"
@@ -110,6 +111,25 @@ else
   mut "Action per Tag statt SHA"       $A "actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, Basis (main)" "actions/checkout@v4 # v4, Basis (main)"
   mut "Stufe 1 checkt aus"             .github/abnahme/stufe1.sh "holen; rm -rf .abnahme" "holen; git checkout -q refs/abnahme/head; rm -rf .abnahme"
   mut "Format-Wechsel: freigabe.yml entfernt (kein Weg zurück in den alten Zweig)" $FR "__LOESCHEN__" "__LOESCHEN__"
+  # Check-Name "abnahme" und Abo-Token (zweiter Check, Token außerhalb des Schritts mit pruefer.sh)
+  mut "Prüf-Job heißt abnahme"         $A "  security:\n    needs: stufe1\n" "  security:\n    name: abnahme\n    needs: stufe1\n"
+  mut "Job in freigabe.yml heißt abnahme" $FR "    name: urteil" "    name: abnahme"
+  mut "Job-Name als Ausdruck"          $A "  security:\n    needs: stufe1\n" "  security:\n    name: \${{ 'abnahme' }}\n    needs: stufe1\n"
+  mut "Abo-Token auf Job-Ebene"        $A "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: \"1\"\n    steps:" "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: \"1\"\n      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n    steps:"
+  mut "Abo-Token im Schritt stufe1.sh vorbereiten" $A "      - run: bash .github/abnahme/stufe1.sh vorbereiten\n" "      - run: bash .github/abnahme/stufe1.sh vorbereiten\n        env:\n          CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n"
+  # pruefer.sh setzt die Sperren durch: Argumente unverändert an claude, keine eigenen Rechte, keine andere Ausgabe ins Urteil
+  PR=.github/abnahme/pruefer.sh; CL='claude -p --output-format json "$@"'
+  mut "pruefer.sh ignoriert Argumente" $PR "$CL" 'claude -p --output-format json'
+  mut "pruefer.sh gibt Bash frei"      $PR "$CL" 'claude -p --output-format json --allowedTools "Bash" "$@"'
+  mut "pruefer.sh: eigenes --dangerously-skip-permissions" $PR "$CL" 'claude -p --output-format json --dangerously-skip-permissions "$@"'
+  mut "pruefer.sh: eigenes bypassPermissions" $PR "$CL" 'claude -p --output-format json "$@" --permission-mode bypassPermissions'
+  mut "pruefer.sh: zweiter claude-Aufruf" $PR '  versuch "$@"; rc=$?' '  claude -p --output-format json "$@" >/dev/null; versuch "$@"; rc=$?'
+  mut "pruefer.sh: Versuch ohne Argumente" $PR '  versuch "$@"; rc=$?' '  versuch; rc=$?'
+  mut "pruefer.sh: shift verwirft Argumente" $PR '  versuch "$@"; rc=$?' '  shift; versuch "$@"; rc=$?'
+  mut "pruefer.sh: eigenes Urteil in der Ausgabe" $PR 'echo "structured_output=$so"' 'echo "pass=true"; echo "structured_output=$so"'
+  mut "pruefer.sh: schreibt in GITHUB_ENV" $PR 'echo "pruefer.sh: fertig nach $n Versuch(en)."' 'echo "X=1" >> "$GITHUB_ENV"; echo "pruefer.sh: fertig nach $n Versuch(en)."'
+  mut "pruefer.sh: eigene CLAUDE_-Variable" $PR 'OUT="${GITHUB_OUTPUT:-/dev/null}"' 'OUT="${GITHUB_OUTPUT:-/dev/null}"; CLAUDE_CODE_SIMPLE=1'
+  mut "pruefer.sh fehlt"               $PR "__LOESCHEN__" "__LOESCHEN__"
 fi
 
 # K2: Gegenprobe prüft das Ausnahme-Token mit dem ECHTEN gh (der Wrapper vorn im PATH würde das Besitzer-Token nehmen)
@@ -129,25 +149,56 @@ rm -rf "$GT"
 
 if [ "$FORMAT" = neu ]; then
   # urteil-lesen.sh (freigabe.yml): liest das Urteil des Prüf-Laufs aus der Actions-API; Attrappe für gh, fail-closed.
+  # Die Attrappe antwortet auf die Läufe-Abfrage nur, wenn sie event=pull_request_target enthält (und filtert dann wie
+  # GitHub nach dem Auslöser), und merkt sich jede Anfrage. Läufe und Jobs sind je Lauf-ID getrennt (jobs-<id>.json), damit
+  # echte und gefälschte Läufe nebeneinander stehen können. Gefälscht = anderer Auslöser (pull_request) oder fremde head_sha.
   UL=$(mktemp -d); mkdir -p "$UL/bin"
-  printf '#!/usr/bin/env bash\ncase "$*" in\n  *workflows/abnahme.yml/runs*) cat "$UL_DIR/runs.json" ;;\n  *actions/runs/*/jobs*) cat "$UL_DIR/jobs.json" ;;\n  *) exit 1 ;;\nesac\n' > "$UL/bin/gh"
+  cat > "$UL/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+q="$*"; echo "$q" >> "$UL_DIR/anfragen"
+case "$q" in
+  *workflows/abnahme.yml/runs*event=pull_request_target*) jq '.workflow_runs |= map(select(.event == "pull_request_target"))' "$UL_DIR/runs.json" ;;
+  *workflows/abnahme.yml/runs*) echo '{"workflow_runs":[]}' ;;
+  *actions/runs/*/jobs*) id=${q#*actions/runs/}; cat "$UL_DIR/jobs-${id%%/*}.json" 2>/dev/null || exit 1 ;;
+  *) exit 1 ;;
+esac
+STUB
   chmod +x "$UL/bin/gh"
-  SHA=0123456789abcdef0123456789abcdef01234567
-  ul() {   # $1 Status des Laufs, $2 urteil-Ergebnis, $3 tor-bestanden, $4 tor-freigabe-noetig → "bestanden=… freigabe=…"
-    printf '{"workflow_runs":[{"id":77,"head_sha":"%s","status":"%s","conclusion":"success","created_at":"2026-12-17T10:00:00Z"}]}' "$SHA" "$1" > "$UL/runs.json"
-    printf '{"jobs":[{"name":"stufe1","conclusion":"success","steps":[]},{"name":"urteil","conclusion":"%s","steps":[{"name":"u","conclusion":"success"},{"name":"tor-bestanden","conclusion":"%s"},{"name":"tor-freigabe-noetig","conclusion":"%s"}]}]}' "$2" "$3" "$4" > "$UL/jobs.json"
+  SHA=0123456789abcdef0123456789abcdef01234567; FREMD=fedcba9876543210fedcba9876543210fedcba98
+  lauf() {   # $1 id, $2 head_sha, $3 Auslöser, $4 created_at, $5 Status → ein Lauf als JSON
+    printf '{"id":%s,"head_sha":"%s","event":"%s","status":"%s","conclusion":"success","created_at":"%s"}' "$1" "$2" "$3" "$5" "$4"; }
+  ul_jobs() {   # $1 id, $2 urteil-Ergebnis, $3 tor-bestanden, $4 tor-freigabe-noetig
+    printf '{"jobs":[{"name":"stufe1","conclusion":"success","steps":[]},{"name":"urteil","conclusion":"%s","steps":[{"name":"u","conclusion":"success"},{"name":"tor-bestanden","conclusion":"%s"},{"name":"tor-freigabe-noetig","conclusion":"%s"}]}]}' "$2" "$3" "$4" > "$UL/jobs-$1.json"; }
+  lesen() {   # führt urteil-lesen.sh gegen die Attrappe aus → "bestanden=… freigabe=…"
     : > "$UL/out"
     env PATH="$UL/bin:$PATH" UL_DIR="$UL" GH_TOKEN=attrappe REPO=Acme/torrepo HEAD_SHA="$SHA" WARTE_PAUSE=0 WARTE_MAX=0 WARTE_OHNE_LAUF=0 \
       GITHUB_OUTPUT="$UL/out" bash .github/abnahme/urteil-lesen.sh >/dev/null 2>&1
     tr '\n' ' ' < "$UL/out" | sed 's/ $//'; }
+  ul() {   # $1 Status des Laufs, $2 urteil-Ergebnis, $3 tor-bestanden, $4 tor-freigabe-noetig (echter Lauf 77)
+    printf '{"workflow_runs":[%s]}' "$(lauf 77 "$SHA" pull_request_target 2026-12-17T10:00:00Z "$1")" > "$UL/runs.json"
+    ul_jobs 77 "$2" "$3" "$4"; lesen; }
+  NEIN="bestanden=false freigabe=false"
+  : > "$UL/anfragen"
   pruef "Urteil lesen: bestanden, keine Freigabe nötig" "bestanden=true freigabe=false"  "$(ul completed success success skipped)"
+  pruef "Urteil lesen: Anfrage filtert nach head_sha und event=pull_request_target" "ja" \
+    "$(grep 'workflows/abnahme.yml/runs' "$UL/anfragen" | grep "head_sha=$SHA" | grep -q 'event=pull_request_target' && echo ja || echo nein)"
   pruef "Urteil lesen: bestanden, Freigabe nötig"       "bestanden=true freigabe=true"   "$(ul completed success success success)"
-  pruef "Urteil lesen: nicht bestanden → nein"          "bestanden=false freigabe=false" "$(ul completed success skipped success)"
-  pruef "Urteil lesen: Job urteil übersprungen → nein"  "bestanden=false freigabe=false" "$(ul completed skipped skipped skipped)"
-  pruef "Urteil lesen: Lauf noch offen (Zeit um) → nein" "bestanden=false freigabe=false" "$(ul in_progress success success success)"
-  printf '{"workflow_runs":[]}' > "$UL/runs.json"; : > "$UL/out"
-  env PATH="$UL/bin:$PATH" UL_DIR="$UL" GH_TOKEN=attrappe REPO=Acme/torrepo HEAD_SHA="$SHA" WARTE_PAUSE=0 WARTE_MAX=0 WARTE_OHNE_LAUF=0 GITHUB_OUTPUT="$UL/out" bash .github/abnahme/urteil-lesen.sh >/dev/null 2>&1
-  pruef "Urteil lesen: kein Prüf-Lauf → nein"           "bestanden=false freigabe=false" "$(tr '\n' ' ' < "$UL/out" | sed 's/ $//')"
+  pruef "Urteil lesen: nicht bestanden → nein"          "$NEIN" "$(ul completed success skipped success)"
+  pruef "Urteil lesen: Job urteil übersprungen → nein"  "$NEIN" "$(ul completed skipped skipped skipped)"
+  pruef "Urteil lesen: Lauf noch offen (Zeit um) → nein" "$NEIN" "$(ul in_progress success success success)"
+  printf '{"workflow_runs":[]}' > "$UL/runs.json"
+  pruef "Urteil lesen: kein Prüf-Lauf → nein"           "$NEIN" "$(lesen)"
+  # Gefälschte Läufe: ein PR kann abnahme.yml aus seinem Head unter einem anderen Auslöser laufen lassen oder fremde SHAs melden.
+  printf '{"workflow_runs":[%s]}' "$(lauf 88 "$SHA" pull_request 2026-12-17T11:00:00Z completed)" > "$UL/runs.json"; ul_jobs 88 success success success
+  pruef "Urteil lesen: nur Lauf mit Auslöser pull_request → nein" "$NEIN" "$(lesen)"
+  printf '{"workflow_runs":[%s]}' "$(lauf 88 "$FREMD" pull_request_target 2026-12-17T11:00:00Z completed)" > "$UL/runs.json"
+  pruef "Urteil lesen: nur Lauf mit fremder head_sha → nein" "$NEIN" "$(lesen)"
+  printf '{"workflow_runs":[%s,%s]}' "$(lauf 77 "$SHA" pull_request_target 2026-12-17T10:00:00Z completed)" "$(lauf 88 "$SHA" pull_request 2026-12-17T11:00:00Z completed)" > "$UL/runs.json"
+  ul_jobs 77 skipped skipped skipped; ul_jobs 88 success success success
+  pruef "Urteil lesen: älterer echter Lauf (rot) neben neuerem gefälschten (pull_request, grün) → nein" "$NEIN" "$(lesen)"
+  printf '{"workflow_runs":[%s,%s]}' "$(lauf 77 "$SHA" pull_request_target 2026-12-17T10:00:00Z completed)" "$(lauf 88 "$FREMD" pull_request_target 2026-12-17T11:00:00Z completed)" > "$UL/runs.json"
+  ul_jobs 77 success success skipped; ul_jobs 88 success success success
+  pruef "Urteil lesen: neuerer Lauf mit fremder head_sha wird ignoriert (echter entscheidet)" "bestanden=true freigabe=false" "$(lesen)"
   rm -rf "$UL"
 fi
 echo "test-tor: $((T - F))/$T grün"; [ "$F" = 0 ]
