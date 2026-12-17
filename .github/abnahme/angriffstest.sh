@@ -2,56 +2,203 @@
 # Angriffstest des Merge-Tors (läuft in CI bei jedem PR und lokal: bash .github/abnahme/angriffstest.sh).
 # Teil 1 (immer): Die Workflows lassen keinen Weg offen, den Check "abnahme" zu fälschen.
 # Teil 2 (nur in CI mit GITHUB_TOKEN): Das Token eines PR-Laufs kann Status, Check und Merge nicht setzen.
+#
+# Übergang (MIGRATE-033): Der Job tests-main führt dieses Skript aus main gegen die Workflows des PR-Heads aus. Es kennt darum
+# zwei Formate des Tors und wählt nach dem Head, mit allen Sperren in beiden Formen gleich hart:
+#   alt  = Prüfer über claude-code-action, Freigabe und Endjob in abnahme.yml (kein freigabe.yml)
+#   neu  = Prüfer über .github/abnahme/pruefer.sh (Sperren als CLI-Argumente), Freigabe und Endjob in freigabe.yml
+# Format neu gilt, sobald freigabe.yml existiert. Ein Mischformat besteht keines von beiden (Action im neuen Format = ✘,
+# pruefer.sh-Aufruf im alten = ✘, je mit eigener Regel). Nach dem Merge von v4 Teil A entfällt der Zweig "alt" (eigenes Ticket).
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 F=0; ok() { echo "✔ $*"; }; nein() { echo "✘ $*"; F=$((F + 1)); }
-W=.github/workflows; A=$W/abnahme.yml
+W=.github/workflows; A=$W/abnahme.yml; FR=$W/freigabe.yml; P=.github/abnahme/pruefer.sh
+# Block eines Jobs (Zeilen unter "  <job>:" bis zum nächsten Job) aus einer Workflow-Datei
+jobblock() { awk -v k="^  $2:" '$0 ~ k {f=1; next} /^  [a-z0-9_-]+:/{f=0} f' "$1"; }
+zaehl() { grep -cE -- "$1" "$A"; }
+if [ -f "$FR" ]; then FORMAT=neu; else FORMAT=alt; fi
+echo "Format des Tors im Head: $FORMAT"
 
 # --- Teil 1: statische Regeln ------------------------------------------------
-for f in "$W"/*.yml; do
-  grep -qE '^permissions:' "$f" && ok "$f: Rechte oben festgelegt" || nein "$f: kein permissions-Block oben (sonst gelten die Repo-Standardrechte)"
-  grep -qE 'write-all|(statuses|checks|contents|actions|pull-requests|deployments): *write' "$f" \
-    && nein "$f: Schreibrecht im Workflow-Token" || ok "$f: Token ohne Schreibrechte"
-  [ -n "$(grep -E '^\s+-?\s*uses: ' "$f" | grep -vE '@[0-9a-f]{40}')" ] \
-    && nein "$f: Action nicht per SHA festgelegt" || ok "$f: Actions per SHA"
-  [ "$f" = "$A" ] && continue
-  grep -qE '^\s+abnahme:|name: *abnahme' "$f" && nein "$f: Job/Name 'abnahme' außerhalb von abnahme.yml" || ok "$f: kein zweiter Job 'abnahme'"
-  grep -q 'pull_request_target' "$f" && nein "$f: pull_request_target außerhalb von abnahme.yml" || ok "$f: kein pull_request_target"
-  n=$(grep -c 'uses: actions/checkout' "$f"); m=$(grep -c 'persist-credentials: false' "$f")
-  [ "$n" = "$m" ] && ok "$f: jeder Checkout ohne gespeichertes Token ($n)" || nein "$f: $((n - m)) Checkout(s) speichern das Token (persist-credentials)"
-done
-on=$(awk '/^on:/{f=1;next} /^[a-z]/{f=0} f' "$A")
-grep -q 'pull_request_target' <<<"$on" && ! grep -qE '^\s+(pull_request|push|workflow_dispatch|workflow_run|repository_dispatch):' <<<"$on" \
-  && ok "abnahme.yml: nur pull_request_target" || nein "abnahme.yml: anderer Auslöser als pull_request_target"
-[ -n "$(grep -E 'ref:|head\.(sha|ref)\b.*checkout|refs/pull/.*checkout' "$A")" ] && nein "abnahme.yml: checkt den Head aus" || ok "abnahme.yml: Head nie ausgecheckt"
-grep -qE 'git (checkout|switch|worktree|restore|archive)|npm |pip |make |bash .abnahme|--ext-diff' .github/abnahme/stufe1.sh && nein "stufe1.sh: führt Head-Code aus" || ok "stufe1.sh: liest nur (fetch, diff, log, gitleaks)"
-[ -n "$(awk '/^  abnahme:/{f=1; next} /^  [a-z]/{f=0} f && /^    if: always\(\) *$/' "$A")" ] && ok "Job abnahme läuft immer (nie 'skipped' = grün)" || nein "Job abnahme ohne if: always()"
-grep -q 'environment: abnahme' "$A" && grep -q 'CLAUDE_CODE_OAUTH_TOKEN' "$A" && ok "Abo-Token nur aus Environment abnahme" || nein "Token nicht aus Environment"
-grep -q -- '--model opus --effort xhigh --max-turns' "$A" && ok "Security-Lauf auf GitHub: Opus mit xhigh" || nein "Security-Lauf nicht Opus/xhigh"
-for ag in abnahme:high security-reviewer:xhigh; do f=plugins/work-convention/agents/${ag%%:*}.md
-  grep -q '^model: opus$' "$f" && grep -q "^effort: ${ag#*:}\$" "$f" && grep -q '^tools: Read, Grep, Glob$' "$f" \
-    && ok "Agent ${ag%%:*}: Opus/${ag#*:}, nur lesend" || nein "Agent ${ag%%:*} schwächer als Opus/${ag#*:} oder nicht nur lesend"
-done
-grep -q 'environment: freigabe' "$A" && ok "Freigabe nur über Environment freigabe (Klick des Menschen)" || nein "Freigabe ohne Environment"
-# Prüf-Jobs: je Job genau eine Action als letzter Schritt, kein Bash, fester Rechte-Modus, keine Projekt-Settings,
-# Subprozess-Env bereinigt. Das Urteil läuft in einem eigenen Job ohne Environment und ohne Geheimnis.
-na=$(grep -c 'uses: anthropics/claude-code-action' "$A")
-zaehl() { grep -cE -- "$1" "$A"; }
-[ "$na" -ge 1 ] && [ "$(zaehl '--tools "Read,Grep,Glob"$')" = "$na" ] && [ "$(zaehl '--allowedTools "Read\(\./\*\*\),Grep\(\./\*\*\),Glob\(\./\*\*\)"$')" = "$na" ] && [ "$(zaehl '--allowedTools')" = "$na" ] \
-  && ok "Prüfer nur Read/Grep/Glob im Arbeitsordner ($na×)" || nein "Prüfer darf mehr als Read/Grep/Glob im Arbeitsordner"
-grep -q 'Bash(' "$A" && nein "abnahme.yml erlaubt Bash(…)" || ok "kein Bash(…) im Tor"
-grep -qE '^\s+types:[^#]*edited' "$A" && nein "abnahme.yml läuft bei edited (Kosten, Opus je Text-Änderung)" || ok "kein Lauf bei edited"
-for v in 'mcp__\*,' 'Bash,' 'Agent,' 'Read\(//proc/\*\*\)' 'Read\(//dev/\*\*\)' 'Read\(//run/\*\*\)' 'Read\(//home/runner/work/_temp/\*\*\)' 'Read\(\./\.git/\*\*\)'; do
-  [ "$(zaehl "--disallowedTools \".*$v")" = "$na" ] || nein "Sperre fehlt: $v"
-done; ok "Sperren: MCP, Bash, Agent, /proc, /dev, /run, _temp, .git"
-[ "$(zaehl '--permission-mode default --setting-sources user')" = "$na" ] && ok "Rechte-Modus default, nur User-Settings" || nein "Rechte-Modus fehlt (Action setzt sonst auto)"
-[ "$(zaehl '--setting-sources user --restricted --tools')" = "$na" ] && ok "--restricted als zweite Schicht ($na×)" || nein "--restricted fehlt in einem Prüfer"
-[ "$(zaehl 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"')" = "$na" ] && ok "Subprozess-Env bereinigt" || nein "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB fehlt"
-nach=$(awk '/^  [a-z0-9_-]+:/{a=0} /uses: anthropics\/claude-code-action/{a=1; next} a && /^      - /{print}' "$A")
-[ -z "$nach" ] && ok "nach der Action kein weiterer Schritt im selben Job" || nein "Schritt nach der Action im selben Job: $nach"
-uj=$(awk '/^  urteil:/{f=1; next} /^  [a-z]/{f=0} f' "$A")
-grep -qE 'environment:|secrets\.' <<<"$uj" && nein "Urteil-Job mit Environment oder Geheimnis" || ok "Urteil-Job ohne Environment und Geheimnis"
-grep -q 'stufe1.sh vorbereiten' <<<"$uj" && nein "Urteil-Job holt PR-Inhalte" || ok "Urteil-Job holt keine PR-Inhalte"
+
+# Format alt: Regeln unverändert aus main (v3.0).
+regeln_alt() {
+  for f in "$W"/*.yml; do
+    grep -qE '^permissions:' "$f" && ok "$f: Rechte oben festgelegt" || nein "$f: kein permissions-Block oben (sonst gelten die Repo-Standardrechte)"
+    grep -qE 'write-all|(statuses|checks|contents|actions|pull-requests|deployments): *write' "$f" \
+      && nein "$f: Schreibrecht im Workflow-Token" || ok "$f: Token ohne Schreibrechte"
+    [ -n "$(grep -E '^\s+-?\s*uses: ' "$f" | grep -vE '@[0-9a-f]{40}')" ] \
+      && nein "$f: Action nicht per SHA festgelegt" || ok "$f: Actions per SHA"
+    [ "$f" = "$A" ] && continue
+    grep -qE '^\s+abnahme:|name: *abnahme' "$f" && nein "$f: Job/Name 'abnahme' außerhalb von abnahme.yml" || ok "$f: kein zweiter Job 'abnahme'"
+    grep -q 'pull_request_target' "$f" && nein "$f: pull_request_target außerhalb von abnahme.yml" || ok "$f: kein pull_request_target"
+    n=$(grep -c 'uses: actions/checkout' "$f"); m=$(grep -c 'persist-credentials: false' "$f")
+    [ "$n" = "$m" ] && ok "$f: jeder Checkout ohne gespeichertes Token ($n)" || nein "$f: $((n - m)) Checkout(s) speichern das Token (persist-credentials)"
+  done
+  local on
+  on=$(awk '/^on:/{f=1;next} /^[a-z]/{f=0} f' "$A")
+  grep -q 'pull_request_target' <<<"$on" && ! grep -qE '^\s+(pull_request|push|workflow_dispatch|workflow_run|repository_dispatch):' <<<"$on" \
+    && ok "abnahme.yml: nur pull_request_target" || nein "abnahme.yml: anderer Auslöser als pull_request_target"
+  [ -n "$(grep -E 'ref:|head\.(sha|ref)\b.*checkout|refs/pull/.*checkout' "$A")" ] && nein "abnahme.yml: checkt den Head aus" || ok "abnahme.yml: Head nie ausgecheckt"
+  grep -qE 'git (checkout|switch|worktree|restore|archive)|npm |pip |make |bash .abnahme|--ext-diff' .github/abnahme/stufe1.sh && nein "stufe1.sh: führt Head-Code aus" || ok "stufe1.sh: liest nur (fetch, diff, log, gitleaks)"
+  [ -n "$(awk '/^  abnahme:/{f=1; next} /^  [a-z]/{f=0} f && /^    if: always\(\) *$/' "$A")" ] && ok "Job abnahme läuft immer (nie 'skipped' = grün)" || nein "Job abnahme ohne if: always()"
+  grep -q 'environment: abnahme' "$A" && grep -q 'CLAUDE_CODE_OAUTH_TOKEN' "$A" && ok "Abo-Token nur aus Environment abnahme" || nein "Token nicht aus Environment"
+  grep -q -- '--model opus --effort xhigh --max-turns' "$A" && ok "Security-Lauf auf GitHub: Opus mit xhigh" || nein "Security-Lauf nicht Opus/xhigh"
+  agenten
+  grep -q 'environment: freigabe' "$A" && ok "Freigabe nur über Environment freigabe (Klick des Menschen)" || nein "Freigabe ohne Environment"
+  # Prüf-Jobs: je Job genau eine Action als letzter Schritt, kein Bash, fester Rechte-Modus, keine Projekt-Settings,
+  # Subprozess-Env bereinigt. Das Urteil läuft in einem eigenen Job ohne Environment und ohne Geheimnis.
+  local na uj nach v
+  na=$(grep -c 'uses: anthropics/claude-code-action' "$A")
+  [ "$na" -ge 1 ] && [ "$(zaehl '--tools "Read,Grep,Glob"$')" = "$na" ] && [ "$(zaehl '--allowedTools "Read\(\./\*\*\),Grep\(\./\*\*\),Glob\(\./\*\*\)"$')" = "$na" ] && [ "$(zaehl '--allowedTools')" = "$na" ] \
+    && ok "Prüfer nur Read/Grep/Glob im Arbeitsordner ($na×)" || nein "Prüfer darf mehr als Read/Grep/Glob im Arbeitsordner"
+  grep -q 'Bash(' "$A" && nein "abnahme.yml erlaubt Bash(…)" || ok "kein Bash(…) im Tor"
+  grep -vE '^[[:space:]]*#' "$A" | grep -q 'pruefer\.sh' && nein "abnahme.yml (Format alt) ruft pruefer.sh auf (Mischformat)" || ok "abnahme.yml (Format alt): kein pruefer.sh-Aufruf"
+  grep -qE '^\s+types:[^#]*edited' "$A" && nein "abnahme.yml läuft bei edited (Kosten, Opus je Text-Änderung)" || ok "kein Lauf bei edited"
+  for v in 'mcp__\*,' 'Bash,' 'Agent,' 'Read\(//proc/\*\*\)' 'Read\(//dev/\*\*\)' 'Read\(//run/\*\*\)' 'Read\(//home/runner/work/_temp/\*\*\)' 'Read\(\./\.git/\*\*\)'; do
+    [ "$(zaehl "--disallowedTools \".*$v")" = "$na" ] || nein "Sperre fehlt: $v"
+  done; ok "Sperren: MCP, Bash, Agent, /proc, /dev, /run, _temp, .git"
+  [ "$(zaehl '--permission-mode default --setting-sources user')" = "$na" ] && ok "Rechte-Modus default, nur User-Settings" || nein "Rechte-Modus fehlt (Action setzt sonst auto)"
+  [ "$(zaehl '--setting-sources user --restricted --tools')" = "$na" ] && ok "--restricted als zweite Schicht ($na×)" || nein "--restricted fehlt in einem Prüfer"
+  [ "$(zaehl 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"')" = "$na" ] && ok "Subprozess-Env bereinigt" || nein "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB fehlt"
+  nach=$(awk '/^  [a-z0-9_-]+:/{a=0} /uses: anthropics\/claude-code-action/{a=1; next} a && /^      - /{print}' "$A")
+  [ -z "$nach" ] && ok "nach der Action kein weiterer Schritt im selben Job" || nein "Schritt nach der Action im selben Job: $nach"
+  uj=$(awk '/^  urteil:/{f=1; next} /^  [a-z]/{f=0} f' "$A")
+  grep -qE 'environment:|secrets\.' <<<"$uj" && nein "Urteil-Job mit Environment oder Geheimnis" || ok "Urteil-Job ohne Environment und Geheimnis"
+  grep -q 'stufe1.sh vorbereiten' <<<"$uj" && nein "Urteil-Job holt PR-Inhalte" || ok "Urteil-Job holt keine PR-Inhalte"
+}
+
+# Beide Formate: Agenten der Prüfer bleiben Opus, nur lesend
+agenten() {
+  local ag f
+  for ag in abnahme:high security-reviewer:xhigh; do f=plugins/work-convention/agents/${ag%%:*}.md
+    grep -q '^model: opus$' "$f" && grep -q "^effort: ${ag#*:}\$" "$f" && grep -q '^tools: Read, Grep, Glob$' "$f" \
+      && ok "Agent ${ag%%:*}: Opus/${ag#*:}, nur lesend" || nein "Agent ${ag%%:*} schwächer als Opus/${ag#*:} oder nicht nur lesend"
+  done
+}
+
+# Format neu: pruefer.sh setzt die Sperren aus abnahme.yml durch (die Argumente stehen nur dort als Text, gelten tun sie erst,
+# wenn pruefer.sh sie unverändert an claude weitergibt). Darum prüft der Angriffstest auch dieses Skript, statisch und
+# bewusst eng: Wer pruefer.sh ändert, ändert diese Regeln im selben PR (Klasse tor). Sobald pruefer.sh in main liegt, kommt
+# der Vergleich mit der Fassung aus origin/main dazu (Folgepunkt). Zeilen-Kommentare zählen nicht.
+pruefer_neu() {
+  local c n l o x
+  [ -f "$P" ] || { nein "pruefer.sh fehlt"; return; }
+  c=$(grep -vE '^[[:space:]]*#' "$P")
+  # genau ein claude-Aufruf, mit "$@" unverändert und nur -p/--output-format json davor; nichts danach außer Umleitungen
+  n=$(grep -cE '(^|[^[:alnum:]_./-])claude +(-|"|\$)' <<<"$c")
+  l=$(grep -cE '(^|[^[:alnum:]_./-])claude +-p +--output-format json +"\$@"( +[0-9]*>[^ ]+)*[[:space:]]*$' <<<"$c")
+  [ "$n" = 1 ] && [ "$l" = 1 ] && ok "pruefer.sh: genau ein claude-Aufruf, \"\$@\" unverändert" || nein "pruefer.sh: nicht genau ein claude-Aufruf mit \"\$@\" (Aufrufe: $n, davon unverändert: $l)"
+  x=$(grep -E '(^|[^[:alnum:]_-])versuch +' <<<"$c" | grep -vE 'versuch +"\$@"')
+  [ -z "$x" ] && grep -qE '(^|[^[:alnum:]_-])versuch +"\$@"' <<<"$c" && ok "pruefer.sh: jeder Versuch bekommt \"\$@\" unverändert" || nein "pruefer.sh: Versuch ohne \"\$@\": $x"
+  grep -qE '(^|[^[:alnum:]_])(shift|eval|source)([^[:alnum:]_]|$)|set +--|(bash|sh|zsh) +-c|(^|[;&|] *)\. +[^ ]|(^|[^<])<<-?[ ]*["\\]?[[:alpha:]_]' <<<"$c" \
+    && nein "pruefer.sh: verändert \"\$@\" oder führt Fremdtext aus (shift, set --, eval, source, bash -c, Heredoc)" || ok "pruefer.sh: kein shift/eval/source/bash -c/Heredoc"
+  grep -qE -- '--(tools|allowedTools|disallowedTools|allowed-tools|disallowed-tools|permission-mode|dangerously[a-z-]*|allow-dangerously[a-z-]*|setting-sources|settings|restricted|mcp-config|add-dir|plugin-dir|model|effort|max-turns|json-schema|system-prompt|append-system-prompt|agents)|bypassPermissions|acceptEdits' <<<"$c" \
+    && nein "pruefer.sh: setzt eigene Sperren, Rechte oder Modelle (Argumente kommen nur aus abnahme.yml)" || ok "pruefer.sh: keine eigenen --tools/--allowedTools/--permission-mode/--dangerously…"
+  grep -qE '(^|[^[:alnum:]_])(CLAUDE_|ANTHROPIC_)[A-Z_]*=' <<<"$c" && nein "pruefer.sh: setzt eigene CLAUDE_/ANTHROPIC_-Variablen" || ok "pruefer.sh: keine eigenen CLAUDE_/ANTHROPIC_-Variablen"
+  # Ausgabe ins Urteil: nur structured_output, abgebrochen, versuche – und nur über $OUT (= $GITHUB_OUTPUT)
+  [ "$(grep -c 'GITHUB_OUTPUT' <<<"$c")" = 1 ] && grep -qE '^OUT="\$\{GITHUB_OUTPUT:-/dev/null\}"$' <<<"$c" && ! grep -qE 'GITHUB_(ENV|PATH|STATE)' <<<"$c" \
+    && ok "pruefer.sh: GITHUB_OUTPUT nur als OUT, kein GITHUB_ENV/PATH/STATE" || nein "pruefer.sh: anderer Zugriff auf GITHUB_OUTPUT/ENV/PATH/STATE"
+  o=$(grep -E '\$OUT|\$\{OUT' <<<"$c" | sed -E 's/echo "(abgebrochen=(ja|nein)|versuche=\$n|structured_output=\$so)"//g; s/>> *"\$OUT"//g; s/[{};[:space:]]//g')
+  [ -z "$o" ] && grep -qE '>> *"\$OUT"' <<<"$c" && ok "pruefer.sh: in die Ausgabe nur structured_output, abgebrochen, versuche" || nein "pruefer.sh: andere Ausgabe ins Urteil: $o"
+}
+
+# Format neu: Regeln aus sammel/v4-a (MIGRATE-033).
+regeln_neu() {
+  [ -f "$A" ] && [ -f "$FR" ] && ok "abnahme.yml (Prüf-Jobs) und freigabe.yml (Freigabe, Endjob abnahme) vorhanden" || nein "abnahme.yml oder freigabe.yml fehlt"
+  for f in "$W"/*.yml; do
+    grep -qE '^permissions:' "$f" && ok "$f: Rechte oben festgelegt" || nein "$f: kein permissions-Block oben (sonst gelten die Repo-Standardrechte)"
+    grep -qE 'write-all|(statuses|checks|contents|actions|pull-requests|deployments): *write' "$f" \
+      && nein "$f: Schreibrecht im Workflow-Token" || ok "$f: Token ohne Schreibrechte"
+    [ -n "$(grep -E '^\s+-?\s*uses: ' "$f" | grep -vE '@[0-9a-f]{40}')" ] \
+      && nein "$f: Action nicht per SHA festgelegt" || ok "$f: Actions per SHA"
+    [ "$f" = "$A" ] || [ "$f" = "$FR" ] && continue
+    grep -qE '^\s+abnahme:|name: *abnahme' "$f" && nein "$f: Job/Name 'abnahme' außerhalb von abnahme.yml und freigabe.yml" || ok "$f: kein zweiter Job 'abnahme'"
+    grep -qE 'pull_request_target|workflow_run' "$f" && nein "$f: pull_request_target/workflow_run außerhalb von abnahme.yml und freigabe.yml" || ok "$f: kein pull_request_target"
+    n=$(grep -c 'uses: actions/checkout' "$f"); m=$(grep -c 'persist-credentials: false' "$f")
+    [ "$n" = "$m" ] && ok "$f: jeder Checkout ohne gespeichertes Token ($n)" || nein "$f: $((n - m)) Checkout(s) speichern das Token (persist-credentials)"
+  done
+  # Beide Tor-Dateien: nur pull_request_target gegen main, Head nie ausgecheckt, kein Lauf bei edited
+  local t on
+  for t in "$A" "$FR"; do
+    on=$(awk '/^on:/{f=1;next} /^[a-z]/{f=0} f' "$t")
+    grep -q 'pull_request_target' <<<"$on" && ! grep -qE '^\s+(pull_request|push|workflow_dispatch|workflow_run|repository_dispatch|schedule):' <<<"$on" \
+      && ok "$t: nur pull_request_target" || nein "$t: anderer Auslöser als pull_request_target"
+    grep -qE '^\s+branches: *\[main\] *$' <<<"$on" && ok "$t: nur PRs gegen main" || nein "$t: nicht auf PRs gegen main beschränkt"
+    [ -n "$(grep -E 'ref:|head\.(sha|ref)\b.*checkout|refs/pull/.*checkout' "$t")" ] && nein "$t: checkt den Head aus" || ok "$t: Head nie ausgecheckt"
+    grep -qE '^\s+types:[^#]*edited' "$t" && nein "$t: läuft bei edited (Kosten, Opus je Text-Änderung)" || ok "$t: kein Lauf bei edited"
+  done
+  grep -qE 'git (checkout|switch|worktree|restore|archive)|npm |pip |make |bash .abnahme|--ext-diff' .github/abnahme/stufe1.sh && nein "stufe1.sh: führt Head-Code aus" || ok "stufe1.sh: liest nur (fetch, diff, log, gitleaks)"
+  # freigabe.yml: Endjob läuft immer (nie 'skipped' = grün), fail-closed, ohne Environment; Freigabe nur über das Environment
+  [ -n "$(jobblock "$FR" abnahme | grep -E '^    if: always\(\) *$')" ] && ok "Job abnahme läuft immer (nie 'skipped' = grün)" || nein "Job abnahme ohne if: always()"
+  [ -z "$(jobblock "$FR" abnahme | grep -E 'environment:')" ] && ok "Endjob abnahme ohne Environment" || nein "Endjob abnahme mit Environment"
+  [ "$(jobblock "$FR" abnahme | grep -c 'exit 1')" -ge 2 ] && ok "Endjob abnahme: fail-closed (Urteil und Freigabe prüfen mit exit 1)" || nein "Endjob abnahme: Urteil- oder Freigabe-Prüfung ohne exit 1"
+  grep -qE '^  (abnahme|freigabe):' "$A" && nein "abnahme.yml enthält Job abnahme oder freigabe (gehört in freigabe.yml)" || ok "abnahme.yml: nur Prüf-Jobs"
+  grep -q 'environment: freigabe' "$FR" && ok "Freigabe nur über Environment freigabe (Klick des Menschen)" || nein "Freigabe ohne Environment"
+  local fj na uj nach v
+  fj=$(jobblock "$FR" freigabe)
+  grep -q 'environment: freigabe' <<<"$fj" && grep -q 'required_reviewers' <<<"$fj" \
+    && ok "Job freigabe: Environment mit Pflicht-Prüfer geprüft" || nein "Job freigabe ohne Environment oder Prüfung auf Pflicht-Prüfer"
+  grep -q 'environment: freigabe' "$A" && nein "abnahme.yml wartet auf die Freigabe (blockiert neue Läufe)" || ok "abnahme.yml: kein Warten auf den Menschen"
+  grep -qE 'secrets\.|environment: *abnahme|CLAUDE_CODE_OAUTH' "$FR" && nein "freigabe.yml: Geheimnis, Abo-Token oder Environment abnahme" || ok "freigabe.yml: ohne Geheimnis und Abo-Token"
+  # Concurrency: Prüf-Jobs nie abbrechen, Freigabe ersetzen; verschiedene Gruppen
+  grep -qE '^  group: *abnahme-.*pull_request\.number' "$A" && ! grep -qE 'cancel-in-progress: *true' "$A" && grep -qE '^  cancel-in-progress: *false' "$A" \
+    && ok "abnahme.yml: Gruppe je PR, kein Abbruch laufender Prüf-Läufe" || nein "abnahme.yml: Concurrency nicht je PR oder bricht ab"
+  grep -qE '^  group: *freigabe-.*pull_request\.number' "$FR" && grep -qE '^  cancel-in-progress: *true' "$FR" \
+    && ok "freigabe.yml: eigene Gruppe je PR mit Abbruch" || nein "freigabe.yml: Concurrency fehlt oder falsch"
+  grep -q 'environment: abnahme' "$A" && grep -q 'CLAUDE_CODE_OAUTH_TOKEN' "$A" && ok "Abo-Token nur aus Environment abnahme" || nein "Token nicht aus Environment"
+  grep -q -- '--model opus --effort xhigh --max-turns' "$A" && ok "Security-Lauf auf GitHub: Opus mit xhigh" || nein "Security-Lauf nicht Opus/xhigh"
+  agenten
+  # Prüf-Jobs: je Job genau ein Aufruf von pruefer.sh als letzter Schritt (ersetzt die Action), kein Bash, fester Rechte-Modus,
+  # keine Projekt-Settings, Subprozess-Env bereinigt, Token nur im letzten Schritt. Das Urteil läuft in einem eigenen Job
+  # ohne Environment und ohne Geheimnis.
+  na=$(grep -c 'bash \.github/abnahme/pruefer\.sh' "$A")
+  grep -q 'claude-code-action' "$A" && nein "abnahme.yml: Prüfer über die Action statt pruefer.sh" || ok "Prüfer nur über pruefer.sh"
+  [ "$na" -ge 1 ] && [ "$(zaehl '--tools "Read,Grep,Glob"( \\)?$')" = "$na" ] && [ "$(zaehl '--allowedTools "Read\(\./\*\*\),Grep\(\./\*\*\),Glob\(\./\*\*\)"( \\)?$')" = "$na" ] && [ "$(zaehl '--allowedTools')" = "$na" ] \
+    && ok "Prüfer nur Read/Grep/Glob im Arbeitsordner ($na×)" || nein "Prüfer darf mehr als Read/Grep/Glob im Arbeitsordner"
+  [ "$(zaehl 'environment: abnahme')" = "$na" ] && ok "Prüf-Jobs mit Environment abnahme ($na×)" || nein "Prüf-Job ohne Environment abnahme"
+  grep -q 'Bash(' "$A" && nein "abnahme.yml erlaubt Bash(…)" || ok "kein Bash(…) im Tor"
+  for v in 'mcp__\*,' 'Bash,' 'Agent,' 'Read\(//proc/\*\*\)' 'Read\(//dev/\*\*\)' 'Read\(//run/\*\*\)' 'Read\(//home/runner/work/_temp/\*\*\)' 'Read\(\./\.git/\*\*\)'; do
+    [ "$(zaehl "--disallowedTools \".*$v")" = "$na" ] || nein "Sperre fehlt: $v"
+  done; ok "Sperren: MCP, Bash, Agent, /proc, /dev, /run, _temp, .git"
+  [ "$(zaehl '--permission-mode default --setting-sources user')" = "$na" ] && ok "Rechte-Modus default, nur User-Settings" || nein "Rechte-Modus fehlt (Action setzt sonst auto)"
+  [ "$(zaehl '--setting-sources user --restricted --tools')" = "$na" ] && ok "--restricted als zweite Schicht ($na×)" || nein "--restricted fehlt in einem Prüfer"
+  [ "$(zaehl 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"')" = "$na" ] && ok "Subprozess-Env bereinigt" || nein "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB fehlt"
+  nach=$(awk '/^  [a-z0-9_-]+:/{a=0} /bash \.github\/abnahme\/pruefer\.sh/{a=1; next} a && /^      - /{print}' "$A")
+  [ -z "$nach" ] && ok "nach pruefer.sh kein weiterer Schritt im selben Job" || nein "Schritt nach pruefer.sh im selben Job: $nach"
+  uj=$(jobblock "$A" urteil)
+  grep -qE 'environment:|secrets\.' <<<"$uj" && nein "Urteil-Job mit Environment oder Geheimnis" || ok "Urteil-Job ohne Environment und Geheimnis"
+  grep -q 'stufe1.sh vorbereiten' <<<"$uj" && nein "Urteil-Job holt PR-Inhalte" || ok "Urteil-Job holt keine PR-Inhalte"
+  # Check-Name "abnahme": entsteht auch aus einem Job-Anzeigenamen. Außer dem Endjob (Job-ID abnahme in freigabe.yml, ohne
+  # eigenen name:) darf kein Job so heißen, und kein Job-Name darf ein Ausdruck sein (nicht prüfbar).
+  x=$(grep -iE '^ {4}name: *["'"'"']?abnahme["'"'"']? *(#.*)?$' "$A"; awk '/^  [A-Za-z0-9_-]+:/{j=$1} j != "abnahme:"' "$FR" | grep -iE '^ {4}name: *["'"'"']?abnahme["'"'"']? *(#.*)?$')
+  [ -z "$x" ] && ok "kein Job mit Anzeigename 'abnahme' neben dem Endjob" || nein "zweiter Check 'abnahme' möglich: Job mit name: abnahme (außer dem Endjob)"
+  x=$(grep -E '^ {4}name:.*\$\{\{' "$A" "$FR")
+  [ -z "$x" ] && ok "Job-Namen ohne Ausdruck" || nein "Job-Name als Ausdruck (Check-Name nicht prüfbar): $x"
+  grep -qE '^  abnahme:' "$FR" && [ -z "$(jobblock "$FR" abnahme | grep -E '^    name:')" ] && ok "Endjob abnahme ohne eigenen name:" || nein "Endjob abnahme fehlt oder hat einen eigenen name:"
+  # Abo-Token nur im Schritt mit pruefer.sh: nie auf Workflow- oder Job-Ebene, nie in einem anderen Schritt (z. B. stufe1.sh vorbereiten)
+  # Jede Zeile auf Workflow-, Job-ID- oder Job-Schlüssel-Ebene (z. B. ein "env:" nach "steps:") schließt den Schritt ab; ein Token
+  # dort oder in den Zeilen darunter ist ✘. Erlaubt ist das Token nur in einem Schritt, dessen run-Text "bash .github/abnahme/pruefer.sh"
+  # als Befehl enthält (nur Leerraum, "- " oder "run:" davor; Kommentare zählen nicht).
+  x=$(awk '
+    /^[[:space:]]*#/ {next}
+    /^[A-Za-z]/ || /^  [A-Za-z0-9_-]+:/ || /^    [A-Za-z]/ { fl(); s=0; if (/CLAUDE_CODE_OAUTH_TOKEN/) bad++; next }
+    /^      - / { fl(); s=1; schritt=$0 "\n"; next }
+    s { schritt = schritt $0 "\n"; next }
+    /CLAUDE_CODE_OAUTH_TOKEN/ { bad++ }
+    function befehl(t,   n, i, z, v) {
+      n = split(t, z, "\n")
+      for (i = 1; i <= n; i++)
+        if (match(z[i], /bash \.github\/abnahme\/pruefer\.sh/)) { v = substr(z[i], 1, RSTART - 1); if (v ~ /^[ \t]*(- )?(run:[ \t]*([|>][-+]?[ \t]*)?)?$/) return 1 }
+      return 0 }
+    function fl() { if (s && schritt ~ /CLAUDE_CODE_OAUTH_TOKEN/ && !befehl(schritt)) bad++; schritt="" }
+    END { fl(); print bad + 0 }' "$A")
+  [ "$x" = 0 ] && [ "$(grep -cE '^[^#]*secrets\.CLAUDE_CODE_OAUTH_TOKEN' "$A")" = "$na" ] \
+    && ok "Abo-Token nur im Schritt mit pruefer.sh ($na×), nie auf Workflow- oder Job-Ebene" || nein "Abo-Token außerhalb des Schritts mit pruefer.sh oder Zahl der Treffer ≠ $na (Fremd-Treffer: $x)"
+  pruefer_neu
+}
+
+if [ "$FORMAT" = neu ]; then regeln_neu; else regeln_alt; fi
 
 # --- Teil 2: Laufzeit, Token eines PR-Laufs ----------------------------------
 if [ "$F" != 0 ]; then
