@@ -117,6 +117,9 @@ else
   mut "Job-Name als Ausdruck"          $A "  security:\n    needs: stufe1\n" "  security:\n    name: \${{ 'abnahme' }}\n    needs: stufe1\n"
   mut "Abo-Token auf Job-Ebene"        $A "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: \"1\"\n    steps:" "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: \"1\"\n      CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n    steps:"
   mut "Abo-Token im Schritt stufe1.sh vorbereiten" $A "      - run: bash .github/abnahme/stufe1.sh vorbereiten\n" "      - run: bash .github/abnahme/stufe1.sh vorbereiten\n        env:\n          CLAUDE_CODE_OAUTH_TOKEN: \${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}\n"
+  # Runde 4 (K7): Token ohne "secrets." (sonst fiele schon die Zählung auf), damit nur die Ortsprüfung im Angriffstest anschlägt
+  mut "Abo-Token als Job-env nach steps:" $A "\n\n  pruefung:\n    needs:" "\n    env:\n      CLAUDE_CODE_OAUTH_TOKEN: \${{ vars.TOKEN }}\n\n  pruefung:\n    needs:"
+  mut "pruefer.sh nur im Kommentar des Schritts mit Token" $A 'bash .github/abnahme/pruefer.sh \\n            --model "$MODELL"' 'bash .github/abnahme/stufe1.sh # bash .github/abnahme/pruefer.sh \\n            --model "$MODELL"'
   # pruefer.sh setzt die Sperren durch: Argumente unverändert an claude, keine eigenen Rechte, keine andere Ausgabe ins Urteil
   PR=.github/abnahme/pruefer.sh; CL='claude -p --output-format json "$@"'
   mut "pruefer.sh ignoriert Argumente" $PR "$CL" 'claude -p --output-format json'
