@@ -23,10 +23,11 @@
     "operator": {
       "type": "string",
       "title": "Wer bist du?",
-      "description": "justin oder patrick – für Migrations-Sperre, Pushes und Übergaben.",
+      "description": "justin, patrick oder saskia – für Migrations-Sperre, Pushes und Übergaben. saskia meldet über PR und Ticket an die HQ (kein ntfy, kein Slack, nie Merge).",
       "options": [
         "justin",
-        "patrick"
+        "patrick",
+        "saskia"
       ],
       "required": true
     },
@@ -110,10 +111,47 @@
       ],
       "default": "warn"
     },
+    "ruhe_wache": {
+      "type": "string",
+      "title": "Ruhe-Wache (Kostenhinweis nach langer Pause)",
+      "description": "aus | warn. Bei einer Nachricht des Menschen nach mehr als 60 min Pause und über 150k Kontext: ein Hinweis mit Vorschlag /clear, weil der Cache kalt ist. Blockt nie; Meldungen von Unter-Sessions und App-Ereignisse bleiben immer still. warn (Standard) gibt den Hinweis, aus schaltet ihn ab (die Einmal-Marke für hq-wechsel schreibt der Hook trotzdem).",
+      "options": [
+        "aus",
+        "warn"
+      ],
+      "default": "warn"
+    },
     "kritische_pfade": {
       "type": "string",
       "title": "Weitere kritische Pfade",
       "description": "Kommagetrennte ERE auf den Pfad relativ zum Projekt, zusätzlich zu den festen (.sql, migrations/, .github/, hooks/, Prüf-Agenten). Bau-Sessions (rolle=bau) dürfen dort nur mit den Opus-Tests der HQ ändern. Kein Komma innerhalb einer ERE."
+    },
+    "sleep_wache": {
+      "type": "string",
+      "title": "Sleep-Wache",
+      "description": "aus | warn | block. Greift bei sleep ab 30 s und bei Warteschleifen mit sleep im Vordergrund (run_in_background ist frei). Die Meldung verweist auf scripts/warte.sh. warn (Standard) gibt einen Hinweis, block verweigert den Befehl.",
+      "options": [
+        "aus",
+        "warn",
+        "block"
+      ],
+      "default": "warn"
+    },
+    "lese_wache": {
+      "type": "string",
+      "title": "Lese-Wache",
+      "description": "aus | warn | block. Read, Grep und Glob auf .env*, *.pem, id_*, *.key und die Kundendaten-Pfade. warn (Standard) gibt einen Hinweis, block verweigert den Zugriff. Leitplanke: Bash kann sie umgehen.",
+      "options": [
+        "aus",
+        "warn",
+        "block"
+      ],
+      "default": "warn"
+    },
+    "kundendaten_pfade": {
+      "type": "string",
+      "title": "Kundendaten-Pfade",
+      "description": "Kommagetrennt, relativ zum Projekt oder absolut. Die Lese-Wache sperrt jeden Pfad und alles darunter für Read, Grep und Glob."
     }
   },
   "network": {
