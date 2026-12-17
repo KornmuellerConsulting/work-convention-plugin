@@ -67,6 +67,31 @@ DK=$(jq -r '. as $s | [("claude-opus-5-5","claude-sonnet-5-5","claude-haiku-5-5"
   || warn "Compact-Deckel fehlt: größtes autoCompactWindow ${DK:-?} – in $US alle modelSettings.*.autoCompactWindow auf 300000 (docs/belege/MIGRATE-027-p0.md); laufende Sessions erst nach Neustart"
 [ -n "${CLAUDE_PLUGIN_OPTION_OPERATOR:-$(jq -r '.pluginConfigs["work-convention@kornmueller-empire"].options.operator // empty' "$US" 2>/dev/null)}" ] || grep -qsE '^CURRENT_OPERATOR="?(justin|patrick)' "$APP/.env" \
   && ok "Operator gesetzt" || warn "Operator fehlt: claude plugin configure work-convention@kornmueller-empire"
+# Tor-Kosten je Woche (v4 P5, MIGRATE-033): Summe aus ${USAGE_DATEN:-…}/tor-kosten.tsv, je Prüf-Lauf eine Zeile, durch Tab getrennt:
+# ISO-Zeit, Lauf-ID, total_cost_usd, num_turns (beides steht in der Zusammenfassung des Laufs, `gh run view <Lauf-ID>`).
+# Nur Anzeige, zählt weder als Warnung noch als Fehler. Wochen beginnen am Montag (UTC), gezeigt werden die letzten vier.
+TK="${USAGE_DATEN:-${CLAUDE_PLUGIN_DATA:-$HOME/.claude/work-convention}}/tor-kosten.tsv"
+TKW=$(awk -F'\t' -v heute="$(date -u +%Y-%m-%d)" '
+  function tage(d,  y, m, e, yoe, doy, doe) {   # Tage seit 1970-01-01
+    y = substr(d, 1, 4) + 0; m = substr(d, 6, 2) + 0; if (m <= 2) y--
+    e = int(y / 400); yoe = y - e * 400; doy = int((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + substr(d, 9, 2) - 1
+    doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy; return e * 146097 + doe - 719468
+  }
+  function datum(z,  e, doe, yoe, y, doy, mp, d, m) {
+    z += 719468; e = int(z / 146097); doe = z - e * 146097
+    yoe = int((doe - int(doe / 1460) + int(doe / 36524) - int(doe / 146096)) / 365); y = yoe + e * 400
+    doy = doe - (365 * yoe + int(yoe / 4) - int(yoe / 100)); mp = int((5 * doy + 2) / 153)
+    d = doy - int((153 * mp + 2) / 5) + 1; m = mp + (mp < 10 ? 3 : -9); return sprintf("%04d-%02d-%02d", y + (m <= 2), m, d)
+  }
+  BEGIN { h = tage(heute); mo = h - ((h + 3) % 7) }
+  $1 ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ && $3 ~ /^[0-9]+(\.[0-9]+)?$/ {
+    z = tage($1); if (z > mo + 6) next
+    w = (z >= mo) ? 0 : int((mo - z + 6) / 7); if (w > 3) next
+    k[w] += $3; t[w] += $4; n[w]++
+  }
+  END { for (w = 0; w <= 3; w++) if (n[w]) printf "  ℹ️  Tor-Kosten Woche ab %s: %.2f USD, Läufe %d, Turns %d\n", datum(mo - 7 * w), k[w], n[w], t[w] }' "$TK" 2>/dev/null)
+if [ -n "$TKW" ]; then echo "$TKW"
+else echo "  ℹ️  Tor-Kosten: keine Daten in $TK (je Prüf-Lauf eine Zeile: ISO-Zeit, Lauf-ID, total_cost_usd, num_turns, durch Tab getrennt; die Werte stehen in der Zusammenfassung des Laufs)"; fi
 
 # wc-gh-Einträge (Session-Tokens je Besitzer): nur Länge und Präfix prüfen, nie den Wert ausgeben (Vorfall 13.12.2026)
 wcgh_konten() { security dump-keychain 2>/dev/null | awk '/^keychain:/{s="";a=""} /"svce"<blob>="wc-gh"/{s=1}

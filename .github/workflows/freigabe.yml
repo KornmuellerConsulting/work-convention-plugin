@@ -1,0 +1,74 @@
+# Freigabe und Endjob des Merge-Tors (v4 P5, MIGRATE-033). Der Pflicht-Check im Ruleset heißt weiter "abnahme"
+# (integration_id 15368) und kommt vom Endjob "abnahme" dieser Datei.
+# Warum eine eigene Datei: Der Job "freigabe" wartet auf den Klick des Menschen. Läge er in abnahme.yml, hielte er die
+# Gruppe dieses Workflows besetzt und blockierte jeden neuen Prüf-Lauf. Hier gilt eine eigene Gruppe je PR mit Abbruch:
+# Ein neuer Push ersetzt eine wartende Freigabe (sie verfällt, der Klick muss neu kommen). Die Prüf-Jobs in abnahme.yml
+# werden dadurch nie abgebrochen.
+# Ablauf: "warten" liest das Urteil des Prüf-Laufs für denselben Head aus der Actions-API (abnahme.yml, urteil.sh);
+# "freigabe" wartet nur bei nötiger Freigabe im Environment "freigabe" auf den Menschen; "abnahme" entscheidet und
+# schlägt im Zweifel fehl.
+# Sicherheit: Auslöser nur pull_request_target (Datei aus main, nie aus dem PR). Kein Head-Checkout, kein Abo-Token,
+# kein Geheimnis außer dem Workflow-Token (nur lesend). Ein PR-Lauf kann den Check "abnahme" nicht selbst setzen.
+name: freigabe
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+permissions: {}
+concurrency:
+  group: freigabe-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+env:
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  warten:
+    # Anzeigename "urteil" mit Absicht: Stufe 1 (stufe1.sh) wartet auf alle Check-Runs des Heads außer den Tor-Jobs
+    # (stufe1, security, pruefung, urteil, freigabe, abnahme). Ein Job "warten" liefe stundenlang und ließe Stufe 1
+    # in sein Zeitlimit laufen (Deadlock). Unter dem Namen "urteil" bleibt er für Stufe 1 unsichtbar.
+    name: urteil
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 240   # deckt Warten hinter einem laufenden Prüf-Lauf und dessen Zeitlimits (bis 35 + 60 + 60 min)
+    permissions: { actions: read, contents: read }
+    outputs:
+      bestanden: ${{ steps.u.outputs.bestanden }}
+      freigabe: ${{ steps.u.outputs.freigabe }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, Basis (main)
+        with: { persist-credentials: false }
+      - id: u
+        run: bash .github/abnahme/urteil-lesen.sh
+
+  freigabe:
+    needs: warten
+    if: needs.warten.outputs.bestanden == 'true' && needs.warten.outputs.freigabe == 'true'
+    runs-on: ubuntu-latest
+    environment: freigabe
+    permissions: { contents: read }
+    steps:
+      - name: Freigabe-Environment muss Pflicht-Prüfer haben
+        run: |
+          R=$(gh api "repos/$REPO/environments/freigabe" --jq '[.protection_rules[]? | select(.type=="required_reviewers")] | length')
+          [ "${R:-0}" -ge 1 ] || { echo "::error::Environment 'freigabe' ohne Pflicht-Prüfer – Freigabe ungültig."; exit 1; }
+          echo "Freigabe durch den Menschen erteilt."
+
+  abnahme:
+    needs: [warten, freigabe]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Tor
+        env:
+          W_RESULT: ${{ needs.warten.result }}
+          BESTANDEN: ${{ needs.warten.outputs.bestanden }}
+          FREIGABE: ${{ needs.warten.outputs.freigabe }}
+          F_RESULT: ${{ needs.freigabe.result }}
+        run: |
+          echo "urteil-gelesen=$W_RESULT bestanden=$BESTANDEN freigabe_noetig=$FREIGABE freigabe=$F_RESULT"
+          [ "$W_RESULT" = success ] && [ "$BESTANDEN" = true ] || { echo "::error::Abnahme nicht bestanden."; exit 1; }
+          if [ "$FREIGABE" = true ] && [ "$F_RESULT" != success ]; then echo "::error::Freigabe des Menschen fehlt."; exit 1; fi
+          echo "Abnahme bestanden."
