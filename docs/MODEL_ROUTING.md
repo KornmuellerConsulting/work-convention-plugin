@@ -70,7 +70,7 @@ Kritisch (ERE auf den Pfad relativ zum Projekt): `\.sql$`, `(^|/)migrations?/`, 
 
 ### Kanarien-Protokoll für Sonnet
 
-Es gibt **keinen Opus-Schattenprüfer** mehr (v4 P5): Das Merge-Tor mit seinen Opus-Prüfern prüft jedes Ticket ohnehin unabhängig, ein zweiter Prüfer vor der Übernahme entfällt. Gemessen wird stattdessen am Tor selbst. Über die ersten **15** Sonnet-Tickets zählt die HQ je Ticket in HQ.md, wie viele **rote Tor-Runden** es gab (Läufe des Merge-Tors mit rotem `abnahme`; ein Abbruch durch Rate-Limit oder Zeitlimit und seine automatische Wiederholung zählen nicht; bei einem Sammel-PR zählt eine rote Runde für jedes Ticket, das der Befund betrifft) und dazu:
+Es gibt **keinen Opus-Schattenprüfer** mehr (v4 P5): Das Merge-Tor mit seinen Opus-Prüfern prüft jedes Ticket ohnehin unabhängig, ein zweiter Prüfer vor der Übernahme entfällt. Gemessen wird stattdessen am Tor selbst. Über die ersten **15** Sonnet-Tickets zählt die HQ je Ticket in HQ.md, wie viele **rote Tor-Runden** es gab (Läufe des Merge-Tors mit rotem `abnahme`; ein Abbruch durch Rate-Limit oder Zeitlimit und seine automatische Wiederholung zählen nicht; bei einem Sammel-PR zählt eine rote Runde für jedes Ticket, das der Befund betrifft) und dazu: Bis v4 galt (entfällt): Die ersten **5** Sonnet-Tickets prüft vor der Übernahme zusätzlich ein **frischer Opus-Schattenprüfer**.
 
 | Größe | Beobachtung | Schwelle über die ersten 15 Tickets (HQ, 15.12.) |
 |---|---|---|
