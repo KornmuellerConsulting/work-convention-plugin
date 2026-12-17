@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# guards.sh bash|edit — PreToolUse-Wachen (v3.0). Blocken mit exit 2, schweigen sonst.
+# guards.sh bash|edit|lesen — PreToolUse-Wachen (v3.0; lesen = Lese-Wache für Read/Grep/Glob, v4 P3). Blocken mit exit 2, schweigen sonst.
 # hooks.json setzt onFailure "block": Absturz oder Timeout lässt nichts durch.
 set -uo pipefail
 MODUS="${1:-bash}"; IN=$(cat 2>/dev/null)
@@ -99,6 +99,84 @@ pfad_wache_bash() {   # Leitplanke, keine Garantie: schreibender Zugriff auf Opu
   return 0
 }
 
+# --- Sleep-Wache (v4 P3, MIGRATE-031) ------------------------------------------------------------------------
+# sleep ab 30 s und Warteschleifen mit sleep im Vordergrund hängen die Session und füllen den Kontext. run_in_background ist frei.
+# Schalter sleep_wache = aus|warn|block (Standard warn). Die Meldung verweist auf scripts/warte.sh.
+SW="${CLAUDE_PLUGIN_OPTION_SLEEP_WACHE:-warn}"; case "$SW" in aus|warn|block) ;; *) SW=warn ;; esac
+hinweis() {   # $1 = Text; Schalter $2: block → Exit 2, warn → JSON-Hinweis an Claude
+  if [ "$2" = block ]; then block "$1"; fi
+  jq -nc --arg c "⚠️ $1" '{hookSpecificOutput:{hookEventName:"PreToolUse",additionalContext:$c}}'
+}
+sleep_wache() {
+  [ "$SW" = aus ] && return 0
+  [ "$(j .tool_input.run_in_background)" = true ] && return 0
+  local sl='(^|[^[:alnum:]_./-])sleep[[:space:]]+' max schleife=0 variabel=0 warum=""
+  grep -qE "$sl" <<<"$CMD" || return 0
+  max=$(grep -oE "${sl}[0-9]+(\.[0-9]+)?[smhd]?" <<<"$CMD" | awk '{ z = $NF; n = z + 0; u = substr(z, length(z)); if (u == "m") n *= 60; else if (u == "h") n *= 3600; else if (u == "d") n *= 86400; if (n > m) m = n } END { print m + 0 }')
+  grep -qE "${sl}[^0-9[:space:]]" <<<"$CMD" && variabel=1
+  grep -qE '(^|[^[:alnum:]_./-])(while|until|for)[[:space:]]' <<<"$CMD" && schleife=1
+  if [ "${max%.*}" -ge 30 ]; then warum="sleep ${max%.*} s im Vordergrund"
+  elif [ "$schleife" = 1 ] && { [ "${max%.*}" -ge 2 ] || [ "$variabel" = 1 ]; }; then warum="Warteschleife mit sleep im Vordergrund"
+  else return 0; fi
+  hinweis "$warum: die Session hängt, bis der Befehl endet, und jede Runde kostet Kontext. Auf CI warten: bash \"\${CLAUDE_PLUGIN_ROOT:-<plugin>}/scripts/warte.sh\" pr <nr> | run <id> [--timeout <s>] (kein Modell dazwischen, Timeout ist nie Erfolg); sonst den Befehl mit run_in_background starten. (sleep_wache=$SW)" "$SW"
+}
+
+# --- Lese-Wache (v4 P3, MIGRATE-031): Read, Grep, Glob ------------------------------------------------------
+# Sperrt .env*, *.pem, id_*, *.key und die Pfade aus kundendaten_pfade (kommagetrennt, relativ zum Projekt oder absolut; ein
+# Pfad deckt sich selbst und alles darunter). Geprüft: file_path (Read), path und glob (Grep), path und pattern (Glob).
+# Ausdrücklich eine Leitplanke: Bash kann sie umgehen. Schalter lese_wache = aus|warn|block (Standard warn).
+LW="${CLAUDE_PLUGIN_OPTION_LESE_WACHE:-warn}"; case "$LW" in aus|warn|block) ;; *) LW=warn ;; esac
+pfad_norm() {   # absolut machen (relativ zu $2), ./ ../ // auflösen, Backslashes zu /
+  local p="${1//\\//}"; case "$p" in /*|[A-Za-z]:/*) ;; *) p="${2%/}/$p" ;; esac
+  command -v cygpath >/dev/null 2>&1 && p=$(cygpath -m -- "$p" 2>/dev/null || printf '%s' "$p")   # Windows: C:\… und /tmp/… auf eine Form bringen
+  printf '%s' "$p" | awk -F/ '{ n = 0; for (i = 1; i <= NF; i++) { if ($i == "" || $i == ".") continue; if ($i == "..") { if (n > 0) n--; continue } s[++n] = $i }
+    r = ""; for (i = 1; i <= n; i++) r = r "/" s[i]; print (r == "" ? "/" : r) }'
+}
+pfad_phys() {   # wie pfad_norm, aber mit aufgelösten Symlinks des vorhandenen Ordnerteils (sonst unverändert)
+  local d; d=$(cd "$(dirname "$1")" 2>/dev/null && pwd -P) && [ -n "$d" ] && { printf '%s/%s' "${d%/}" "$(basename "$1")"; return 0; }
+  printf '%s' "$1"
+}
+lese_geheimname() {   # $1 = Pfad oder Muster, $2 = muster|pfad
+  local b="${1##*/}"
+  case "$b" in .env*|*.pem|*.key|id_*) return 0 ;; esac
+  [ "$2" = muster ] && grep -qE '^\.env|(\.|[{,])(pem|key)([^[:alnum:]_]|$)|^id_' <<<"$b" && return 0
+  return 1
+}
+lese_kundendaten() {   # $1 = absoluter, normierter Pfad
+  local c="$1" cp k kp; cp=$(pfad_phys "$c")
+  while IFS= read -r k; do
+    k=$(printf '%s' "$k" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'); [ -n "$k" ] || continue
+    k=$(pfad_norm "$k" "$P"); [ "$k" != / ] || continue; kp=$(pfad_phys "$k")
+    case "$c" in "$k"|"$k"/*|"$kp"|"$kp"/*) return 0 ;; esac
+    case "$cp" in "$k"|"$k"/*|"$kp"|"$kp"/*) return 0 ;; esac
+  done <<<"$(printf '%s' "${CLAUDE_PLUGIN_OPTION_KUNDENDATEN_PFADE:-}" | tr ',' '\n')"
+  return 1
+}
+lese_wache() {
+  [ "$LW" = aus ] && return 0
+  local cw base v f treffer="" pre
+  cw=$(j .cwd); [ -n "$cw" ] || cw="$P"
+  base=$(j .tool_input.path); if [ -n "$base" ]; then base=$(pfad_norm "$base" "$cw"); else base=$(pfad_norm "$cw" "$cw"); fi
+  for f in file_path path; do
+    v=$(j ".tool_input.$f"); [ -n "$v" ] || continue
+    if lese_geheimname "$v" pfad || lese_kundendaten "$(pfad_norm "$v" "$cw")"; then treffer="$v"; break; fi
+  done
+  if [ -z "$treffer" ]; then
+    for f in pattern glob; do
+      v=$(j ".tool_input.$f"); [ -n "$v" ] || continue
+      if lese_geheimname "$v" muster; then treffer="$v"; break; fi
+      [ "$f" = pattern ] && [ "$(j .tool_name)" = Glob ] || continue
+      pre="${v%%[*?[{]*}"   # fester Ordnerteil vor dem ersten Platzhalter
+      case "$pre" in */*) pre="${pre%/*}" ;; *) pre="" ;; esac
+      if [ -n "$pre" ] && lese_kundendaten "$(pfad_norm "$pre" "$base")"; then treffer="$v"; break; fi
+    done
+  fi
+  [ -n "$treffer" ] || return 0
+  hinweis "Lese-Wache: »$treffer« ist eine Zugangs-/Schlüsseldatei (.env*, *.pem, id_*, *.key) oder liegt in den Kundendaten-Pfaden. Geheimnisse und Kundendaten nicht in den Kontext lesen; Werte per \$VAR nutzen, nur Namen und Aufbau besprechen. (lese_wache=$LW; Leitplanke, Bash kann sie umgehen)" "$LW"
+}
+
+if [ "$MODUS" = lesen ]; then lese_wache; exit 0; fi
+
 if [ "$MODUS" = edit ]; then
   F=$(j .tool_input.file_path); [ -n "$F" ] || exit 0
   rolle_laden
@@ -128,7 +206,7 @@ if [ "$MODUS" = edit ]; then
 fi
 
 CMD=$(j .tool_input.command); [ -n "$CMD" ] || exit 0
-rolle_laden; rollen_wache; pfad_wache_bash
+rolle_laden; rollen_wache; pfad_wache_bash; sleep_wache
 # 1. Eskalation: ab 4 Fehlern in Folge erst den Solver-Subagent
 SID=$(j .session_id); case "$SID" in ''|*[!A-Za-z0-9_-]*) SID=ohne-id ;; esac   # Zähler je Session, nicht je Projekt
 N=$(cat "$S/eskalation/$SID.zaehler" 2>/dev/null); case "$N" in ''|*[!0-9]*) N=0 ;; esac

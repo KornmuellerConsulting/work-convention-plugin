@@ -11,6 +11,8 @@ SID=$(jq -r '.session_id // empty' <<<"$IN" 2>/dev/null); case "$SID" in ''|*[!A
 C="$E/$SID.zaehler"
 FEHLER=$(jq -r 'if .hook_event_name == "PostToolUseFailure" or .tool_response.is_error == true or .tool_response.interrupted == true
   or ((.tool_response.exit_code // 0) | tostring) != "0" then 1 else 0 end' <<<"$IN" 2>/dev/null)
+# Ablehnung durch eine PreToolUse-Wache (guards.sh, Exit 2) ist kein Fehlschlag des Befehls: Zähler unverändert (v4 P3)
+[ "$(jq -r 'if .hook_event_name == "PostToolUseFailure" and ((.error // "") | test("^(Hook )?PreToolUse")) then 1 else 0 end' <<<"$IN" 2>/dev/null)" = 1 ] && exit 0
 if [ "$FEHLER" != 1 ]; then
   { [ -f "$C" ] || [ -L "$C" ]; } && rm -f "$C" "$E/$SID.3fail" "$E/$SID.solver"   # rm entfernt nur den Link, nie das Ziel
   exit 0
