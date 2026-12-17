@@ -65,7 +65,7 @@ DK=$(jq -r '. as $s | [("claude-opus-5-5","claude-sonnet-5-5","claude-haiku-5-5"
   + [($s.modelSettings // {}) | .[] | .autoCompactWindow // empty] | map(numbers) | max' "$US" 2>/dev/null)
 [[ "$DK" =~ ^[0-9]+$ ]] && [ "$DK" -le 300000 ] && ok "Compact-Deckel ≤ 300k (größtes Fenster $DK)" \
   || warn "Compact-Deckel fehlt: größtes autoCompactWindow ${DK:-?} – in $US alle modelSettings.*.autoCompactWindow auf 300000 (docs/belege/MIGRATE-027-p0.md); laufende Sessions erst nach Neustart"
-[ -n "${CLAUDE_PLUGIN_OPTION_OPERATOR:-$(jq -r '.pluginConfigs["work-convention@kornmueller-empire"].options.operator // empty' "$US" 2>/dev/null)}" ] || grep -qsE '^CURRENT_OPERATOR="?(justin|patrick)' "$APP/.env" \
+[ -n "${CLAUDE_PLUGIN_OPTION_OPERATOR:-$(jq -r '.pluginConfigs["work-convention@kornmueller-empire"].options.operator // empty' "$US" 2>/dev/null)}" ] || grep -qsE '^CURRENT_OPERATOR="?(justin|patrick|saskia)' "$APP/.env" \
   && ok "Operator gesetzt" || warn "Operator fehlt: claude plugin configure work-convention@kornmueller-empire"
 # Tor-Kosten je Woche (v4 P5, MIGRATE-033): Summe aus ${USAGE_DATEN:-…}/tor-kosten.tsv, je Prüf-Lauf eine Zeile, durch Tab getrennt:
 # ISO-Zeit, Lauf-ID, total_cost_usd, num_turns (beides steht in der Zusammenfassung des Laufs, `gh run view <Lauf-ID>`).

@@ -19,6 +19,7 @@ Du bist im **Debugger-Modus**. Auftrag: Root-Cause finden, nicht fixen.
 3. **Bisect:** Git-Bisect, Binärsuche im Commit-Verlauf
 4. **Trace:** Stack-Traces, Logs, State
 5. **Root-Cause-Hypothese:** klar formuliert mit Evidence
+6. **Rot vor Grün:** Der Repro ist als Test rot belegt, damit der Fix später rot und grün zeigen kann; ein `fix(...)`-PR ohne Rot-Beleg geht zurück (Ausnahme: reine Text- oder Doku-Fixes).
 
 ## Output
 

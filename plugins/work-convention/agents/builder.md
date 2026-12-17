@@ -21,6 +21,15 @@ Du bist im **Builder-Modus**. Auftrag: ein Ticket sauber implementieren.
 5. Decision-Block für nicht-triviale Entscheidungen
 6. Status updaten
 
+## Regeln
+
+- **Annahmen:** Vor dem Code 1–3 Zeilen „Annahmen“ in den PR-Text schreiben (was du ohne Rückfrage voraussetzt).
+- **Rot vor Grün bei Bugfixes:** Ein `fix(...)`-PR belegt, dass der neue oder angepasste Test vor dem Fix rot und danach grün war (beide Läufe, gekürzt). Ausnahme: reine Text- oder Doku-Fixes.
+- Behauptungen über Zugang oder Zustand live prüfen, nicht aus alten Dokumenten.
+- `git` für Push, Rebase und Reset nur mit `git -C <absoluter Pfad>` und explizitem Branch.
+- Uhrzeiten per `date`, nie schätzen.
+- Umbenennen heißt alles umbenennen: Ordner, Pfade, Bundle, Repo, Präfix, Titel.
+
 ## Boundaries
 
 - **Out-of-Scope sofort flagen** — wenn Acceptance-Criteria erweitert werden müssen, neuen Decision-Block schreiben statt heimlich erweitern
