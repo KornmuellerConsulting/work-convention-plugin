@@ -6,7 +6,7 @@
 # Optionen: --behalte <Teil-der-Plugin-ID>   dieses Plugin zusätzlich an lassen (mehrfach möglich)
 #
 # Was --anwenden tut (nur Dateien des Projekts, nie den Nutzerbereich ~/.claude/settings.json):
-#   1. Plugins: jedes aktive Plugin außer work-convention und LSP-Plugins wird mit `claude plugin disable <id> --scope project`
+#   1. Plugins: jedes aktive Plugin außer work-convention, LSP-Plugins und eingebauten (@builtin) wird mit `claude plugin disable <id> --scope project`
 #      für dieses Projekt abgeschaltet (schreibt .claude/settings.json). `--scope local`-Einstellungen bleiben unberührt.
 #   2. Büro-Connectoren (Mail, Kalender, Drive, Slack, ClickUp, Microsoft 365) kommen über `deniedMcpServers` in
 #      .claude/settings.local.json heraus (belegt: docs/belege/MIGRATE-027-p0.md, Frage 5).
@@ -32,6 +32,8 @@ S_PROJ="$P/.claude/settings.json"; S_LOKAL="$P/.claude/settings.local.json"
 DATEN="${CLAUDE_PLUGIN_DATA:-$HOME/.claude/work-convention}/startlast"
 hash256() { if command -v shasum >/dev/null; then shasum -a 256; elif command -v sha256sum >/dev/null; then sha256sum; else cksum; fi | cut -c1-16; }
 SICH="$DATEN/$(printf '%s' "$P" | hash256)"
+NUTZER="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"   # Nutzerbereich: wird nie geschrieben, nur zur Absicherung verglichen
+summe() { if [ -f "$1" ]; then hash256 < "$1"; else echo fehlt; fi; }
 # Büro-Connectoren (Namen der claude.ai-Connectoren); weitere Einträge für nicht vorhandene Server sind wirkungslos
 BUERO=("claude.ai Gmail" "claude.ai Google Calendar" "claude.ai Google Drive" "claude.ai Slack" "claude.ai ClickUp" "claude.ai Microsoft 365")
 
@@ -55,8 +57,8 @@ fi
 PLUGINS=()
 if command -v claude >/dev/null; then
   while IFS= read -r id; do
-    [ -n "$id" ] || continue
-    case "$id" in work-convention@*) continue ;; esac
+    id=${id%$'\r'}; [ -n "$id" ] || continue   # CRLF-Ausgabe (jq unter Windows) abschneiden
+    case "$id" in work-convention@*|*@builtin) continue ;; esac   # @builtin nie anfassen: `disable --scope project` schreibt dort in den Nutzerbereich
     [[ "$id" =~ (^|-)lsp(@|-) ]] && continue
     b=""; for k in "${BEHALTE[@]+"${BEHALTE[@]}"}"; do case "$id" in *"$k"*) b=1 ;; esac; done
     [ -z "$b" ] || continue
@@ -88,8 +90,18 @@ if [ ! -d "$SICH" ]; then
   done
   echo "💾 Sicherung: $SICH"
 fi
+NUTZER_KOPIE=$(mktemp "${TMPDIR:-/tmp}/startlast-nutzer.XXXXXX") || { echo "❌ keine Temp-Datei für die Absicherung des Nutzerbereichs" >&2; exit 1; }
+trap 'rm -f "$NUTZER_KOPIE"' EXIT
 for id in "${PLUGINS[@]+"${PLUGINS[@]}"}"; do
-  claude plugin disable "$id" --scope project >/dev/null 2>&1 && echo "  ✅ $id für dieses Projekt abgeschaltet" || echo "  ⚠️  $id: claude plugin disable fehlgeschlagen" >&2
+  # Absicherung: `claude plugin disable … --scope project` darf den Nutzerbereich nie ändern (belegt: bei @builtin-Plugins tut es das,
+  # CLI 2.1.332). Prüfsumme vorher/nachher; geändert → alten Inhalt zurückschreiben und das Plugin überspringen.
+  vorher=$(summe "$NUTZER"); [ -f "$NUTZER" ] && cp "$NUTZER" "$NUTZER_KOPIE"
+  rc=0; claude plugin disable "$id" --scope project >/dev/null 2>&1 || rc=$?
+  if [ "$(summe "$NUTZER")" != "$vorher" ]; then
+    if [ "$vorher" = fehlt ]; then rm -f "$NUTZER"; else cp "$NUTZER_KOPIE" "$NUTZER"; fi
+    echo "  ⚠️  $id: schreibt in den Nutzerbereich, übersprungen" >&2
+  elif [ "$rc" -eq 0 ]; then echo "  ✅ $id für dieses Projekt abgeschaltet"
+  else echo "  ⚠️  $id: claude plugin disable fehlgeschlagen" >&2; fi
 done
 if [ "${FEHLEN:-0}" -gt 0 ]; then
   mkdir -p "$P/.claude"; [ -f "$S_LOKAL" ] || echo '{}' > "$S_LOKAL"

@@ -17,7 +17,8 @@ if [ "${ABGEBROCHEN:-nein}" = ja ]; then
     echo "## Abnahme: ABGEBROCHEN (kein Urteil)"
     echo "Klasse: ${KLASSE:-?}"
     echo "- Ein Prüfer ist nach einer Wiederholung am Rate-Limit oder Zeitlimit gescheitert. Es gibt weder ein Bestanden noch ein Nicht-bestanden."
-    echo "- Der Check bleibt nicht grün, bis der Prüf-Lauf wiederholt wurde (Re-run der Jobs von abnahme.yml)."
+    echo "- Der Check abnahme kommt aus freigabe.yml, nicht aus diesem Workflow: Ein Re-run nur von abnahme.yml macht ihn nicht grün."
+    echo "- Wiederholen: ein neuer Push (beide Workflows laufen neu) oder beide Läufe neu starten (abnahme.yml und freigabe.yml, je Re-run all jobs; freigabe.yml wartet auf den neuen Prüf-Lauf)."
   } >> "$SUM"
   echo "bestanden=false freigabe=false abgebrochen=true"
   exit 0

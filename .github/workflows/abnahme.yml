@@ -40,6 +40,7 @@ jobs:
       turns: ${{ steps.s1.outputs.turns }}
       sec_turns: ${{ steps.s1.outputs.sec_turns }}
       minuten: ${{ steps.s1.outputs.minuten }}
+      pruefzeit: ${{ steps.s1.outputs.pruefzeit }}
       security: ${{ steps.s1.outputs.security }}
       scharf: ${{ steps.s1.outputs.scharf }}
     steps:
@@ -70,6 +71,7 @@ jobs:
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           TURNS: ${{ needs.stufe1.outputs.sec_turns }}
+          PRUEFER_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}   # Sekunden je Versuch, klar unter timeout-minutes (stufe1.sh)
           PROMPT: |
             Du bist der Security-Prüfer für PR #${{ github.event.pull_request.number }} (Head ${{ github.event.pull_request.head.sha }}).
             Arbeitsauftrag: Datei plugins/work-convention/agents/security-reviewer.md (Abschnitte "Was prüfen" und "Harte Regeln").
@@ -109,6 +111,7 @@ jobs:
           MODELL: ${{ needs.stufe1.outputs.modell }}
           DENK: ${{ needs.stufe1.outputs.denk }}
           TURNS: ${{ needs.stufe1.outputs.turns }}
+          PRUEFER_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}   # Sekunden je Versuch, klar unter timeout-minutes (stufe1.sh)
           PROMPT: |
             Du bist die unabhängige Abnahme für PR #${{ github.event.pull_request.number }} (Head ${{ github.event.pull_request.head.sha }}), Pfadklasse ${{ needs.stufe1.outputs.klasse }}.
             Arbeitsauftrag: Datei plugins/work-convention/agents/abnahme.md (Prüfschritte 1, 2, 4, 5, 6, 7).

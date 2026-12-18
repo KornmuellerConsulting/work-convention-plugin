@@ -31,9 +31,16 @@ RUNNER='plugins/work-convention/hooks/tests/test-runner.sh'
 opus_liste() { git -c core.quotePath=false ls-tree -r --name-only "$1" 2>/dev/null | grep -E "$OPUS_RE" || true; }
 blob() { git ls-tree "$1" -- "$2" 2>/dev/null | awk '{print $3}' || true; }   # ohne rev:pfad (MSYS/Windows mangelt den Doppelpunkt)
 
+runner_rest() {   # $1 Basis, $2 Head, $3 Tags → Zeilen der Basis, die der Head aus test-runner.sh entfernt/ändert, der Tag-Stand aber NICHT ebenso
+  local basis=$1 head=$2 tags=$3 t erl; erl=$(mktemp) || { echo "mktemp fehlgeschlagen"; return; }
+  for t in $tags; do git diff -U0 --no-ext-diff --no-textconv "$basis" "refs/tags/$t" -- "$RUNNER" | awk '/^@@/{h=1; next} h && /^-/' >> "$erl"; done
+  git diff -U0 --no-ext-diff --no-textconv "$basis" "$head" -- "$RUNNER" | awk '/^@@/{h=1; next} h && /^-/' | grep -Fxv -f "$erl" || true
+  rm -f "$erl"
+}
+
 # $1 Basis, $2 Head, $3 Tickets (Leerzeichen) → ein Befund je Zeile auf stdout, leer = in Ordnung
 opus_befunde() {
-  local basis=$1 head=$2 tickets=$3 t tags="" p h b bt soll del
+  local basis=$1 head=$2 tickets=$3 t tags="" p h b bt soll del rest
   for t in $tickets; do
     if git rev-parse -q --verify "refs/tags/opus-tests/$t^{commit}" >/dev/null 2>&1; then tags="$tags opus-tests/$t"; fi
   done
@@ -53,7 +60,10 @@ opus_befunde() {
   done
   if [ -n "$(blob "$head" "$RUNNER")" ] && [ -n "$(blob "$basis" "$RUNNER")" ]; then   # alte Blöcke im Runner bleiben
     del=$(git diff --numstat "$basis" "$head" -- "$RUNNER" | awk '{print $2}')
-    if [ -n "$del" ] && [ "$del" != 0 ]; then echo "$RUNNER: Zeilen früherer Blöcke gegenüber der Basis geändert oder entfernt"; fi
+    if [ -n "$del" ] && [ "$del" != 0 ]; then   # nur Zeilen, die auch der Tag-Stand gegenüber der Basis so entfernt, sind erlaubt
+      rest=$(runner_rest "$basis" "$head" "$tags")
+      if [ -n "$rest" ]; then echo "$RUNNER: Zeilen früherer Blöcke gegenüber der Basis geändert oder entfernt (nicht im Tag-Stand opus-tests/<Ticket>)"; fi
+    fi
   fi
 }
 

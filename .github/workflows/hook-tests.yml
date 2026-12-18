@@ -78,6 +78,9 @@ jobs:
       - name: Beschreibungsbudget und Vorlage (v4 P2, gemessene Werte im Log)
         run: bash plugins/work-convention/hooks/tests/test-beschreibungen.sh
 
+      - name: Startlast ohne Nutzerbereich, Runner-Regel mit Tag-Stand (Runde 6)
+        run: bash plugins/work-convention/hooks/tests/test-runde6.sh
+
       - name: Übergangsmodul (Merge-Wache aus v2.10.4)
         run: bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh
 
