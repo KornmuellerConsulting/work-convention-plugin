@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # hq-stand.sh [<pfad zu HQ.md>] — MIGRATE-032 (v4 P4). Läuft im HQ-Worktree (cwd) und schreibt den maschinellen Teil von HQ.md:
 # zwischen den Zeilen „<!-- hq-stand:anfang -->“ und „<!-- hq-stand:ende -->“ je offenem PR eine Zeile (Nummer, Head-SHA, Draft/Ready,
-# Datum des letzten Commits = letzter Push, Datum des letzten Kommentars) und je Herzschlag (herzschlag.sh) eine Zeile mit
+# Datum der letzten Änderung (updatedAt; die Commit-Liste je PR sprengt die GraphQL-Grenze), Datum des letzten Kommentars) und je Herzschlag (herzschlag.sh) eine Zeile mit
 # ID, Name, Stand und Wartet-auf. Fehlt der Block, wird er ans Ende angehängt. Alles außerhalb bleibt byte-gleich.
 # Kein Modell schreibt diesen Teil von Hand. Keine Laufzeit-Uhrzeit im Text: ein zweiter Lauf ohne neue Daten ändert nichts.
 # Scheitert gh (oder sonst etwas), bleibt HQ.md unangetastet (Exit ≠ 0): erst alles sammeln, dann in einem Zug ersetzen (mv).
@@ -22,12 +22,12 @@ elif [ "$ZEILEN" = 1 ] && [ "$ENDEN" = 1 ] && [ "$(grep -nxF -e "$A" "$HQ" | hea
 else fehler "Marker in $HQ nicht eindeutig ($ZEILEN× Anfang, $ENDEN× Ende, Anfang muss vor Ende stehen), nichts geschrieben"; fi
 
 # --- sammeln (nichts wird geschrieben, bevor alles da ist) ---
-PRS=$(gh pr list --state open --limit 100 --json number,title,isDraft,headRefOid,headRefName,commits,comments) || fehler "gh pr list scheiterte"
+PRS=$(gh pr list --state open --limit 100 --json number,title,isDraft,headRefOid,headRefName,updatedAt,comments) || fehler "gh pr list scheiterte"
 jq -e 'type == "array"' <<<"$PRS" >/dev/null 2>&1 || fehler "gh lieferte keine PR-Liste"
 PRZ=$(jq -r 'def z($n): tostring | gsub("[[:cntrl:]]"; " ") | gsub("<"; "‹") | gsub(">"; "›") | .[0:$n];
   def tag: if . == null then "–" else .[0:10] end;
   sort_by(.number)[] | "- PR #\(.number | z(10)) \((.headRefOid // "") | z(40) | .[0:12]) \(if .isDraft then "Draft" else "Ready" end)"
-    + " · Push \(([.commits[]?.committedDate // empty] | max) | tag) · Kommentar \(([.comments[]?.createdAt // empty] | max) | tag)"
+    + " · geändert \(.updatedAt | tag) · Kommentar \(([.comments[]?.createdAt // empty] | max) | tag)"
     + " · \((.title // "") | z(80)) (\((.headRefName // "") | z(60)))"' <<<"$PRS") || fehler "PR-Liste nicht lesbar"
 [ -n "$PRZ" ] || PRZ="- keine offenen PRs"
 
@@ -46,7 +46,7 @@ if [ -n "$GC" ]; then
   fi
 fi
 [ -n "$HBZ" ] || HBZ="- keine Herzschlag-Meldungen"
-BLOCK=$(printf '%s\n%s\n%s\n%s\n%s\n' "Maschinenteil (hq-stand.sh, nicht von Hand ändern)" "Offene PRs (Push = letzter Commit):" "$PRZ" "Unter-Sessions (Herzschlag):" "$HBZ")
+BLOCK=$(printf '%s\n%s\n%s\n%s\n%s\n' "Maschinenteil (hq-stand.sh, nicht von Hand ändern)" "Offene PRs (geändert = letzte Änderung laut GitHub):" "$PRZ" "Unter-Sessions (Herzschlag):" "$HBZ")
 
 # --- in einem Zug schreiben: Temp-Datei neben HQ.md, dann mv; bei jedem Fehler bleibt HQ.md, wie sie war ---
 TMPF=$(mktemp "$(dirname "$HQ")/.HQ.md.XXXXXX") || fehler "keine Temp-Datei neben HQ.md"
