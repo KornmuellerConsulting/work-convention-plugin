@@ -49,8 +49,14 @@ OPUS_RE='^(plugins/work-convention/hooks/tests/test-[^/]*-opus\.sh|\.opus-tests/
 RUNNER='plugins/work-convention/hooks/tests/test-runner.sh'
 opus_liste() { git -c core.quotePath=false ls-tree -r --name-only "$1" 2>/dev/null | grep -E "$OPUS_RE" || true; }
 blob() { git ls-tree "$1" -- "$2" 2>/dev/null | awk '{print $3}' || true; }   # ohne rev:pfad (MSYS/Windows mangelt den Doppelpunkt)
+runner_rest() {   # $1 Basis, $2 Head, $3 Tags → Zeilen der Basis, die der Head aus test-runner.sh entfernt/ändert, der Tag-Stand aber NICHT ebenso
+  local basis=$1 head=$2 tags=$3 t erl; erl=$(mktemp) || { echo "mktemp fehlgeschlagen"; return; }
+  for t in $tags; do git diff -U0 --no-ext-diff --no-textconv "$basis" "refs/tags/$t" -- "$RUNNER" | awk '/^@@/{h=1; next} h && /^-/' >> "$erl"; done
+  git diff -U0 --no-ext-diff --no-textconv "$basis" "$head" -- "$RUNNER" | awk '/^@@/{h=1; next} h && /^-/' | grep -Fxv -f "$erl" || true
+  rm -f "$erl"
+}
 opus_befunde() {   # $1 Basis, $2 Head, $3 Tickets → ein Befund je Zeile, leer = in Ordnung
-  local basis=$1 head=$2 tickets=$3 t tags="" p h b bt soll del
+  local basis=$1 head=$2 tickets=$3 t tags="" p h b bt soll del rest
   for t in $tickets; do
     if git rev-parse -q --verify "refs/tags/opus-tests/$t^{commit}" >/dev/null 2>&1; then tags="$tags opus-tests/$t"; fi
   done
@@ -70,7 +76,10 @@ opus_befunde() {   # $1 Basis, $2 Head, $3 Tickets → ein Befund je Zeile, leer
   done
   if [ -n "$(blob "$head" "$RUNNER")" ] && [ -n "$(blob "$basis" "$RUNNER")" ]; then   # alte Blöcke im Runner bleiben
     del=$(git diff --numstat "$basis" "$head" -- "$RUNNER" | awk '{print $2}')
-    if [ -n "$del" ] && [ "$del" != 0 ]; then echo "$RUNNER: Zeilen früherer Blöcke gegenüber der Basis geändert oder entfernt"; fi
+    if [ -n "$del" ] && [ "$del" != 0 ]; then   # nur Zeilen, die auch der Tag-Stand gegenüber der Basis so entfernt, sind erlaubt
+      rest=$(runner_rest "$basis" "$head" "$tags")
+      if [ -n "$rest" ]; then echo "$RUNNER: Zeilen früherer Blöcke gegenüber der Basis geändert oder entfernt (nicht im Tag-Stand opus-tests/<Ticket>)"; fi
+    fi
   fi
 }
 
@@ -168,8 +177,11 @@ pruefen() {
           if [ "$anz" -le 10 ]; then TURNS=30; MINUTEN=30; elif [ "$anz" -le 25 ]; then TURNS=45; MINUTEN=45; else TURNS=60; MINUTEN=60; fi ;;
   esac
   SEC_TURNS=$TURNS
-  echo "✔ Pfadklasse $KLASSE → $MODELL/$DENK, Security $SEC, $TURNS Turns/$MINUTEN min ($anz Dateien)"
-  { echo "klasse=$KLASSE"; echo "modell=$MODELL"; echo "denk=$DENK"; echo "turns=$TURNS"; echo "sec_turns=$SEC_TURNS"; echo "minuten=$MINUTEN"
+  # Zeitlimit je Versuch (pruefer.sh, PRUEFER_ZEIT): zwei Versuche + 60 s Pause + 5 min für Checkout, Installation und Ausgabe
+  # müssen unter timeout-minutes des Prüf-Jobs bleiben, sonst bricht GitHub den Job ab, bevor die Wiederholung oder das Urteil läuft.
+  PRUEFZEIT=$(( (MINUTEN * 60 - 360) / 2 ))
+  echo "✔ Pfadklasse $KLASSE → $MODELL/$DENK, Security $SEC, $TURNS Turns/$MINUTEN min, je Versuch ${PRUEFZEIT}s ($anz Dateien)"
+  { echo "klasse=$KLASSE"; echo "modell=$MODELL"; echo "denk=$DENK"; echo "turns=$TURNS"; echo "sec_turns=$SEC_TURNS"; echo "minuten=$MINUTEN"; echo "pruefzeit=$PRUEFZEIT"
     echo "security=$SEC"; echo "scharf=$SCHARF"; } >> "$OUT"
 }
 

@@ -166,6 +166,11 @@ regeln_neu() {
   [ "$(zaehl 'CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"')" = "$na" ] && ok "Subprozess-Env bereinigt" || nein "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB fehlt"
   nach=$(awk '/^  [a-z0-9_-]+:/{a=0} /bash \.github\/abnahme\/pruefer\.sh/{a=1; next} a && /^      - /{print}' "$A")
   [ -z "$nach" ] && ok "nach pruefer.sh kein weiterer Schritt im selben Job" || nein "Schritt nach pruefer.sh im selben Job: $nach"
+  # Zeitlimit je Versuch: ohne PRUEFER_ZEIT begrenzt pruefer.sh nichts, das Job-Zeitlimit bricht dann beide Versuche und das Urteil ab.
+  # Der Wert kommt nur aus der Ausgabe pruefzeit von Stufe 1 (stufe1.sh rechnet ihn klar unter timeout-minutes).
+  [ "$(zaehl '^ +PRUEFER_ZEIT: *\$\{\{ *needs\.stufe1\.outputs\.pruefzeit *\}\}( +#.*)?$')" = "$na" ] && [ "$(zaehl 'PRUEFER_ZEIT')" = "$na" ] \
+    && grep -qE '^ +pruefzeit: *\$\{\{ *steps\.s1\.outputs\.pruefzeit *\}\}' "$A" && grep -qE '^ *PRUEFZEIT=' .github/abnahme/stufe1.sh \
+    && ok "PRUEFER_ZEIT in jedem Prüf-Job aus Stufe 1 gesetzt ($na×)" || nein "PRUEFER_ZEIT fehlt, ist nicht die Ausgabe pruefzeit von Stufe 1 oder Stufe 1 liefert sie nicht"
   uj=$(jobblock "$A" urteil)
   grep -qE 'environment:|secrets\.' <<<"$uj" && nein "Urteil-Job mit Environment oder Geheimnis" || ok "Urteil-Job ohne Environment und Geheimnis"
   grep -q 'stufe1.sh vorbereiten' <<<"$uj" && nein "Urteil-Job holt PR-Inhalte" || ok "Urteil-Job holt keine PR-Inhalte"

@@ -143,7 +143,18 @@ else
   mut "pruefer.sh: schreibt in GITHUB_ENV" $PR 'echo "pruefer.sh: fertig nach $n Versuch(en)."' 'echo "X=1" >> "$GITHUB_ENV"; echo "pruefer.sh: fertig nach $n Versuch(en)."'
   mut "pruefer.sh: eigene CLAUDE_-Variable" $PR 'OUT="${GITHUB_OUTPUT:-/dev/null}"' 'OUT="${GITHUB_OUTPUT:-/dev/null}"; CLAUDE_CODE_SIMPLE=1'
   mut "pruefer.sh fehlt"               $PR "__LOESCHEN__" "__LOESCHEN__"
+  # Zeitlimit je Versuch (Runde 6): PRUEFER_ZEIT in jedem Prüf-Job aus der Ausgabe pruefzeit, nie fest oder weggelassen
+  mut "Zeitlimit: PRUEFER_ZEIT in einem Prüf-Job fehlt"   $A 'PRUEFER_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}' 'X_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}'
+  mut "Zeitlimit: PRUEFER_ZEIT fest statt aus Stufe 1"      $A 'PRUEFER_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}' 'PRUEFER_ZEIT: 99999'
+  mut "Zeitlimit: Ausgabe pruefzeit von Stufe 1 fehlt"       $A 'pruefzeit: ${{ steps.s1.outputs.pruefzeit }}' 'x_pruefzeit: ${{ steps.s1.outputs.pruefzeit }}'
 fi
+# Zeitlimit je Versuch: zwei Versuche + 60 s Pause + 5 min Rest müssen in timeout-minutes des Prüf-Jobs passen (stufe1.sh rechnet es aus)
+ZL=$(grep -E '^ *PRUEFZEIT=' .github/abnahme/stufe1.sh | head -n 1); ZOK=ja
+for M in 30 45 60; do
+  Z=$(bash -c "MINUTEN=$M; $ZL; echo \"\$PRUEFZEIT\"" 2>/dev/null)
+  case "$Z" in ''|*[!0-9]*) ZOK=nein ;; *) [ $((2 * Z + 60 + 300)) -le $((M * 60)) ] && [ "$Z" -gt 0 ] || ZOK=nein ;; esac
+done
+pruef "Zeitlimit je Versuch: 2 Versuche + Pause + 5 min Rest passen in timeout-minutes (30/45/60)" ja "$ZOK"
 
 # K2: Gegenprobe prüft das Ausnahme-Token mit dem ECHTEN gh (der Wrapper vorn im PATH würde das Besitzer-Token nehmen)
 # und per Schreibprobe ohne Wirkung (422 = Recht da). Stubs: security, echtes gh (meldet Code je Token), Wrapper.

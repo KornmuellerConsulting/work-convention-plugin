@@ -74,10 +74,11 @@ jobs:
         run: |
           echo "urteil-gelesen=$W_RESULT bestanden=$BESTANDEN freigabe_noetig=$FREIGABE freigabe=$F_RESULT abgebrochen=$ABGEBROCHEN"
           # Prüfer abgebrochen = kein Urteil: bleibt fail-closed (der Check wird nie grün), meldet aber „abgebrochen“ statt
-          # „nicht bestanden“ (keine Befunde zu beheben): den Prüf-Lauf wiederholen (Re-run von abnahme.yml).
+          # „nicht bestanden“ (keine Befunde zu beheben). Dieser Check kommt aus freigabe.yml: Ein Re-run nur von abnahme.yml
+          # macht ihn nicht grün. Wiederholen = neuer Push (beide Workflows laufen neu) oder beide Läufe neu starten.
           [ "$W_RESULT" = success ] && [ "$BESTANDEN" = true ] || {
             if [ "$W_RESULT" = success ] && [ "$ABGEBROCHEN" = true ]; then
-              echo "::error::Abnahme abgebrochen (Rate-Limit oder Zeitlimit des Prüfers): kein Urteil, kein Befund. Prüf-Lauf von abnahme.yml wiederholen."
+              echo "::error::Abnahme abgebrochen (Rate-Limit oder Zeitlimit des Prüfers): kein Urteil, kein Befund. Neuer Push oder beide Läufe neu starten (abnahme.yml und freigabe.yml, je Re-run all jobs); ein Re-run nur von abnahme.yml reicht nicht."
             else echo "::error::Abnahme nicht bestanden."; fi; exit 1; }
           if [ "$FREIGABE" = true ] && [ "$F_RESULT" != success ]; then echo "::error::Freigabe des Menschen fehlt."; exit 1; fi
           echo "Abnahme bestanden."
