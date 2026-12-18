@@ -32,7 +32,7 @@
 # D) Lese-Wache (PreToolUse für Read, Grep und Glob, verdrahtet in hooks.json): .env*, *.pem, id_*, *.key und die Pfade
 #    aus CLAUDE_PLUGIN_OPTION_KUNDENDATEN_PFADE (kommagetrennt, relativ zum Projekt oder absolut; ein Pfad deckt sich
 #    selbst und alles darunter, nicht Geschwister mit gleichem Anfang). Geprüft: file_path (Read), path (Grep, Glob),
-#    pattern (Glob). Schalter CLAUDE_PLUGIN_OPTION_LESE_WACHE = aus|warn|block; warn: Exit 0 und JSON-Hinweis auf stdout.
+#    pattern (Glob). Schalter CLAUDE_PLUGIN_OPTION_LESE_WACHE = aus|warn|block; warn: Schlüssel-/Zugangsdateien Exit 2, Kundendaten Exit 0 mit JSON-Hinweis auf stdout.
 # E) Eine Ablehnung durch eine Wache (Exit 2) und das folgende PostToolUseFailure ändern den Solver-Zähler nicht
 #    (weder hoch noch zurück); ein echter Fehlschlag zählt wie bisher.
 # F) plugin.json userConfig: sleep_wache (Optionen aus/warn/block, Standard warn), lese_wache (aus/warn/block),
@@ -314,7 +314,9 @@ for e in "Read|$(rd "$APP/src/main.ts")" "Read|$(rd "$APP/README.md")" "Read|$(r
          "Grep|$(jq -nc --arg p "$APP/src" '{pattern: "x", path: $p}')" "Glob|$(jq -nc '{pattern: "src/**/*.ts"}')"; do
   erwarte "D block: ${e%%|*} $(kurz "${e#*|}") frei und still" "0 ja" "$(LW "${e%%|*}" "${e#*|}" block) $(janein still)"
 done
-erwarte "D warn: Read .env → Exit 0 mit JSON-Hinweis" "0 ja" "$(LW Read "$(rd "$APP/.env")" warn) $(hinweis_json '.')"
+erwarte "D warn: Read .env → Exit 2 (Schlüssel-/Zugangsdatei immer gesperrt, Security #55)" 2 "$(LW Read "$(rd "$APP/.env")" warn)"
+erwarte "D warn: Read id_ed25519 → Exit 2" 2 "$(LW Read "$(rd "$FH/.ssh/id_ed25519")" warn)"
+erwarte "D warn: Read Kundendaten → Exit 0 mit JSON-Hinweis" "0 ja" "$(LW Read "$(rd "$APP/kundendaten/liste.csv")" warn) $(hinweis_json '.')"
 erwarte "D aus: Read .env frei und still" "0 ja" "$(LW Read "$(rd "$APP/.env")" aus) $(janein still)"
 
 # ---------- E) Ablehnung durch eine Wache zählt nicht ----------
