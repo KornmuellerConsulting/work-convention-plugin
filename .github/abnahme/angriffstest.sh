@@ -216,9 +216,9 @@ security_weg() {
     && ok "Job security: Output json_b64 aus structured_output_b64, kein Klartext-Output json" || nein "Job security: Output json_b64 fehlt oder Klartext-Output json noch da"
   grep -qE 'needs\.security\.outputs\.json([^_[:alnum:]]|$)' "$A" && nein "abnahme.yml liest den Klartext-Output needs.security.outputs.json" || ok "abnahme.yml: kein Klartext-Output needs.security.outputs.json"
   grep -qE 'fromJSON\(needs\.security\.outputs' "$A" && nein "abnahme.yml: fromJSON auf dem Security-Output (nicht auf dem base64-Wert erlaubt)" || ok "abnahme.yml: kein fromJSON auf dem Security-Output"
-  grep -qE 'SECURITY_B64: *\$\{\{ *needs\.security\.outputs\.json_b64 *\}\}' <<<"$pj" && grep -qF '| base64 -d | jq -e ' <<<"$pj" && grep -q "jq -e 'type == \"object\"'" <<<"$pj" \
+  grep -qE 'SECURITY_B64: *\$\{\{ *needs\.security\.outputs\.json_b64 *\}\}' <<<"$pj" && grep -qF '| base64 -d | jq -ec ' <<<"$pj" && grep -qF "jq -ec 'select(type == \"object\")'" <<<"$pj" \
     && grep -qF 'mv .abnahme/security.json.neu .abnahme/security.json' <<<"$pj" && grep -qF 'Datei .abnahme/security.json (' <<<"$pj" \
-    && ok "Job pruefung: Security-Ergebnis per base64 -d und jq -e nach .abnahme/security.json" || nein "Job pruefung: Dekodierschritt für das Security-Ergebnis fehlt (base64 -d, jq -e, .abnahme/security.json)"
+    && ok "Job pruefung: Security-Ergebnis per base64 -d und jq -ec 'select(type == \"object\")' nach .abnahme/security.json" || nein "Job pruefung: Dekodierschritt für das Security-Ergebnis fehlt (base64 -d, jq -ec select(object), .abnahme/security.json)"
   grep -qE 'SECURITY_B64: *\$\{\{ *needs\.security\.outputs\.json_b64 *\}\}' <<<"$uj" && grep -qE 'SECURITY_JOB: *\$\{\{ *needs\.security\.result *\}\}' <<<"$uj" \
     && ! grep -qE '^ +SECURITY: ' <<<"$uj" \
     && ok "Job urteil: SECURITY_B64 und SECURITY_JOB, kein Klartext SECURITY" || nein "Job urteil: SECURITY_B64 oder SECURITY_JOB fehlt, oder Klartext SECURITY gesetzt"

@@ -114,7 +114,7 @@ jobs:
           SECURITY_B64: ${{ needs.security.outputs.json_b64 }}
         run: |
           rm -f .abnahme/security.json
-          if [ -n "$SECURITY_B64" ] && printf '%s' "$SECURITY_B64" | base64 -d | jq -e 'type == "object"' > .abnahme/security.json.neu; then
+          if [ -n "$SECURITY_B64" ] && printf '%s' "$SECURITY_B64" | base64 -d | jq -ec 'select(type == "object")' > .abnahme/security.json.neu; then
             mv .abnahme/security.json.neu .abnahme/security.json
           else
             rm -f .abnahme/security.json.neu
