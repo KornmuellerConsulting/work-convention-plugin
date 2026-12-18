@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Urteil des Merge-Tors aus den strukturierten Ausgaben von Stufe 2 (fail-closed).
-# Env: ABNAHME SECURITY (JSON oder leer), KLASSE, SECURITY_NOETIG (ja|nein)
+# Env: ABNAHME (JSON oder leer), SECURITY_B64 (Security-JSON als base64, MIGRATE-038; alternativ SECURITY = JSON direkt),
+#      SECURITY_JOB (Ergebnis des Jobs security, optional), KLASSE, SECURITY_NOETIG (ja|nein)
 set -uo pipefail
 OUT="${GITHUB_OUTPUT:-/dev/stdout}"; SUM="${GITHUB_STEP_SUMMARY:-/dev/stderr}"
 # Die Zusammenfassung ist öffentlich: Freitext der Prüfer gekürzt, Token-Muster geschwärzt.
@@ -27,7 +28,18 @@ fi
 [ "$(j "${ABNAHME:-}" '[.kriterien[]? | select(.status != "erfuellt")] | length')" = 0 ] \
   || { BEST=false; GRUND+=("Abnahme: nicht jedes Kriterium erfüllt"); }
 [ "$(j "${ABNAHME:-}" '(.kriterien // []) | length')" -ge 1 ] 2>/dev/null || { BEST=false; GRUND+=("Abnahme: keine Kriterien geprüft"); }
+# Security-Ergebnis (MIGRATE-038): kommt als base64 aus dem Job-Output security (SECURITY_B64), weil GitHub Klartext-
+# Outputs verwirft, die es für ein Geheimnis hält. Dekodiert wird hier (base64 -d, jq -e); leer, kaputt oder kein Objekt = leer.
+# SECURITY (JSON direkt) gilt nur, wenn SECURITY_B64 leer ist (Aufruf aus den Tests); der Workflow setzt nur SECURITY_B64.
+if [ -n "${SECURITY_B64:-}" ]; then
+  SECURITY=$(printf '%s' "$SECURITY_B64" | base64 -d 2>/dev/null | jq -ec 'select(type == "object")' 2>/dev/null) || SECURITY=""
+fi
 if [ "${SECURITY_NOETIG:-nein}" = ja ]; then
+  # Security lief durch (SECURITY_JOB leer = unbekannt = wie success), aber nichts Brauchbares kam an: Der Fehler liegt im Tor
+  # (Job-Output verloren), nicht im PR. Das Urteil bleibt nicht bestanden (die Ampel fehlt unten ohnehin).
+  if [ "${SECURITY_JOB:-success}" = success ] && ! jq -e 'type == "object"' <<<"${SECURITY:-}" >/dev/null 2>&1; then
+    BEST=false; GRUND+=("Security-Ergebnis ging auf dem Weg verloren (Job-Output leer) – Tor-Fehler, nicht PR-Fehler")
+  fi
   A=$(j "${SECURITY:-}" '.ampel // empty')
   case "$A" in gruen|gelb) ;; *) BEST=false; GRUND+=("Security: Ampel ${A:-fehlt}") ;; esac
   [ "$(j "${SECURITY:-}" '.unbehebbar == true')" = true ] && FREI=true

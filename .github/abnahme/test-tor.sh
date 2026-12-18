@@ -40,6 +40,28 @@ pruef "abgebrochen mit Klasse tor → nie bestanden, keine Freigabe"            
 pruef "ABGEBROCHEN=nein: Urteil wie bisher, Ausgabe ohne abgebrochen"             "bestanden=true freigabe=false |0|0" "$(urteil_abg "$OK" "" doku nein nein)"
 pruef "ABGEBROCHEN leer, keine Ausgabe: nicht bestanden ohne Abbruch-Marke"       "bestanden=false freigabe=false |0|1" "$(urteil_abg "" "" doku nein "")"
 
+# Security-Ergebnis als base64 (MIGRATE-038): urteil.sh dekodiert SECURITY_B64 selbst. Ergebnis: Ausgabe |Zahl der Zeilen mit dem Tor-Fehler-Satz.
+SATZ='Security-Ergebnis ging auf dem Weg verloren (Job-Output leer) – Tor-Fehler, nicht PR-Fehler'
+urteil_b64() { local o s; o=$(mktemp); s=$(mktemp); GITHUB_OUTPUT=$o GITHUB_STEP_SUMMARY=$s SECURITY_B64="$1" SECURITY_JOB="${5:-}" ABNAHME="$2" KLASSE="$3" SECURITY_NOETIG="$4" \
+  bash .github/abnahme/urteil.sh >/dev/null 2>&1; printf '%s |%s' "$(tr '\n' ' ' < "$o" | sed 's/ $//')" "$(grep -cF -- "$SATZ" "$s")"; rm -f "$o" "$s"; }
+b64() { printf '%s' "$1" | base64 | tr -d '\n'; }
+B64GRUEN=$(b64 '{"ampel":"gruen","unbehebbar":false,"befunde":[]}')
+B64ROT=$(b64 '{"ampel":"rot","unbehebbar":false,"befunde":["x"]}')
+B64UNBEH=$(b64 '{"ampel":"gelb","unbehebbar":true,"befunde":[]}')
+pruef "Security base64 (d): grün → bestanden wie bisher"                          "bestanden=true freigabe=false |0"  "$(urteil_b64 "$B64GRUEN" "$OK" code ja success)"
+pruef "Security base64: rot → nicht bestanden, kein Tor-Fehler"                   "bestanden=false freigabe=false |0" "$(urteil_b64 "$B64ROT" "$OK" code ja success)"
+pruef "Security base64: unbehebbar → Freigabe"                                    "bestanden=true freigabe=true |0"   "$(urteil_b64 "$B64UNBEH" "$OK" code ja success)"
+pruef "Security base64: Klasse tor + grün → Freigabe, bestanden"                  "bestanden=true freigabe=true |0"   "$(urteil_b64 "$B64GRUEN" "$OK" tor ja success)"
+pruef "Security base64 (c): leer bei SECURITY_NOETIG=ja → nicht bestanden + Tor-Fehler-Satz" "bestanden=false freigabe=false |1" "$(urteil_b64 "" "$OK" code ja success)"
+pruef "Security base64 (c): leer, SECURITY_JOB unbekannt → ebenfalls Tor-Fehler-Satz" "bestanden=false freigabe=false |1" "$(urteil_b64 "" "$OK" code ja "")"
+pruef "Security base64: nicht dekodierbar → nicht bestanden + Tor-Fehler-Satz"     "bestanden=false freigabe=false |1" "$(urteil_b64 '%%%kein-base64%%%' "$OK" code ja success)"
+pruef "Security base64: dekodiert zu Text statt JSON → nicht bestanden + Satz"     "bestanden=false freigabe=false |1" "$(urteil_b64 "$(b64 'hallo')" "$OK" code ja success)"
+pruef "Security base64: dekodiert zu JSON ohne Objekt → nicht bestanden + Satz"    "bestanden=false freigabe=false |1" "$(urteil_b64 "$(b64 '"gruen"')" "$OK" code ja success)"
+pruef "Security base64: Job security fehlgeschlagen (kein Verlust) → nicht bestanden ohne Tor-Fehler-Satz" "bestanden=false freigabe=false |0" "$(urteil_b64 "" "$OK" code ja failure)"
+pruef "Security base64: nicht nötig (doku), leer → bestanden, kein Satz"            "bestanden=true freigabe=false |0"  "$(urteil_b64 "" "$OK" doku nein skipped)"
+pruef "Security base64: B64 gültig rot gewinnt gegen Klartext-SECURITY grün"       "bestanden=false freigabe=false |0" \
+  "$(o=$(mktemp); GITHUB_OUTPUT=$o GITHUB_STEP_SUMMARY=/dev/null SECURITY_B64="$B64ROT" SECURITY='{"ampel":"gruen"}' ABNAHME="$OK" KLASSE=code SECURITY_NOETIG=ja bash .github/abnahme/urteil.sh >/dev/null 2>&1; printf '%s |0' "$(tr '\n' ' ' < "$o" | sed 's/ $//')"; rm -f "$o")"
+
 if [ -f .github/workflows/freigabe.yml ]; then FORMAT=neu; else FORMAT=alt; fi
 echo "Format des Tors im Head: $FORMAT"
 
@@ -147,6 +169,21 @@ else
   mut "Zeitlimit: PRUEFER_ZEIT in einem Prüf-Job fehlt"   $A 'PRUEFER_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}' 'X_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}'
   mut "Zeitlimit: PRUEFER_ZEIT fest statt aus Stufe 1"      $A 'PRUEFER_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}' 'PRUEFER_ZEIT: 99999'
   mut "Zeitlimit: Ausgabe pruefzeit von Stufe 1 fehlt"       $A 'pruefzeit: ${{ steps.s1.outputs.pruefzeit }}' 'x_pruefzeit: ${{ steps.s1.outputs.pruefzeit }}'
+  # Security-Ergebnis über den base64-Weg (MIGRATE-038): jede Aufweichung muss der Angriffstest rot melden
+  JB='json_b64: ${{ steps.claude.outputs.structured_output_b64 }}'
+  mut "Security (a): Output json_b64 fehlt"              $A "$JB" 'x_b64: ${{ steps.claude.outputs.structured_output_b64 }}'
+  mut "Security (a): Output json_b64 aus Klartext"       $A "$JB" 'json_b64: ${{ steps.claude.outputs.structured_output }}'
+  mut "Security (a): Klartext-Output json kommt zurück"  $A "$JB" "$JB\n      json: \${{ steps.claude.outputs.structured_output }}"
+  mut "Security (b): Dekodierschritt in pruefung fehlt"  $A 'base64 -d | jq -e' 'cat | jq -e'
+  mut "Security (b): pruefung ohne Datei security.json"  $A 'mv .abnahme/security.json.neu .abnahme/security.json' 'mv .abnahme/security.json.neu .abnahme/anders.json'
+  mut "Security: urteil liest Klartext SECURITY"         $A 'SECURITY_B64: ${{ needs.security.outputs.json_b64 }}   # urteil.sh' "SECURITY: \${{ needs.security.outputs.json }}\n          SECURITY_B64: \${{ needs.security.outputs.json_b64 }}   # urteil.sh"
+  mut "Security: urteil ohne SECURITY_JOB"               $A 'SECURITY_JOB: ${{ needs.security.result }}' 'X_JOB: ${{ needs.security.result }}'
+  mut "Security: fromJSON auf dem Security-Output"       $A 'Fehlt die Datei:' "\${{ fromJSON(needs.security.outputs.json_b64).ampel }} Fehlt die Datei:"
+  mut "Security (c): urteil.sh ohne Tor-Fehler-Satz"     .github/abnahme/urteil.sh 'ging auf dem Weg verloren' 'ging unter'
+  mut "Security (c): urteil.sh ohne Dekodierung"         .github/abnahme/urteil.sh '| base64 -d 2>/dev/null' '| cat 2>/dev/null'
+  mut "Security: pruefer.sh gibt b64 eines anderen Werts aus" $PR "b64=\$(printf '%s' \"\$so\"" "b64=\$(printf '%s' \"pass\""
+  mut "Security: pruefer.sh ohne base64-Kodierung"       $PR '| base64 | tr' '| cat | tr'
+  mut "Security: pruefer.sh gibt zusätzlich ein Urteil aus" $PR 'echo "structured_output_b64=$b64"' 'echo "structured_output_b64=$b64"; echo "pass=true"'
 fi
 # Zeitlimit je Versuch: zwei Versuche + 60 s Pause + 5 min Rest müssen in timeout-minutes des Prüf-Jobs passen (stufe1.sh rechnet es aus)
 ZL=$(grep -E '^ *PRUEFZEIT=' .github/abnahme/stufe1.sh | head -n 1); ZOK=ja
@@ -260,6 +297,12 @@ STUB
   pruef "pruefer: 429 und rate_limit nur als Text einer Fehlerantwort → keine Wiederholung" "1 1" "$(pruefer text)"
   pruef "pruefer: 429 und rate_limit nur in einer stderr-Zeile (kein Fehlertyp) → keine Wiederholung" "1 1" "$(pruefer text-err)"
   pruef "pruefer: Erfolg mit 429/rate_limit_error im Ergebnistext → ein Versuch, abgebrochen=nein" "1 0 abgebrochen=nein" "$(pruefer ok-text)"
+  # MIGRATE-038: structured_output_b64 = base64 (eine Zeile) genau des Ergebnisses in structured_output
+  pruefer ok-text >/dev/null
+  pruef "pruefer: structured_output_b64 ist eine Zeile und dekodiert zu structured_output" "ja" \
+    "$(a=$(grep '^structured_output=' "$PB/out" | cut -d= -f2-); b=$(grep -c '^structured_output_b64=' "$PB/out"); c=$(grep '^structured_output_b64=' "$PB/out" | cut -d= -f2- | base64 -d); [ "$b" = 1 ] && [ -n "$a" ] && [ "$a" = "$c" ] && echo ja || echo nein)"
+  pruefer rate >/dev/null
+  pruef "pruefer: bei Abbruch keine Zeile structured_output_b64" "0" "$(grep -c '^structured_output_b64=' "$PB/out")"
   rm -rf "$PB"
 fi
 echo "test-tor: $((T - F))/$T grün"; [ "$F" = 0 ]
