@@ -646,6 +646,65 @@ enthaelt "Befehl: Zeile zeigt [REDIGIERT]" "Befehl: echo [REDIGIERT]" "$(cat "$T
 lf8 "$R8/frei" echo "$PAT8" >/dev/null
 erwarte "Befehl: langes Token (github_pat_, 71 Zeichen) auch nicht angeschnitten" 0 "$(grep -c 'github_pat_' "$TMP/l8.out")"
 
+echo "— Runde 9 (MIGRATE-031): Lese-Wache ohne Grep-Regex, lauf.sh schwärzt den ganzen Schlüsselblock"
+# Grep: pattern ist die Such-Regex, nie ein Dateiname. Grep nach id_token, \.env, config.key auf eine normale Quelldatei bleibt frei.
+for rx in 'id_token' '\\.env' 'config.key' '\.pem' 'id_rsa'; do
+  for lw in warn block; do
+    erwarte "Runde 9 Lese-Wache $lw: Grep pattern »$rx« auf normale Quelldatei → Exit 0, still" "0 " \
+      "$(les Grep "$(jq -nc --arg r "$rx" --arg p "$APP/src/main.ts" '{pattern: $r, path: $p}')" CLAUDE_PLUGIN_OPTION_LESE_WACHE=$lw) $(cat "$TMP/out")"
+  done
+done
+erwarte "Runde 9 Lese-Wache Standard: Grep pattern id_token ohne path (Arbeitsordner) → Exit 0" 0 "$(les Grep "$(jq -nc '{pattern: "id_token"}')")"
+erwarte "Runde 9 Lese-Wache Standard: Grep pattern id_token mit output_mode/glob *.ts → Exit 0" 0 "$(les Grep "$(jq -nc '{pattern: "id_token", glob: "*.ts", output_mode: "content"}')")"
+for lw in warn block; do
+  erwarte "Runde 9 Lese-Wache $lw: Grep path = .env → weiter Exit 2" 2 "$(les Grep "$(jq -nc --arg p "$APP/.env" '{pattern: "TOKEN", path: $p}')" CLAUDE_PLUGIN_OPTION_LESE_WACHE=$lw)"
+  erwarte "Runde 9 Lese-Wache $lw: Glob pattern **/.env → weiter Exit 2" 2 "$(les Glob "$(jq -nc --arg p "$APP" '{pattern: "**/.env", path: $p}')" CLAUDE_PLUGIN_OPTION_LESE_WACHE=$lw)"
+done
+erwarte "Runde 9 Lese-Wache Standard: Grep glob .env* (Dateimuster) → weiter Exit 2" 2 "$(les Grep "$(jq -nc --arg p "$APP" '{pattern: "TOKEN", path: $p, glob: ".env*"}')")"
+erwarte "Runde 9 Lese-Wache Standard: Grep path = Schlüsseldatei server.pem → weiter Exit 2" 2 "$(les Grep "$(jq -nc --arg p "$APP/certs/server.pem" '{pattern: "x", path: $p}')")"
+erwarte "Runde 9 Lese-Wache Standard: Glob pattern *.pem → weiter Exit 2" 2 "$(les Glob "$(jq -nc --arg p "$APP" '{pattern: "**/*.pem", path: $p}')")"
+erwarte "Runde 9 Lese-Wache Standard: Glob pattern src/**/*.ts bleibt frei" 0 "$(les Glob "$(jq -nc --arg p "$APP" '{pattern: "src/**/*.ts", path: $p}')")"
+erwarte "Runde 9 Lese-Wache Standard: Read .env → weiter Exit 2" 2 "$(les Read "$(rf "$APP/.env")")"
+# lauf.sh: privater Schlüssel vollständig (BEGIN, 3 Zeilen Base64, END) → keine Base64-Zeile in Log und Bericht. Der Schlüssel wird
+# zur Laufzeit zusammengesetzt (kein echter Schlüssel im Repo, nichts, was ein Secret-Scanner als Schlüssel liest).
+KB9="-----BEGIN ""RSA PRIVATE KEY-----"; KE9="-----END ""RSA PRIVATE KEY-----"
+S1="KSZEILEeins0123456789abcdefghijklmnopqrstuvwxyzABCDEF"; S2="KSZEILEzwei0123456789abcdefghijklmnopqrstuvwxyzABCDEF"; S3="KSZEILEdrei0123456789abcdefghijklmnopqrstuvwxyzABCDEF=="
+SCH9='[REDIGIERT: privater Schlüssel]'
+lf9() { lf8 KB9="$KB9" KE9="$KE9" S1="$S1" S2="$S2" S3="$S3" "$@"; }
+zaehl9() {   # Zeilen mit Schlüssel-Base64 in Log-Ordner, Bericht und Bau-Berichten (Summe)
+  grep -rhF -e "$S1" -e "$S2" -e "$S3" "$R8/data" "$TMP/l8.out" "$R8/bau/.claude/state/berichte" 2>/dev/null | wc -l | tr -d ' '; }
+rm -rf "$R8/data/laeufe" "$R8/bau/.claude/state/berichte"
+erwarte "Runde 9 lauf.sh: Ausgabe mit vollständigem Schlüsselblock, Exit 0" 0 \
+  "$(lf9 "$R8/bau" bash -c 'echo vorher-zeile; echo "$KB9"; echo "$S1"; echo "$S2"; echo "$S3"; echo "$KE9"; echo nachher-zeile')"
+erwarte "Runde 9 lauf.sh: keine Base64-Zeile des Schlüssels in Log, Bericht und Bau-Bericht" 0 "$(zaehl9)"
+erwarte "Runde 9 lauf.sh: weder BEGIN- noch END-Zeile im Klartext (Log, Bericht, Bau-Bericht)" 0 \
+  "$(grep -rlF -e "$KB9" -e "$KE9" "$R8/data" "$TMP/l8.out" "$R8/bau/.claude/state/berichte" 2>/dev/null | wc -l | tr -d ' ')"
+erwarte "Runde 9 lauf.sh: der Block steht als genau eine Zeile »[REDIGIERT: privater Schlüssel]« im Bericht" 1 "$(grep -cxF "  $SCH9" "$TMP/l8.out")"
+erwarte "Runde 9 lauf.sh: Zeilen vor und nach dem Block bleiben (Bericht, Ausgabeende; die Zeile »Befehl:« zählt nicht)" "1 1" "$(grep -cxF '  vorher-zeile' "$TMP/l8.out") $(grep -cxF '  nachher-zeile' "$TMP/l8.out")"
+erwarte "Runde 9 lauf.sh: Log-Datei: vorher, Block-Zeile, nachher, nichts sonst (3 Zeilen)" "vorher-zeile|$SCH9|nachher-zeile" \
+  "$(f=$(grep -rlxF "$SCH9" "$R8/data/laeufe" | head -1); paste -sd'|' "$f")"
+erwarte "Runde 9 lauf.sh: Bau-Bericht liegt da und enthält die Block-Zeile" 1 "$(grep -rlF "$SCH9" "$R8/bau/.claude/state/berichte" | wc -l | tr -d ' ')"
+# Block ohne END: der Rest der Ausgabe ist geschwärzt
+erwarte "Runde 9 lauf.sh: Block ohne END, Exit 3 erhalten" 3 \
+  "$(lf9 "$R8/bau" bash -c 'echo vorher-ohne-ende; echo "$KB9"; echo "$S1"; echo "$S2"; echo "Rest-nach-Schluessel"; echo "FAIL: t"; exit 3')"
+erwarte "Runde 9 lauf.sh: Block ohne END: keine Base64-Zeile, kein Rest nach dem Schlüssel im Bericht" "0 0" "$(zaehl9) $(grep -c 'Rest-nach-Schluessel' "$TMP/l8.out")"
+erwarte "Runde 9 lauf.sh: Block ohne END: Zeile davor bleibt, Block-Zeile steht" "1 1" "$(grep -cxF '  vorher-ohne-ende' "$TMP/l8.out") $(grep -cxF "  $SCH9" "$TMP/l8.out")"
+erwarte "Runde 9 lauf.sh: Block ohne END: Rest auch nicht im Log (Rest-nach-Schluessel)" 0 "$(grep -rlF 'Rest-nach-Schluessel' "$R8/data" "$R8/bau/.claude/state/berichte" 2>/dev/null | wc -l | tr -d ' ')"
+# zwei Blöcke in einer Ausgabe, Text dazwischen bleibt
+erwarte "Runde 9 lauf.sh: zwei Schlüsselblöcke, Exit 0" 0 \
+  "$(lf9 "$R8/bau" bash -c 'echo a-zeile; echo "$KB9"; echo "$S1"; echo "$KE9"; echo mitte-zeile; echo "$KB9"; echo "$S2"; echo "$S3"; echo "$KE9"; echo z-zeile')"
+erwarte "Runde 9 lauf.sh: zwei Blöcke → zwei Block-Zeilen, Mitte und Ende bleiben, keine Base64-Zeile" "2 1 1 0" \
+  "$(grep -cxF "  $SCH9" "$TMP/l8.out") $(grep -cxF '  mitte-zeile' "$TMP/l8.out") $(grep -cxF '  z-zeile' "$TMP/l8.out") $(zaehl9)"
+# Zeile, in der BEGIN mitten im Text steht, und Block ohne Zeilenumbruch davor
+erwarte "Runde 9 lauf.sh: normale Ausgabe ohne Schlüssel bleibt unverändert" "1 1" \
+  "$(lf9 "$R8/frei" bash -c 'echo normale-zeile-eins; echo normale-zeile-zwei' >/dev/null; echo "$(grep -cxF '  normale-zeile-eins' "$TMP/l8.out") $(grep -cxF '  normale-zeile-zwei' "$TMP/l8.out")")"
+# --daten echt: nicht schlechter als bisher (nur FAIL-Namen, keine Schlüsselzeile)
+E8=1; lf9 "$R8/frei" bash -c 'echo "$KB9"; echo "$S1"; echo "$KE9"; echo "FAIL: test_k"; exit 1' >/dev/null; E8=""
+erwarte "Runde 9 lauf.sh --daten echt: keine Schlüsselzeile in Log und Bericht, FAIL-Name bleibt" "0 1" "$(zaehl9) $(grep -c 'FAIL: test_k' "$TMP/l8.out")"
+# Der Befehl selbst (Zeile „Befehl:“): ein Schlüsselkopf im Argument wird weiter geschwärzt
+lf9 "$R8/frei" echo "$KB9 $S1" >/dev/null
+erwarte "Runde 9 lauf.sh: Zeile »Befehl:« mit Schlüsselkopf im Argument geschwärzt" "0 0" "$(grep -cF -- "$KB9" "$TMP/l8.out") $(grep -c "$S1" <(grep '^Befehl:' "$TMP/l8.out"))"
+
 echo "— hooks.json"
 J="$H/hooks.json"
 erwarte "JSON gültig" 0 "$(jq . "$J" >/dev/null 2>&1; echo $?)"

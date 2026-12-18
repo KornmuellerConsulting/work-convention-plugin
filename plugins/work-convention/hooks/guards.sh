@@ -124,6 +124,7 @@ sleep_wache() {
 # --- Lese-Wache (v4 P3, MIGRATE-031): Read, Grep, Glob ------------------------------------------------------
 # Sperrt .env*, *.pem, id_*, *.key und die Pfade aus kundendaten_pfade (kommagetrennt, relativ zum Projekt oder absolut; ein
 # Pfad deckt sich selbst und alles darunter). Geprüft: file_path (Read), path und glob (Grep), path und pattern (Glob).
+# Das pattern von Grep ist die Such-Regex und wird nie geprüft (Runde 9: Grep nach »id_token« oder ».env« ist erlaubt).
 # Ausdrücklich eine Leitplanke: Bash kann sie umgehen. Schalter lese_wache = aus|warn|block (Standard warn).
 # Schlüssel- und Zugangsdateien (.env*, *.pem, id_*, *.key) blockt sie bei warn und block (Exit 2); warn gilt nur noch für Kundendaten.
 LW="${CLAUDE_PLUGIN_OPTION_LESE_WACHE:-warn}"; case "$LW" in aus|warn|block) ;; *) LW=warn ;; esac
@@ -165,6 +166,9 @@ lese_wache() {
   done
   if [ -z "$treffer" ]; then
     for f in pattern glob; do
+      # Bei Grep ist pattern die Such-Regex (kein Dateiname): nie als Geheimname prüfen. Dateimuster sind nur glob (Grep)
+      # und pattern (Glob).
+      [ "$f" = pattern ] && [ "$(j .tool_name)" != Glob ] && continue
       v=$(j ".tool_input.$f"); [ -n "$v" ] || continue
       if lese_geheimname "$v" muster; then treffer="$v"; geh=1; break; fi
       [ "$f" = pattern ] && [ "$(j .tool_name)" = Glob ] || continue

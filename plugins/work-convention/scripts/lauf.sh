@@ -14,7 +14,24 @@ set -uo pipefail
 
 # Redaktion nach den Mustern der Secret-Wache (guards.sh: GEHEIM + Schlüsselkopf); ein Sicherheitsnetz, kein Freibrief
 GEHEIM='sk-[A-Za-z0-9_-]{20,}|xoxb-[0-9]{10,}-[A-Za-z0-9]{20,}|xox[aprs]-[0-9A-Za-z-]{20,}|xapp-[0-9]-[A-Za-z0-9-]{20,}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,}|AIza[0-9A-Za-z_-]{35}|AKIA[0-9A-Z]{16}|[rs]k_(live|test)_[A-Za-z0-9]{24,}|pk_[0-9]{6,}_[A-Z0-9]{30,}|glpat-[A-Za-z0-9_-]{20}|-----BEGIN ([A-Z]+ )?PRIVATE KEY-----'
-schwaerzen() { LC_ALL=C sed -E "s#($GEHEIM)#[REDIGIERT]#g"; }
+# Privater Schlüssel (Runde 9): nicht nur die Kopfzeile, der ganze Block von -----BEGIN … PRIVATE KEY----- bis -----END … PRIVATE KEY-----
+# wird durch eine Zeile ersetzt; fehlt END, gilt alles bis zum Ausgabeende als Schlüssel. Weiter in der Pipe (keine Roh-Datei).
+# Die Skriptteile stehen einzeln (-e), damit BSD-sed (macOS) die Sprungmarke und die Klammern ebenso liest wie GNU-sed.
+schwaerzen() {
+  LC_ALL=C sed -E \
+    -e '/-----BEGIN ([A-Z]+ )?PRIVATE KEY-----/{' \
+    -e ':schluessel' \
+    -e '/-----END ([A-Z]+ )?PRIVATE KEY-----/!{' \
+    -e '$!{' \
+    -e 'N' \
+    -e 'b schluessel' \
+    -e '}' \
+    -e '}' \
+    -e 's/-----BEGIN ([A-Z]+ )?PRIVATE KEY-----.*-----END ([A-Z]+ )?PRIVATE KEY-----/[REDIGIERT: privater Schlüssel]/' \
+    -e 's/-----BEGIN ([A-Z]+ )?PRIVATE KEY-----.*$/[REDIGIERT: privater Schlüssel]/' \
+    -e '}' \
+    -e "s#($GEHEIM)#[REDIGIERT]#g"
+}
 
 fehler() { printf 'lauf.sh: %s\n' "$*" >&2; exit 2; }
 LABEL="${1:-}"; [ -n "$LABEL" ] && [ "$LABEL" != -- ] || fehler "Aufruf: lauf.sh <label> [--daten echt] -- <befehl …>"
