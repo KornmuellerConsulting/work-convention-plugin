@@ -1,6 +1,6 @@
 ---
 name: hq-wechsel
-description: "HQ-Neuaufbau (HQ.md frisch laden, Kontext leeren) bei Themenende, nach mehr als 60 min Pause oder bei Kontext über der Schwelle. Läuft nur mit einem von zwei Auslösern: die Ruhe-Wache hat eine frische Marke gelegt (.claude/state/hq-wechsel-marke, einmalig, höchstens 2 h alt), oder der aktuelle Turn kommt vom Menschen. Sonst bricht das Tor ab."
+description: "HQ-Neuaufbau (HQ.md frisch laden, Kontext leeren) bei Themenende, über 60 min Pause oder Kontext über der Schwelle. Nur mit Auslöser: Die Ruhe-Wache legte eine frische Marke (.claude/state/hq-wechsel-marke, einmalig, höchstens 2 h alt) oder der Turn kommt vom Menschen. Sonst bricht das Tor ab."
 ---
 
 # hq-wechsel
