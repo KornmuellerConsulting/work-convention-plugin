@@ -125,6 +125,7 @@ sleep_wache() {
 # Sperrt .env*, *.pem, id_*, *.key und die Pfade aus kundendaten_pfade (kommagetrennt, relativ zum Projekt oder absolut; ein
 # Pfad deckt sich selbst und alles darunter). Geprüft: file_path (Read), path und glob (Grep), path und pattern (Glob).
 # Ausdrücklich eine Leitplanke: Bash kann sie umgehen. Schalter lese_wache = aus|warn|block (Standard warn).
+# Schlüssel- und Zugangsdateien (.env*, *.pem, id_*, *.key) blockt sie bei warn und block (Exit 2); warn gilt nur noch für Kundendaten.
 LW="${CLAUDE_PLUGIN_OPTION_LESE_WACHE:-warn}"; case "$LW" in aus|warn|block) ;; *) LW=warn ;; esac
 pfad_norm() {   # absolut machen (relativ zu $2), ./ ../ // auflösen, Backslashes zu /
   local p="${1//\\//}"; case "$p" in /*|[A-Za-z]:/*) ;; *) p="${2%/}/$p" ;; esac
@@ -154,17 +155,18 @@ lese_kundendaten() {   # $1 = absoluter, normierter Pfad
 }
 lese_wache() {
   [ "$LW" = aus ] && return 0
-  local cw base v f treffer="" pre
+  local cw base v f treffer="" pre geh=0
   cw=$(j .cwd); [ -n "$cw" ] || cw="$P"
   base=$(j .tool_input.path); if [ -n "$base" ]; then base=$(pfad_norm "$base" "$cw"); else base=$(pfad_norm "$cw" "$cw"); fi
   for f in file_path path; do
     v=$(j ".tool_input.$f"); [ -n "$v" ] || continue
-    if lese_geheimname "$v" pfad || lese_kundendaten "$(pfad_norm "$v" "$cw")"; then treffer="$v"; break; fi
+    if lese_geheimname "$v" pfad; then treffer="$v"; geh=1; break; fi
+    if lese_kundendaten "$(pfad_norm "$v" "$cw")"; then treffer="$v"; break; fi
   done
   if [ -z "$treffer" ]; then
     for f in pattern glob; do
       v=$(j ".tool_input.$f"); [ -n "$v" ] || continue
-      if lese_geheimname "$v" muster; then treffer="$v"; break; fi
+      if lese_geheimname "$v" muster; then treffer="$v"; geh=1; break; fi
       [ "$f" = pattern ] && [ "$(j .tool_name)" = Glob ] || continue
       pre="${v%%[*?[{]*}"   # fester Ordnerteil vor dem ersten Platzhalter
       case "$pre" in */*) pre="${pre%/*}" ;; *) pre="" ;; esac
@@ -172,7 +174,12 @@ lese_wache() {
     done
   fi
   [ -n "$treffer" ] || return 0
-  hinweis "Lese-Wache: »$treffer« ist eine Zugangs-/Schlüsseldatei (.env*, *.pem, id_*, *.key) oder liegt in den Kundendaten-Pfaden. Geheimnisse und Kundendaten nicht in den Kontext lesen; Werte per \$VAR nutzen, nur Namen und Aufbau besprechen. (lese_wache=$LW; Leitplanke, Bash kann sie umgehen)" "$LW"
+  # Schlüssel- und Zugangsdateien sperrt die Wache immer (Exit 2), auch bei warn; nur aus schaltet sie ab.
+  # warn gilt höchstens noch für die übrigen Pfade (Kundendaten).
+  if [ "$geh" = 1 ]; then
+    block "Lese-Wache: »$treffer« ist eine Zugangs-/Schlüsseldatei (.env*, *.pem, id_*, *.key) und wird nicht gelesen. Geheimnisse nie in den Kontext holen; Werte per \$VAR nutzen, nur Namen und Aufbau besprechen. (lese_wache=$LW, abschaltbar mit »aus«; Leitplanke, Bash kann sie umgehen)"
+  fi
+  hinweis "Lese-Wache: »$treffer« liegt in den Kundendaten-Pfaden. Kundendaten nicht in den Kontext lesen; nur Namen und Aufbau besprechen. (lese_wache=$LW; Leitplanke, Bash kann sie umgehen)" "$LW"
 }
 
 if [ "$MODUS" = lesen ]; then lese_wache; exit 0; fi

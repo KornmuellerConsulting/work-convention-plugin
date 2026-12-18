@@ -140,7 +140,7 @@
     "lese_wache": {
       "type": "string",
       "title": "Lese-Wache",
-      "description": "aus | warn | block. Read, Grep und Glob auf .env*, *.pem, id_*, *.key und die Kundendaten-Pfade. warn (Standard) gibt einen Hinweis, block verweigert den Zugriff. Leitplanke: Bash kann sie umgehen.",
+      "description": "aus | warn | block. Read, Grep und Glob auf .env*, *.pem, id_*, *.key (Schlüssel- und Zugangsdateien) werden bei warn (Standard) und block immer verweigert; nur aus schaltet das ab. Auf die Kundendaten-Pfade gibt warn einen Hinweis, block verweigert den Zugriff. Leitplanke: Bash kann sie umgehen.",
       "options": [
         "aus",
         "warn",
