@@ -70,6 +70,7 @@ g checkout -q "$BASIS" 2>/dev/null; g checkout -q -b kopf-c; printf 'echo A\nech
 befunde() {   # $1 Skript, $2 Head, $3 Tickets → Ausgabe von opus_befunde im Testrepo
   local f=$T/fn.sh
   awk '/^OPUS_RE=/{s=1} s{print} s && /^opus_befunde\(\)/{o=1} s && o && /^}$/{exit}' "$ROOT/$1" > "$f"
+  # shellcheck source=/dev/null
   ( cd "$R" && set +u && . "$f" && opus_befunde "$BASIS" "$2" "$3" 2>/dev/null ); }
 hat() {   # $1 Skript, $2 Head, $3 Tickets, $4 Muster → ja|nein (Ausgabe erst einsammeln: grep -q in der Pipe wäre mit pipefail SIGPIPE-anfällig)
   local out; out=$(befunde "$1" "$2" "$3"); if grep -q -- "$4" <<<"$out"; then echo ja; else echo nein; fi; }
