@@ -80,7 +80,7 @@ for S in .github/abnahme/stufe1.sh plugins/work-convention/scripts/vor-tor.sh; d
   pruef "$n: Änderung nicht im Tag (C entfernt), Ticket ohne Tag → rot" "ja" "$(hat "$S" "$HB" "" 'test-runner.sh')"
   pruef "$n: Änderung wie im Tag, aber Ticket ohne Tag → rot (kein Tag-Stand)" "ja" "$(hat "$S" "$HA" "" 'test-runner.sh')"
   pruef "$n: nur angehängte Zeile, nicht wie im Tag → rot" "ja" "$(hat "$S" "$HC" T-1 'test-runner.sh')"
-  pruef "$n: Runner unverändert, Ticket ohne Tag → grün" "" "$(befunde "$S" "$HD" "")"
+  pruef "$n: Runner unverändert, Ticket ohne Tag → grün" "" "$(befunde "$S" "$BASIS" "")"
 done
 
 echo "test-runde6: $((N - F))/$N grün"; [ "$F" = 0 ]
