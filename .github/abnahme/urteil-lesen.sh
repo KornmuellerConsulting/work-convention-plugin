@@ -7,7 +7,8 @@
 # Fail-closed: alles Unklare (kein Lauf, Zeit um, Job übersprungen oder rot) = bestanden=false.
 # Env: GH_TOKEN, REPO, HEAD_SHA; WARTE_PAUSE (Sekunden zwischen Abfragen, Standard 30), WARTE_MAX (Sekunden bis
 #      zum Ende des Prüf-Laufs, Standard 13200), WARTE_OHNE_LAUF (Sekunden, nach denen ein nie gestarteter Lauf
-#      als fehlend gilt, Standard 900). Ausgabe: bestanden=true|false, freigabe=true|false nach $GITHUB_OUTPUT.
+#      als fehlend gilt, Standard 900). Ausgabe: bestanden=true|false, freigabe=true|false nach $GITHUB_OUTPUT,
+#      zusätzlich abgebrochen=true, wenn der Prüf-Lauf wegen Rate-Limit/Zeitlimit kein Urteil hat (Marke tor-abgebrochen).
 set -uo pipefail
 OUT="${GITHUB_OUTPUT:-/dev/stdout}"
 PAUSE="${WARTE_PAUSE:-30}"; MAX="${WARTE_MAX:-13200}"; OHNE="${WARTE_OHNE_LAUF:-900}"
@@ -40,6 +41,13 @@ j() { jq -r "$1" <<<"$jobs" 2>/dev/null || echo "-"; }
 u=$(j '[.jobs[]? | select(.name == "urteil")] | first | .conclusion // "-"')
 best=$(j '[.jobs[]? | select(.name == "urteil")] | first | [.steps[]? | select(.name == "tor-bestanden")] | first | .conclusion // "-"')
 frei=$(j '[.jobs[]? | select(.name == "urteil")] | first | [.steps[]? | select(.name == "tor-freigabe-noetig")] | first | .conclusion // "-"')
+abg=$(j '[.jobs[]? | select(.name == "urteil")] | first | [.steps[]? | select(.name == "tor-abgebrochen")] | first | .conclusion // "-"')
+# Prüfer abgebrochen (Rate-Limit/Zeitlimit, kein Urteil): nie bestanden, aber als „abgebrochen“ kenntlich (Ausgabe
+# abgebrochen=true, nur in diesem Fall). Der Endjob abnahme meldet dann „abgebrochen“ statt „nicht bestanden“.
+if [ "$u" = success ] && [ "$abg" = success ] && [ "$best" != success ]; then
+  echo "abgebrochen=true" >> "$OUT"
+  ende false false "Lauf $id: Prüfer abgebrochen, kein Urteil"
+fi
 if [ "$u" = success ] && [ "$best" = success ]; then
   [ "$frei" = success ] && ende true true "Lauf $id: bestanden, Freigabe nötig"
   ende true false "Lauf $id: bestanden"
