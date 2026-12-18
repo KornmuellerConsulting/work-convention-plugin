@@ -1,0 +1,84 @@
+# Freigabe und Endjob des Merge-Tors (v4 P5, MIGRATE-033). Der Pflicht-Check im Ruleset heißt weiter "abnahme"
+# (integration_id 15368) und kommt vom Endjob "abnahme" dieser Datei.
+# Warum eine eigene Datei: Der Job "freigabe" wartet auf den Klick des Menschen. Läge er in abnahme.yml, hielte er die
+# Gruppe dieses Workflows besetzt und blockierte jeden neuen Prüf-Lauf. Hier gilt eine eigene Gruppe je PR mit Abbruch:
+# Ein neuer Push ersetzt eine wartende Freigabe (sie verfällt, der Klick muss neu kommen). Die Prüf-Jobs in abnahme.yml
+# werden dadurch nie abgebrochen.
+# Ablauf: "warten" liest das Urteil des Prüf-Laufs für denselben Head aus der Actions-API (abnahme.yml, urteil.sh);
+# "freigabe" wartet nur bei nötiger Freigabe im Environment "freigabe" auf den Menschen; "abnahme" entscheidet und
+# schlägt im Zweifel fehl.
+# Sicherheit: Auslöser nur pull_request_target (Datei aus main, nie aus dem PR). Kein Head-Checkout, kein Abo-Token,
+# kein Geheimnis außer dem Workflow-Token (nur lesend). Ein PR-Lauf kann den Check "abnahme" nicht selbst setzen.
+name: freigabe
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main]
+permissions: {}
+concurrency:
+  group: freigabe-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+env:
+  GH_TOKEN: ${{ github.token }}
+  REPO: ${{ github.repository }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  warten:
+    # Anzeigename "urteil" nur noch als Übergang: Stufe 1 (stufe1.sh) wartet auf alle Check-Runs des Heads außer den
+    # Tor-Jobs (Ausnahmeliste in stufe1.sh, dort steht "warten" jetzt auch). Unter dem Namen "warten" wäre der Job für
+    # Stufe 1 schon unsichtbar. Der eigene Name folgt in einem Vor-PR: die Mutation "Job in freigabe.yml heißt abnahme"
+    # in test-tor.sh aus main ersetzt genau die Zeile "name: urteil" (fehlt sie, rot "Mutation anwendbar"), ein PR
+    # kann diesen Test nicht selbst ändern (tests-main läuft aus main).
+    name: urteil
+    if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 240   # deckt Warten hinter einem laufenden Prüf-Lauf und dessen Zeitlimits (bis 35 + 60 + 60 min)
+    permissions: { actions: read, contents: read }
+    outputs:
+      bestanden: ${{ steps.u.outputs.bestanden }}
+      freigabe: ${{ steps.u.outputs.freigabe }}
+      abgebrochen: ${{ steps.u.outputs.abgebrochen }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, Basis (main)
+        with: { persist-credentials: false }
+      - id: u
+        run: bash .github/abnahme/urteil-lesen.sh
+
+  freigabe:
+    needs: warten
+    if: needs.warten.outputs.bestanden == 'true' && needs.warten.outputs.freigabe == 'true'
+    runs-on: ubuntu-latest
+    environment: freigabe
+    permissions: { contents: read }
+    steps:
+      - name: Freigabe-Environment muss Pflicht-Prüfer haben
+        run: |
+          R=$(gh api "repos/$REPO/environments/freigabe" --jq '[.protection_rules[]? | select(.type=="required_reviewers")] | length')
+          [ "${R:-0}" -ge 1 ] || { echo "::error::Environment 'freigabe' ohne Pflicht-Prüfer – Freigabe ungültig."; exit 1; }
+          echo "Freigabe durch den Menschen erteilt."
+
+  abnahme:
+    needs: [warten, freigabe]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Tor
+        env:
+          W_RESULT: ${{ needs.warten.result }}
+          BESTANDEN: ${{ needs.warten.outputs.bestanden }}
+          FREIGABE: ${{ needs.warten.outputs.freigabe }}
+          F_RESULT: ${{ needs.freigabe.result }}
+          ABGEBROCHEN: ${{ needs.warten.outputs.abgebrochen }}
+        run: |
+          echo "urteil-gelesen=$W_RESULT bestanden=$BESTANDEN freigabe_noetig=$FREIGABE freigabe=$F_RESULT abgebrochen=$ABGEBROCHEN"
+          # Prüfer abgebrochen = kein Urteil: bleibt fail-closed (der Check wird nie grün), meldet aber „abgebrochen“ statt
+          # „nicht bestanden“ (keine Befunde zu beheben). Dieser Check kommt aus freigabe.yml: Ein Re-run nur von abnahme.yml
+          # macht ihn nicht grün. Wiederholen = neuer Push (beide Workflows laufen neu) oder beide Läufe neu starten.
+          [ "$W_RESULT" = success ] && [ "$BESTANDEN" = true ] || {
+            if [ "$W_RESULT" = success ] && [ "$ABGEBROCHEN" = true ]; then
+              echo "::error::Abnahme abgebrochen (Rate-Limit oder Zeitlimit des Prüfers): kein Urteil, kein Befund. Neuer Push oder beide Läufe neu starten (abnahme.yml und freigabe.yml, je Re-run all jobs); ein Re-run nur von abnahme.yml reicht nicht."
+            else echo "::error::Abnahme nicht bestanden."; fi; exit 1; }
+          if [ "$FREIGABE" = true ] && [ "$F_RESULT" != success ]; then echo "::error::Freigabe des Menschen fehlt."; exit 1; fi
+          echo "Abnahme bestanden."

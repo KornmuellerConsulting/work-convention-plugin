@@ -7,6 +7,22 @@ OUT="${GITHUB_OUTPUT:-/dev/stdout}"; SUM="${GITHUB_STEP_SUMMARY:-/dev/stderr}"
 schwaerzen() { sed -E 's/sk-ant-[A-Za-z0-9_-]+/[geschwärzt]/g; s/gh[pousr]_[A-Za-z0-9]{20,}/[geschwärzt]/g; s/github_pat_[A-Za-z0-9_]+/[geschwärzt]/g; s/AKIA[0-9A-Z]{16}/[geschwärzt]/g' | cut -c1-300; }
 j() { jq -r "$2" <<<"${1:-}" 2>/dev/null; }
 BEST=true; FREI=false; GRUND=()
+# Abgebrochener Prüfer (Rate-Limit oder Zeitlimit, pruefer.sh: abgebrochen=ja): kein Urteil. Nie bestanden (fail-closed,
+# auch wenn eine Stufe schon ein Ergebnis hatte), aber auch kein „nicht bestanden“ und keine Befunde aus fehlender Ausgabe:
+# die Zusammenfassung sagt „abgebrochen“, die Ausgabe trägt zusätzlich abgebrochen=true (nur dann; sonst bleibt sie wie
+# vor v4, die Tor-Tests aus main vergleichen sie wörtlich). Der Prüf-Lauf muss wiederholt werden.
+if [ "${ABGEBROCHEN:-nein}" = ja ]; then
+  echo "bestanden=false" >> "$OUT"; echo "freigabe=false" >> "$OUT"; echo "abgebrochen=true" >> "$OUT"
+  {
+    echo "## Abnahme: ABGEBROCHEN (kein Urteil)"
+    echo "Klasse: ${KLASSE:-?}"
+    echo "- Ein Prüfer ist nach einer Wiederholung am Rate-Limit oder Zeitlimit gescheitert. Es gibt weder ein Bestanden noch ein Nicht-bestanden."
+    echo "- Der Check abnahme kommt aus freigabe.yml, nicht aus diesem Workflow: Ein Re-run nur von abnahme.yml macht ihn nicht grün."
+    echo "- Wiederholen: ein neuer Push (beide Workflows laufen neu) oder beide Läufe neu starten (abnahme.yml und freigabe.yml, je Re-run all jobs; freigabe.yml wartet auf den neuen Prüf-Lauf)."
+  } >> "$SUM"
+  echo "bestanden=false freigabe=false abgebrochen=true"
+  exit 0
+fi
 [ "$(j "${ABNAHME:-}" '.pass == true')" = true ] || { BEST=false; GRUND+=("Abnahme: pass ist nicht true (oder keine Ausgabe)"); }
 [ "$(j "${ABNAHME:-}" '[.kriterien[]? | select(.status != "erfuellt")] | length')" = 0 ] \
   || { BEST=false; GRUND+=("Abnahme: nicht jedes Kriterium erfüllt"); }

@@ -29,6 +29,16 @@ pruef "Security gelb → ja"         "bestanden=true freigabe=false"  "$(urteil 
 pruef "unbehebbar → Freigabe"      "bestanden=true freigabe=true"   "$(urteil "$OK" '{"ampel":"gelb","unbehebbar":true,"befunde":[]}' code ja)"
 pruef "freigabe_noetig → Freigabe" "bestanden=true freigabe=true"   "$(urteil "$OKF" "" doku nein)"
 pruef "Klasse tor → Freigabe"      "bestanden=true freigabe=true"   "$(urteil "$OK" '{"ampel":"gruen","unbehebbar":false,"befunde":[]}' tor ja)"
+# Prüfer abgebrochen (Rate-Limit/Zeitlimit, ABGEBROCHEN=ja): nie bestanden, aber „abgebrochen“ statt „nicht bestanden“; die Ausgabe
+# trägt abgebrochen=true nur in diesem Fall (die Zeilen oben bleiben wörtlich wie vor v4, tests-main vergleicht sie so).
+urteil_abg() { local o s; o=$(mktemp); s=$(mktemp); GITHUB_OUTPUT=$o GITHUB_STEP_SUMMARY=$s ABGEBROCHEN="$5" ABNAHME="$1" SECURITY="$2" KLASSE="$3" SECURITY_NOETIG="$4" \
+  bash .github/abnahme/urteil.sh >/dev/null 2>&1; printf '%s |%s|%s' "$(tr '\n' ' ' < "$o" | sed 's/ $//')" "$(grep -c 'ABGEBROCHEN' "$s")" "$(grep -c 'NICHT BESTANDEN' "$s")"; rm -f "$o" "$s"; }
+pruef "abgebrochen (Abnahme ohne Ausgabe) → abgebrochen statt NICHT BESTANDEN" "bestanden=false freigabe=false abgebrochen=true |1|0" "$(urteil_abg "" "" doku nein ja)"
+pruef "abgebrochen trotz grüner Abnahme-Ausgabe → nie bestanden"                  "bestanden=false freigabe=false abgebrochen=true |1|0" "$(urteil_abg "$OK" "" doku nein ja)"
+pruef "Security abgebrochen (nötig, keine Ampel) → abgebrochen"                   "bestanden=false freigabe=false abgebrochen=true |1|0" "$(urteil_abg "$OK" "" code ja ja)"
+pruef "abgebrochen mit Klasse tor → nie bestanden, keine Freigabe"                "bestanden=false freigabe=false abgebrochen=true |1|0" "$(urteil_abg "$OK" '{"ampel":"gruen","unbehebbar":false,"befunde":[]}' tor ja ja)"
+pruef "ABGEBROCHEN=nein: Urteil wie bisher, Ausgabe ohne abgebrochen"             "bestanden=true freigabe=false |0|0" "$(urteil_abg "$OK" "" doku nein nein)"
+pruef "ABGEBROCHEN leer, keine Ausgabe: nicht bestanden ohne Abbruch-Marke"       "bestanden=false freigabe=false |0|1" "$(urteil_abg "" "" doku nein "")"
 
 if [ -f .github/workflows/freigabe.yml ]; then FORMAT=neu; else FORMAT=alt; fi
 echo "Format des Tors im Head: $FORMAT"
@@ -133,7 +143,18 @@ else
   mut "pruefer.sh: schreibt in GITHUB_ENV" $PR 'echo "pruefer.sh: fertig nach $n Versuch(en)."' 'echo "X=1" >> "$GITHUB_ENV"; echo "pruefer.sh: fertig nach $n Versuch(en)."'
   mut "pruefer.sh: eigene CLAUDE_-Variable" $PR 'OUT="${GITHUB_OUTPUT:-/dev/null}"' 'OUT="${GITHUB_OUTPUT:-/dev/null}"; CLAUDE_CODE_SIMPLE=1'
   mut "pruefer.sh fehlt"               $PR "__LOESCHEN__" "__LOESCHEN__"
+  # Zeitlimit je Versuch (Runde 6): PRUEFER_ZEIT in jedem Prüf-Job aus der Ausgabe pruefzeit, nie fest oder weggelassen
+  mut "Zeitlimit: PRUEFER_ZEIT in einem Prüf-Job fehlt"   $A 'PRUEFER_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}' 'X_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}'
+  mut "Zeitlimit: PRUEFER_ZEIT fest statt aus Stufe 1"      $A 'PRUEFER_ZEIT: ${{ needs.stufe1.outputs.pruefzeit }}' 'PRUEFER_ZEIT: 99999'
+  mut "Zeitlimit: Ausgabe pruefzeit von Stufe 1 fehlt"       $A 'pruefzeit: ${{ steps.s1.outputs.pruefzeit }}' 'x_pruefzeit: ${{ steps.s1.outputs.pruefzeit }}'
 fi
+# Zeitlimit je Versuch: zwei Versuche + 60 s Pause + 5 min Rest müssen in timeout-minutes des Prüf-Jobs passen (stufe1.sh rechnet es aus)
+ZL=$(grep -E '^ *PRUEFZEIT=' .github/abnahme/stufe1.sh | head -n 1); ZOK=ja
+for M in 30 45 60; do
+  Z=$(bash -c "MINUTEN=$M; $ZL; echo \"\$PRUEFZEIT\"" 2>/dev/null)
+  case "$Z" in ''|*[!0-9]*) ZOK=nein ;; *) [ $((2 * Z + 60 + 300)) -le $((M * 60)) ] && [ "$Z" -gt 0 ] || ZOK=nein ;; esac
+done
+pruef "Zeitlimit je Versuch: 2 Versuche + Pause + 5 min Rest passen in timeout-minutes (30/45/60)" ja "$ZOK"
 
 # K2: Gegenprobe prüft das Ausnahme-Token mit dem ECHTEN gh (der Wrapper vorn im PATH würde das Besitzer-Token nehmen)
 # und per Schreibprobe ohne Wirkung (422 = Recht da). Stubs: security, echtes gh (meldet Code je Token), Wrapper.
@@ -202,6 +223,43 @@ STUB
   printf '{"workflow_runs":[%s,%s]}' "$(lauf 77 "$SHA" pull_request_target 2026-12-17T10:00:00Z completed)" "$(lauf 88 "$FREMD" pull_request_target 2026-12-17T11:00:00Z completed)" > "$UL/runs.json"
   ul_jobs 77 success success skipped; ul_jobs 88 success success success
   pruef "Urteil lesen: neuerer Lauf mit fremder head_sha wird ignoriert (echter entscheidet)" "bestanden=true freigabe=false" "$(lesen)"
+  # Prüfer abgebrochen: Marke tor-abgebrochen im Job urteil → nie bestanden, Ausgabe zusätzlich abgebrochen=true (nur dann)
+  printf '{"workflow_runs":[%s]}' "$(lauf 77 "$SHA" pull_request_target 2026-12-17T10:00:00Z completed)" > "$UL/runs.json"
+  printf '{"jobs":[{"name":"urteil","conclusion":"success","steps":[{"name":"tor-bestanden","conclusion":"skipped"},{"name":"tor-freigabe-noetig","conclusion":"skipped"},{"name":"tor-abgebrochen","conclusion":"success"}]}]}' > "$UL/jobs-77.json"
+  pruef "Urteil lesen: Prüfer abgebrochen → nie bestanden, abgebrochen=true" "abgebrochen=true bestanden=false freigabe=false" "$(lesen)"
+  printf '{"jobs":[{"name":"urteil","conclusion":"success","steps":[{"name":"tor-bestanden","conclusion":"success"},{"name":"tor-freigabe-noetig","conclusion":"skipped"},{"name":"tor-abgebrochen","conclusion":"success"}]}]}' > "$UL/jobs-77.json"
+  pruef "Urteil lesen: Marken bestanden und abgebrochen zugleich → bestanden zählt, nie abgebrochen-nicht-rot" "bestanden=true freigabe=false" "$(lesen)"
+  printf '{"jobs":[{"name":"urteil","conclusion":"skipped","steps":[{"name":"tor-abgebrochen","conclusion":"success"}]}]}' > "$UL/jobs-77.json"
+  pruef "Urteil lesen: Marke abgebrochen, aber Job urteil nicht success → nein, ohne abgebrochen" "$NEIN" "$(lesen)"
   rm -rf "$UL"
+
+  # pruefer.sh: Rate-Limit nur aus der echten Fehlermeldung (Attrappe für claude, PRUEFER_PAUSE=0)
+  PB=$(mktemp -d); mkdir -p "$PB/bin"
+  cat > "$PB/bin/claude" <<'STUB'
+#!/usr/bin/env bash
+[ -t 0 ] || cat >/dev/null
+n=$(( $(cat "$PB_DIR/n" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$PB_DIR/n"
+case "$PB_MODUS" in
+  rate)      echo '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"API Error: 429 {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\"}}"}'; exit 1 ;;
+  rate-err)  echo 'API Error: 429 rate_limit_error' >&2; exit 1 ;;
+  hex)       echo '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"Ungültige Anfrage req_011CV429x7 (Modell 4290)"}'; echo 'request id 7a429f0c failed' >&2; exit 1 ;;
+  text)      echo '{"type":"result","subtype":"error_during_execution","is_error":true,"result":"Das Modell schrieb: 429 Beispiele und ein rate_limit im Text"}'; exit 1 ;;
+  text-err)  echo 'Fehler 429 in der Beschreibung, rate_limit nur erwähnt' >&2; exit 1 ;;
+  ok-text)   echo '{"type":"result","subtype":"success","is_error":false,"num_turns":3,"total_cost_usd":0.5,"result":"HTTP 429 und rate_limit_error als Beispielwerte","structured_output":{"ampel":"gruen","befunde":[],"unbehebbar":false}}'; exit 0 ;;
+esac
+STUB
+  chmod +x "$PB/bin/claude"
+  pruefer() {   # $1 Modus → "<Aufrufe> <Exit> <abgebrochen-Zeile>"
+    rm -f "$PB/n"; : > "$PB/out"; : > "$PB/sum"
+    local rc; env PATH="$PB/bin:$PATH" PB_DIR="$PB" PB_MODUS="$1" PROMPT=x PRUEFER_PAUSE=0 GITHUB_OUTPUT="$PB/out" GITHUB_STEP_SUMMARY="$PB/sum" \
+      bash .github/abnahme/pruefer.sh --model opus >/dev/null 2>&1; rc=$?
+    echo "$(cat "$PB/n" 2>/dev/null || echo 0) $rc $(grep -o '^abgebrochen=.*' "$PB/out" | tr '\n' ' ')" | sed 's/ *$//'; }
+  pruef "pruefer: echtes Rate-Limit (Ergebnisfehler API Error 429) → 2 Versuche, abgebrochen=ja, Exit 0" "2 0 abgebrochen=ja" "$(pruefer rate)"
+  pruef "pruefer: Rate-Limit nur in stderr → 2 Versuche, abgebrochen=ja"                 "2 0 abgebrochen=ja" "$(pruefer rate-err)"
+  pruef "pruefer: 429 in Hex-IDs und Zahlen → keine Wiederholung, Exit 1"                 "1 1" "$(pruefer hex)"
+  pruef "pruefer: 429 und rate_limit nur als Text einer Fehlerantwort → keine Wiederholung" "1 1" "$(pruefer text)"
+  pruef "pruefer: 429 und rate_limit nur in einer stderr-Zeile (kein Fehlertyp) → keine Wiederholung" "1 1" "$(pruefer text-err)"
+  pruef "pruefer: Erfolg mit 429/rate_limit_error im Ergebnistext → ein Versuch, abgebrochen=nein" "1 0 abgebrochen=nein" "$(pruefer ok-text)"
+  rm -rf "$PB"
 fi
 echo "test-tor: $((T - F))/$T grün"; [ "$F" = 0 ]

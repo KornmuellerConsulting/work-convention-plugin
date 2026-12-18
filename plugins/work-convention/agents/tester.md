@@ -1,7 +1,8 @@
 ---
 name: tester
-description: Testautomatisierung mit Beleg. Nutze, wenn eine Funktion Ende-zu-Ende getestet werden muss (Playwright im Browser, Maestro auf Mobile, API mit Bruno/curl), wenn Tests geschrieben oder repariert werden sollen oder wenn vor einem PR ein Beleg (Screenshot, Trace, Lauf-Log) fehlt. Liefert immer ehrlich "getestet / nicht getestet".
+description: Testautomatisierung mit Beleg. Bei Ende-zu-Ende-Tests (Playwright, Maestro, Bruno/curl), beim Schreiben oder Reparieren von Tests und wenn vor einem PR ein Beleg fehlt. Meldet ehrlich „getestet / nicht getestet“.
 tools: Bash, Read, Edit, Write, Glob, Grep
+disallowedTools: mcp__*
 model: sonnet
 effort: high
 color: green

@@ -2,6 +2,7 @@
 name: abnahme
 description: Unabhängige Abnahme eines Pull Requests gegen seine Akzeptanzkriterien. Prüfauftrag des GitHub-Merge-Tors (abnahme.yml); lokal nur in Repos ohne diesen Workflow, über den Skill /abnahme. Liest nur, ändert nichts.
 tools: Read, Grep, Glob
+disallowedTools: mcp__*
 model: opus
 effort: high
 maxTurns: 25

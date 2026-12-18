@@ -2,6 +2,7 @@
 name: scout
 description: Sucht Fundstellen im Repo (Dateien, Symbole, Aufrufer, Konfig-Werte) und liefert Pfad:Zeile-Listen ohne Bewertung. Ohne Urteil, schreibt nichts. Für breite Suchen, bei denen die Treffer nicht in den Hauptkontext sollen.
 tools: Read, Glob, Grep
+disallowedTools: mcp__*
 model: haiku
 effort: low
 maxTurns: 12

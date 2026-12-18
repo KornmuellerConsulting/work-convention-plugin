@@ -7,6 +7,19 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+### Added: v4 P5 Vor-Tor, Sammel-Branch, Tor ohne Abbruch (MIGRATE-033)
+- **`scripts/vor-tor.sh`:** deterministisches Vor-Tor (Arbeitsbaum, Belege zum HEAD, Kriterien im PR-Text, gitleaks über `BASE..HEAD`, Opus-Dateien gegen Tag `opus-tests/<ticket>` bzw. Basis); läuft lokal und als Job in `hook-tests.yml` aus `main`.
+- **`stufe1.sh`:** Opus-Dateien gegen den Tag, `Closes #N` Pflicht, Ticket-Text nur in gültiger Fassung (`.abnahme/ticket.md`), Kriterien-Abgleich, Staffelung von Turns und Zeitlimit nach Dateizahl (30/45/60).
+- **`pruefer.sh`:** Prüfer-Lauf mit der claude-CLI statt `claude-code-action`; genau eine Wiederholung bei Rate-Limit oder Zeitlimit; `total_cost_usd` und `num_turns` im Lauf-Text.
+- **Workflows:** `abnahme.yml` nur noch Prüf-Jobs ohne Abbruch; `freigabe` und Endjob `abnahme` in `freigabe.yml`; `hook-tests.yml` auch für `sammel/**`; `angriffstest.sh` erkennt Aufweichungen von `freigabe.yml`.
+- **Doku/Skills:** Sammel-Branch nach Zusammengehörigkeit, `--match-head-commit` bei jedem Merge, Kanarien ohne Schattenprüfer, Tor-Kosten im Healthcheck, Ruleset-Anleitung in `docs/MERGE_TOR.md`.
+
+### Added: v4 P2 Startlast (MIGRATE-030)
+- **Agent-Hüllen:** alle Agents mit `disallowedTools: mcp__*`; `omitClaudeMd: true` nur bei `runner` und `researcher`. Beide Felder gelten laut Claude-Code-Doku auch in Plugin-Agents (ignoriert werden dort nur `hooks`, `mcpServers`, `permissionMode`). Bei den Prüf-Agenten (`abnahme`, `security-reviewer`, `solver`, `deployer`) ändert sich sonst nichts.
+- **Beschreibungsbudget:** `tester`, `gelernt` und `ticket` gekürzt (Auslöse-Wörter bleiben); `healthcheck.sh` meldet die Summe und Überschreitungen (Skills ≤ 300, Agents ≤ 250 Zeichen, Ausnahme `abnahme`, `security-reviewer`).
+- **`templates/CLAUDE.md`:** 69 statt 153 Zeilen, ohne Doppelungen mit dem Regelblock, Branch-Regel passt zum Merge-Tor; Nachschlagewerke als Auslöser-Verweise.
+- **`scripts/startlast-einrichten.sh`:** Trockenlauf (Standard), `--anwenden`, `--zurueck`, nur `--scope project`, Sicherung außerhalb des Projekts, Büro-Connectoren über `deniedMcpServers`. Doku: `docs/STARTLAST.md`.
+
 ## [3.2.0] — 2026-12-15
 
 ### Added: v4 P1 Routing (MIGRATE-028)

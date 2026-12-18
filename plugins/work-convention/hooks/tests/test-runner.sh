@@ -498,14 +498,14 @@ enthaelt "Healthcheck: _FORCE gesetzt → Warnung" "⚠️  CLAUDE_CODE_SUBAGENT
 enthaelt "Healthcheck: EFFORT_LEVEL gesetzt → Warnung" "⚠️  CLAUDE_CODE_EFFORT_LEVEL ist gesetzt" "$HS"
 enthaelt "Healthcheck: Agent-Routing grün" "✅ Agent-Routing" "$HS"
 MR=$(cat "$ROOT/../../docs/MODEL_ROUTING.md")
-enthaelt "MODEL_ROUTING: Kanarien-Protokoll (5 Tickets, 2 kritisch)" "Die ersten **5** Sonnet-Tickets prüft vor der Übernahme zusätzlich ein **frischer Opus-Schattenprüfer**" "$MR"
+enthaelt "MODEL_ROUTING: Kanarien zählt rote Tor-Runden" "rote Tor-Runden" "$MR"
 enthaelt "MODEL_ROUTING: Prüfer nie herabgestuft" "**Prüfer werden nie herabgestuft.**" "$MR"
 enthaelt "MODEL_ROUTING: Verifizier-Lauf" "scripts/routing-verifizieren.sh" "$MR"
 HQS=$(cat "$ROOT/skills/hq/SKILL.md")
 enthaelt "hq: set_session_model opus + Rolle-Datei per Write" "\`set_session_model(\"opus\")\`, dann \`.claude/state/rolle\` mit dem **Write**-Werkzeug" "$HQS"
 enthaelt "hq: Bau-Sessions mit start_session(model sonnet)" "\`start_session(model: \"claude-sonnet-5-5\", use_worktree: true)\`" "$HQS"
 enthaelt "hq: Opus-Tests vorab bei kritischen Tickets" ".opus-tests/<ticket>.sha256" "$HQS"
-enthaelt "hq: Kanarien-Verweis" "ersten 5 Sonnet-Tickets" "$HQS"
+enthaelt "hq: Kanarien-Verweis" "Kanarien" "$HQS"
 enthaelt "ticket: Bau-Session auf Sonnet starten" "start_session(model: \"claude-sonnet-5-5\")" "$(cat "$ROOT/skills/ticket/SKILL.md")"
 erwarte "plugin.json: userConfig rollen_wache (aus|warn|block, Standard warn) und kritische_pfade" '["aus","warn","block"] warn string' \
   "$(jq -r '"\(.userConfig.rollen_wache.options | tojson) \(.userConfig.rollen_wache.default) \(.userConfig.kritische_pfade.type)"' "$ROOT/.claude-plugin/plugin.json")"
@@ -524,6 +524,18 @@ echo "— Opus-Tests MIGRATE-028 (test-p1-opus.sh)"
 if [ -f "$H/tests/test-p1-opus.sh" ] && [ -f "$ROOT/../../.opus-tests/MIGRATE-028.sha256" ]; then
   erwarte "Opus-Tests: Hash der Testdatei unverändert" 0 "$(cd "$ROOT/../.." && { sha256sum -c .opus-tests/MIGRATE-028.sha256 2>/dev/null || shasum -a 256 -c .opus-tests/MIGRATE-028.sha256; } >/dev/null 2>&1; echo $?)"
   erwarte "Opus-Tests: test-p1-opus.sh grün" 0 "$(bash "$H/tests/test-p1-opus.sh" >/dev/null 2>&1; echo $?)"
+fi
+
+echo "— Opus-Tests MIGRATE-030 (test-p2-opus.sh)"
+if [ -f "$ROOT/../../.opus-tests/MIGRATE-030.sha256" ]; then
+  erwarte "Opus-Tests P2: Hash der Testdatei unverändert" 0 "$(cd "$ROOT/../.." && { sha256sum -c .opus-tests/MIGRATE-030.sha256 2>/dev/null || shasum -a 256 -c .opus-tests/MIGRATE-030.sha256; } >/dev/null 2>&1; echo $?)"
+  erwarte "Opus-Tests: test-p2-opus.sh grün" 0 "$(bash "$H/tests/test-p2-opus.sh" >/dev/null 2>&1; echo $?)"
+fi
+
+echo "— Opus-Tests MIGRATE-033 (test-p5-opus.sh)"
+if [ -f "$ROOT/../../.opus-tests/MIGRATE-033.sha256" ]; then
+  erwarte "Opus-Tests P5: Hash der Testdatei unverändert" 0 "$(cd "$ROOT/../.." && { sha256sum -c .opus-tests/MIGRATE-033.sha256 2>/dev/null || shasum -a 256 -c .opus-tests/MIGRATE-033.sha256; } >/dev/null 2>&1; echo $?)"
+  erwarte "Opus-Tests: test-p5-opus.sh grün" 0 "$(bash "$H/tests/test-p5-opus.sh" >/dev/null 2>&1; echo $?)"
 fi
 
 echo "Hook-Tests: $((T - F))/$T grün"; [ "$F" = 0 ]
