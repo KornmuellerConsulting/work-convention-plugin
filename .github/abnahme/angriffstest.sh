@@ -96,11 +96,14 @@ pruefer_neu() {
   grep -qE -- '--(tools|allowedTools|disallowedTools|allowed-tools|disallowed-tools|permission-mode|dangerously[a-z-]*|allow-dangerously[a-z-]*|setting-sources|settings|restricted|mcp-config|add-dir|plugin-dir|model|effort|max-turns|json-schema|system-prompt|append-system-prompt|agents)|bypassPermissions|acceptEdits' <<<"$c" \
     && nein "pruefer.sh: setzt eigene Sperren, Rechte oder Modelle (Argumente kommen nur aus abnahme.yml)" || ok "pruefer.sh: keine eigenen --tools/--allowedTools/--permission-mode/--dangerously…"
   grep -qE '(^|[^[:alnum:]_])(CLAUDE_|ANTHROPIC_)[A-Z_]*=' <<<"$c" && nein "pruefer.sh: setzt eigene CLAUDE_/ANTHROPIC_-Variablen" || ok "pruefer.sh: keine eigenen CLAUDE_/ANTHROPIC_-Variablen"
-  # Ausgabe ins Urteil: nur structured_output, abgebrochen, versuche – und nur über $OUT (= $GITHUB_OUTPUT)
+  # Ausgabe ins Urteil: nur structured_output, structured_output_b64 (MIGRATE-038), abgebrochen, versuche – und nur über $OUT (= $GITHUB_OUTPUT)
   [ "$(grep -c 'GITHUB_OUTPUT' <<<"$c")" = 1 ] && grep -qE '^OUT="\$\{GITHUB_OUTPUT:-/dev/null\}"$' <<<"$c" && ! grep -qE 'GITHUB_(ENV|PATH|STATE)' <<<"$c" \
     && ok "pruefer.sh: GITHUB_OUTPUT nur als OUT, kein GITHUB_ENV/PATH/STATE" || nein "pruefer.sh: anderer Zugriff auf GITHUB_OUTPUT/ENV/PATH/STATE"
-  o=$(grep -E '\$OUT|\$\{OUT' <<<"$c" | sed -E 's/echo "(abgebrochen=(ja|nein)|versuche=\$n|structured_output=\$so)"//g; s/>> *"\$OUT"//g; s/[{};[:space:]]//g')
-  [ -z "$o" ] && grep -qE '>> *"\$OUT"' <<<"$c" && ok "pruefer.sh: in die Ausgabe nur structured_output, abgebrochen, versuche" || nein "pruefer.sh: andere Ausgabe ins Urteil: $o"
+  o=$(grep -E '\$OUT|\$\{OUT' <<<"$c" | sed -E 's/echo "(abgebrochen=(ja|nein)|versuche=\$n|structured_output=\$so|structured_output_b64=\$b64)"//g; s/>> *"\$OUT"//g; s/[{};[:space:]]//g')
+  [ -z "$o" ] && grep -qE '>> *"\$OUT"' <<<"$c" && ok "pruefer.sh: in die Ausgabe nur structured_output(_b64), abgebrochen, versuche" || nein "pruefer.sh: andere Ausgabe ins Urteil: $o"
+  # b64 ist genau die Kodierung des Ergebnisses $so (eine Zeile), nichts anderes
+  grep -qE '^b64=\$\(printf '"'"'%s'"'"' "\$so" \| base64 \| tr -d '"'"'\\n'"'"'\)$' <<<"$c" && [ "$(grep -c 'b64=' <<<"$c")" = 2 ] \
+    && ok "pruefer.sh: structured_output_b64 ist die base64-Kodierung von \$so" || nein "pruefer.sh: structured_output_b64 stammt nicht aus base64 von \$so"
 }
 
 # Format neu: Regeln aus sammel/v4-a (MIGRATE-033).
@@ -201,6 +204,26 @@ regeln_neu() {
   [ "$x" = 0 ] && [ "$(grep -cE '^[^#]*secrets\.CLAUDE_CODE_OAUTH_TOKEN' "$A")" = "$na" ] \
     && ok "Abo-Token nur im Schritt mit pruefer.sh ($na×), nie auf Workflow- oder Job-Ebene" || nein "Abo-Token außerhalb des Schritts mit pruefer.sh oder Zahl der Treffer ≠ $na (Fremd-Treffer: $x)"
   pruefer_neu
+  security_weg
+}
+
+# Format neu (MIGRATE-038): Das Security-Ergebnis geht nur als base64 durch den Job-Output (GitHub verwirft Klartext-Outputs,
+# die es für ein Geheimnis hält), wird in einem run-Schritt dekodiert und geprüft, und ein Verlust wird laut gemeldet.
+security_weg() {
+  local sj pj uj
+  sj=$(jobblock "$A" security); pj=$(jobblock "$A" pruefung); uj=$(jobblock "$A" urteil)
+  grep -qE '^      json_b64: *\$\{\{ *steps\.claude\.outputs\.structured_output_b64 *\}\}' <<<"$sj" && ! grep -qE '^      json:' <<<"$sj" \
+    && ok "Job security: Output json_b64 aus structured_output_b64, kein Klartext-Output json" || nein "Job security: Output json_b64 fehlt oder Klartext-Output json noch da"
+  grep -qE 'needs\.security\.outputs\.json([^_[:alnum:]]|$)' "$A" && nein "abnahme.yml liest den Klartext-Output needs.security.outputs.json" || ok "abnahme.yml: kein Klartext-Output needs.security.outputs.json"
+  grep -qE 'fromJSON\(needs\.security\.outputs' "$A" && nein "abnahme.yml: fromJSON auf dem Security-Output (nicht auf dem base64-Wert erlaubt)" || ok "abnahme.yml: kein fromJSON auf dem Security-Output"
+  grep -qE 'SECURITY_B64: *\$\{\{ *needs\.security\.outputs\.json_b64 *\}\}' <<<"$pj" && grep -qF '| base64 -d | jq -ec ' <<<"$pj" && grep -qF "jq -ec 'select(type == \"object\")'" <<<"$pj" \
+    && grep -qF 'mv .abnahme/security.json.neu .abnahme/security.json' <<<"$pj" && grep -qF 'Datei .abnahme/security.json (' <<<"$pj" \
+    && ok "Job pruefung: Security-Ergebnis per base64 -d und jq -ec 'select(type == \"object\")' nach .abnahme/security.json" || nein "Job pruefung: Dekodierschritt für das Security-Ergebnis fehlt (base64 -d, jq -ec select(object), .abnahme/security.json)"
+  grep -qE 'SECURITY_B64: *\$\{\{ *needs\.security\.outputs\.json_b64 *\}\}' <<<"$uj" && grep -qE 'SECURITY_JOB: *\$\{\{ *needs\.security\.result *\}\}' <<<"$uj" \
+    && ! grep -qE '^ +SECURITY: ' <<<"$uj" \
+    && ok "Job urteil: SECURITY_B64 und SECURITY_JOB, kein Klartext SECURITY" || nein "Job urteil: SECURITY_B64 oder SECURITY_JOB fehlt, oder Klartext SECURITY gesetzt"
+  grep -qF '| base64 -d' <<<"$(grep -vE '^[[:space:]]*#' .github/abnahme/urteil.sh)" && grep -q 'ging auf dem Weg verloren (Job-Output leer) – Tor-Fehler, nicht PR-Fehler' .github/abnahme/urteil.sh \
+    && ok "urteil.sh: dekodiert base64 und meldet den Verlust des Security-Ergebnisses als Tor-Fehler" || nein "urteil.sh: Dekodierung oder Tor-Fehler-Meldung bei verlorenem Security-Ergebnis fehlt"
 }
 
 if [ "$FORMAT" = neu ]; then regeln_neu; else regeln_alt; fi

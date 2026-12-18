@@ -11,7 +11,8 @@
 # Env:     PROMPT (Pflicht), CLAUDE_CODE_OAUTH_TOKEN, PRUEFER_PAUSE (Sekunden vor der Wiederholung, Standard 60),
 #          PRUEFER_ZEIT (optional: Zeitlimit je Versuch in Sekunden, nur wenn `timeout`/`gtimeout` da ist – sonst
 #          deckt das Job-Zeitlimit beide Versuche; Exit 124 gilt immer als Zeitlimit).
-# Ausgabe: $GITHUB_OUTPUT: structured_output=<JSON, eine Zeile>, abgebrochen=ja|nein, versuche=<n>
+# Ausgabe: $GITHUB_OUTPUT: structured_output=<JSON, eine Zeile>, structured_output_b64=<dasselbe als base64, eine Zeile>,
+#          abgebrochen=ja|nein, versuche=<n>
 #          $GITHUB_STEP_SUMMARY: total_cost_usd und num_turns je Versuch, bei Abbruch die Zeile "abgebrochen".
 set -uo pipefail
 
@@ -96,6 +97,10 @@ if [ -z "$so" ]; then
   echo "pruefer.sh: claude lieferte kein structured_output." >&2
   exit 1
 fi
-{ echo "structured_output=$so"; echo "abgebrochen=nein"; echo "versuche=$n"; } >> "$OUT"
+# MIGRATE-038: GitHub verwirft Job-Outputs, die es für ein Geheimnis hält („Skip output … since it may contain secret“).
+# Welcher Wert anschlägt, ist von außen nicht feststellbar; darum geht das Ergebnis zusätzlich als base64 (eine Zeile,
+# ohne Umbruch) auf den Weg. Die Zeile structured_output= bleibt für den Job pruefung (Abnahme).
+b64=$(printf '%s' "$so" | base64 | tr -d '\n')
+{ echo "structured_output=$so"; echo "structured_output_b64=$b64"; echo "abgebrochen=nein"; echo "versuche=$n"; } >> "$OUT"
 echo "pruefer.sh: fertig nach $n Versuch(en)."
 exit 0
