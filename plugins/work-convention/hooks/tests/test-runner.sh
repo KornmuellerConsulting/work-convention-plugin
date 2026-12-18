@@ -592,6 +592,60 @@ lauf session-start.sh CLAUDE_PLUGIN_OPTION_REGELN_LADEN=false >/dev/null; AN8=$(
 erwarte "Anker Überlauf: Ende-Marke und »… und N weitere PRs«" "1 1" "$(grep -cxF '<!-- hq-stand:ende -->' <<<"$AN8") $(grep -c '^… und [0-9]* weitere PRs' <<<"$AN8")"
 erwarte "Anker Überlauf: Maschinenteil höchstens 4000 Bytes" ja "$([ "$(awk '/^<!-- hq-stand:anfang -->$/ { f = 1 } f { print } /^<!-- hq-stand:ende -->$/ { f = 0 }' <<<"$AN8" | wc -c)" -le 4000 ] && echo ja || echo nein)"
 
+echo "— Runde 8 (MIGRATE-031/032): K4 verdrahtet (lauf.sh → Bericht → session-start), lauf.sh ohne Roh-Datei, Befehl geschwärzt"
+R8="$TMP/r8"; mkdir -p "$R8/bau" "$R8/frei" "$R8/hq" "$R8/data"
+for d in bau frei hq; do git -C "$R8/$d" init -q; git -C "$R8/$d" commit -q --allow-empty -m "feat(MIGRATE-099): x"; mkdir -p "$R8/$d/.claude/state"; done
+printf 'rolle=bau\nmodell=sonnet\nklasse=normal\nticket=MIGRATE-032\n' > "$R8/bau/.claude/state/rolle"
+printf -- '- **K1:** Schreiber legt den Bericht ab\n- **K2:** Gegenprobe ohne rolle=bau\n' > "$R8/bau/.claude/state/kriterien.md"
+printf 'rolle=hq\nmodell=opus\nklasse=normal\n' > "$R8/hq/.claude/state/rolle"
+lf8() {   # lf8 [VAR=wert …] <Ordner> <Befehl …> → Exit (Bericht in $TMP/l8.out)
+  local ev8=(); while [[ "${1:-}" == *=* ]]; do ev8+=("$1"); shift; done; local d="$1"; shift
+  (cd "$d" && env -i HOME="$TMP" PATH="$PATH" CLAUDE_PLUGIN_DATA="$R8/data" ${ev8[@]+"${ev8[@]}"} bash "$LS" r8 ${E8:+--daten echt} -- "$@") >"$TMP/l8.out" 2>&1 </dev/null; echo $?; }
+modus8() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+# Dateisysteme ohne Unix-Rechte (z. B. Git-Bash auf NTFS): Soll-Modus aus einer Probe-Datei statt fest 600/700
+: > "$TMP/probe8"; chmod 600 "$TMP/probe8" 2>/dev/null; [ "$(modus8 "$TMP/probe8")" = 600 ] && RECHTE8=ja || { RECHTE8=nein; echo "  (Hinweis: Dateisystem ohne Unix-Rechte, die Modus-Prüfung der Berichtsdatei entfällt)"; }
+BD8="$R8/bau/.claude/state/berichte"
+# K4: Bau-Ordner mit rolle=bau und kriterien.md → lauf.sh grün → Bericht liegt da → session-start (compact) nennt Ticket, Kriterien, Pfad
+erwarte "K4: lauf.sh im Bau-Ordner grün (Exit 0)" 0 "$(lf8 "$R8/bau" true)"
+erwarte "K4: genau ein Bericht <STAMP>-<label>.md" 1 "$(find "$BD8" -maxdepth 1 -type f 2>/dev/null | sed 's#.*/##' | grep -cE '^[0-9]{8}T[0-9]{6}Z-r8\.md$')"
+BF8=$(find "$BD8" -maxdepth 1 -type f 2>/dev/null | sed 's#.*/##' | head -1)
+[ "$RECHTE8" = nein ] || erwarte "K4: Berichtsordner 700, Datei 600" "700 600" "$(modus8 "$BD8") $(modus8 "$BD8/$BF8")"
+erwarte "K4: Berichtsdatei ist der Kurzbericht (gleich der Ausgabe), nicht das Volllog" 0 "$(cmp -s "$BD8/$BF8" "$TMP/l8.out"; echo $?)"
+EIN='{"source":"compact","cwd":"'"$R8/bau"'"}'; lauf session-start.sh CLAUDE_PLUGIN_OPTION_REGELN_LADEN=false >/dev/null; SC8=$(cat "$TMP/out")
+enthaelt "K4: session-start (compact) nennt das Ticket" "Ticket MIGRATE-032" "$SC8"
+enthaelt "K4: session-start (compact) nennt die Kriterien" "K1:** Schreiber legt den Bericht ab" "$SC8"
+enthaelt "K4: session-start (compact) nennt genau den Pfad des neuen Berichts" "Neuester Bericht (nur Pfad, bei Bedarf lesen): .claude/state/berichte/$BF8" "$SC8"
+erwarte "K4: session-start gibt den Berichtsinhalt nicht aus" 0 "$(grep -c '^== lauf:' <<<"$SC8")"
+# Zweiter Lauf in derselben Sekunde überschreibt nichts
+lf8 "$R8/bau" true >/dev/null; lf8 "$R8/bau" true >/dev/null
+erwarte "K4: weitere Läufe überschreiben keinen Bericht (3 Dateien)" 3 "$(ls "$BD8" | wc -l | tr -d ' ')"
+# Gegenproben: ohne Rolle, mit anderer Rolle, mit Symlink als berichte-Ordner
+erwarte "K4 Gegenprobe: ohne .claude/state/rolle kein Bericht" "0 nein" "$(lf8 "$R8/frei" true) $([ -e "$R8/frei/.claude/state/berichte" ] && echo ja || echo nein)"
+erwarte "K4 Gegenprobe: rolle=hq kein Bericht" "0 nein" "$(lf8 "$R8/hq" true) $([ -e "$R8/hq/.claude/state/berichte" ] && echo ja || echo nein)"
+mkdir -p "$R8/fremd8"; rm -rf "$R8/bau/.claude/state/berichte"; ln -s "$R8/fremd8" "$R8/bau/.claude/state/berichte"
+erwarte "K4 Gegenprobe: berichte als Symlink → nichts im Ziel, Lauf trotzdem grün" "0 " "$(lf8 "$R8/bau" true) $(ls -A "$R8/fremd8")"
+rm -rf "$R8/bau/.claude/state/berichte"
+# Punkt 2: keine Roh-Datei, Fehlerinjektion mit Test-Geheimnis (zur Laufzeit zusammengesetzt)
+G8="$GHP"; PAT8="github_""pat_$(printf 'A%.0s' $(seq 60))"
+erwarte "Roh: roter Befehl mit Geheimnis → Exit 3 erhalten" 3 "$(lf8 G8="$G8" "$R8/frei" bash -c 'echo "token=$G8"; echo "FAIL: test_x" >&2; exit 3')"
+erwarte "Roh: kein lauf-roh.* im Log-Ordner" 0 "$(find "$R8/data" -name 'lauf-roh*' | wc -l | tr -d ' ')"
+erwarte "Roh: Klartext-Geheimnis in keiner Datei (Log-Ordner, Bericht)" 0 "$(grep -rlF -- "$G8" "$R8/data" "$TMP/l8.out" 2>/dev/null | wc -l | tr -d ' ')"
+erwarte "Roh: Log enthält [REDIGIERT] statt des Geheimnisses" 1 "$(grep -rlF '[REDIGIERT]' "$R8/data" | wc -l | tr -d ' ')"
+# Lauf wird mitten im Befehl hart beendet (SIGKILL auf lauf.sh): auch dann liegt nirgends Klartext
+( cd "$R8/frei" && exec env -i HOME="$TMP" PATH="$PATH" CLAUDE_PLUGIN_DATA="$R8/data" G8="$G8" bash "$LS" kill8 -- bash -c 'echo "token=$G8"; sleep 3' ) >/dev/null 2>&1 </dev/null &
+KP8=$!; sleep 1; kill -9 "$KP8" 2>/dev/null; wait "$KP8" 2>/dev/null
+erwarte "Roh: nach SIGKILL auf lauf.sh keine Roh-Datei und kein Klartext-Geheimnis" "0 0" "$(find "$R8/data" -name 'lauf-roh*' | wc -l | tr -d ' ') $(grep -rlF -- "$G8" "$R8/data" 2>/dev/null | wc -l | tr -d ' ')"
+# --daten echt: Exit bleibt, nur FAIL-Namen (höchstens 200), der Befehl läuft zu Ende (kein SIGPIPE)
+E8=1; erwarte "Roh echt: Exit 1 erhalten, Befehl lief zu Ende" "1 ja" "$(lf8 M8="$R8/ende8" "$R8/frei" bash -c 'for i in $(seq 1 300); do echo "FAIL: t$i Kunde Mustermann"; done; echo x > "$M8"; exit 1') $([ -f "$R8/ende8" ] && echo ja || echo nein)"; E8=""
+L8=$(grep -rlx 'FAIL: t200' "$R8/data/laeufe" | head -1)
+erwarte "Roh echt: Log hat 200 Testnamen, keine Datenzeile" "200 0" "$(wc -l < "$L8" | tr -d ' ') $(grep -c Mustermann "$L8")"
+# Punkt 3: Zeile „Befehl:“ geschwärzt (auch ein langes Token, das vor dem Kürzen sonst angeschnitten bliebe)
+erwarte "Befehl: echo <Geheimnis> → Exit 0" 0 "$(lf8 "$R8/frei" echo "$G8")"
+erwarte "Befehl: weder Kurzbericht noch Log enthalten das Geheimnis" 0 "$(grep -rlF -- "$G8" "$R8/data" "$TMP/l8.out" 2>/dev/null | wc -l | tr -d ' ')"
+enthaelt "Befehl: Zeile zeigt [REDIGIERT]" "Befehl: echo [REDIGIERT]" "$(cat "$TMP/l8.out")"
+lf8 "$R8/frei" echo "$PAT8" >/dev/null
+erwarte "Befehl: langes Token (github_pat_, 71 Zeichen) auch nicht angeschnitten" 0 "$(grep -c 'github_pat_' "$TMP/l8.out")"
+
 echo "— hooks.json"
 J="$H/hooks.json"
 erwarte "JSON gültig" 0 "$(jq . "$J" >/dev/null 2>&1; echo $?)"

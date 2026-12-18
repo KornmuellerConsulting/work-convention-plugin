@@ -17,7 +17,7 @@ Du bist im **Builder-Modus**. Auftrag: ein Ticket sauber implementieren.
 1. Ticket lesen (User-Story + Acceptance-Criteria)
 2. Code schreiben — strikt im Scope, nichts darüber hinaus
 3. Tests schreiben — jedes Acceptance-Criterion als Test
-4. Lokale Tests laufen lassen
+4. Lokale Tests laufen lassen; Bau-Sessions (`.claude/state/rolle` mit `rolle=bau`) starten sie über `scripts/lauf.sh <label> -- <befehl>`, damit der Kurzbericht unter `.claude/state/berichte/` liegt und nach einer Compaction wiedergefunden wird
 5. Decision-Block für nicht-triviale Entscheidungen
 6. Status updaten
 
