@@ -25,9 +25,11 @@ env:
 
 jobs:
   warten:
-    # Anzeigename "urteil" mit Absicht: Stufe 1 (stufe1.sh) wartet auf alle Check-Runs des Heads außer den Tor-Jobs
-    # (stufe1, security, pruefung, urteil, freigabe, abnahme). Ein Job "warten" liefe stundenlang und ließe Stufe 1
-    # in sein Zeitlimit laufen (Deadlock). Unter dem Namen "urteil" bleibt er für Stufe 1 unsichtbar.
+    # Anzeigename "urteil" nur noch als Übergang: Stufe 1 (stufe1.sh) wartet auf alle Check-Runs des Heads außer den
+    # Tor-Jobs (Ausnahmeliste in stufe1.sh, dort steht "warten" jetzt auch). Unter dem Namen "warten" wäre der Job für
+    # Stufe 1 schon unsichtbar. Der eigene Name folgt in einem Vor-PR: die Mutation "Job in freigabe.yml heißt abnahme"
+    # in test-tor.sh aus main ersetzt genau die Zeile "name: urteil" (fehlt sie, rot "Mutation anwendbar"), ein PR
+    # kann diesen Test nicht selbst ändern (tests-main läuft aus main).
     name: urteil
     if: github.event.pull_request.head.repo.full_name == github.repository && !github.event.pull_request.draft
     runs-on: ubuntu-latest
@@ -36,6 +38,7 @@ jobs:
     outputs:
       bestanden: ${{ steps.u.outputs.bestanden }}
       freigabe: ${{ steps.u.outputs.freigabe }}
+      abgebrochen: ${{ steps.u.outputs.abgebrochen }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, Basis (main)
         with: { persist-credentials: false }
@@ -67,8 +70,14 @@ jobs:
           BESTANDEN: ${{ needs.warten.outputs.bestanden }}
           FREIGABE: ${{ needs.warten.outputs.freigabe }}
           F_RESULT: ${{ needs.freigabe.result }}
+          ABGEBROCHEN: ${{ needs.warten.outputs.abgebrochen }}
         run: |
-          echo "urteil-gelesen=$W_RESULT bestanden=$BESTANDEN freigabe_noetig=$FREIGABE freigabe=$F_RESULT"
-          [ "$W_RESULT" = success ] && [ "$BESTANDEN" = true ] || { echo "::error::Abnahme nicht bestanden."; exit 1; }
+          echo "urteil-gelesen=$W_RESULT bestanden=$BESTANDEN freigabe_noetig=$FREIGABE freigabe=$F_RESULT abgebrochen=$ABGEBROCHEN"
+          # Prüfer abgebrochen = kein Urteil: bleibt fail-closed (der Check wird nie grün), meldet aber „abgebrochen“ statt
+          # „nicht bestanden“ (keine Befunde zu beheben): den Prüf-Lauf wiederholen (Re-run von abnahme.yml).
+          [ "$W_RESULT" = success ] && [ "$BESTANDEN" = true ] || {
+            if [ "$W_RESULT" = success ] && [ "$ABGEBROCHEN" = true ]; then
+              echo "::error::Abnahme abgebrochen (Rate-Limit oder Zeitlimit des Prüfers): kein Urteil, kein Befund. Prüf-Lauf von abnahme.yml wiederholen."
+            else echo "::error::Abnahme nicht bestanden."; fi; exit 1; }
           if [ "$FREIGABE" = true ] && [ "$F_RESULT" != success ]; then echo "::error::Freigabe des Menschen fehlt."; exit 1; fi
           echo "Abnahme bestanden."

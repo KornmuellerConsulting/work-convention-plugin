@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Prüfer-Lauf des Tors (v4 P5, MIGRATE-033): ruft `claude` in EINEM Schritt auf, mit genau einer Wiederholung bei
-# Rate-Limit oder Zeitlimit. Der Abbruch ist "nicht rot": beim zweiten Scheitern endet der Lauf mit abgebrochen=ja
-# (Exit 0), das Urteil und die HQ-Meldung (warte.sh) entscheiden dann. Jeder andere Fehler: keine Wiederholung, Exit 1.
+# Rate-Limit oder Zeitlimit. Der Abbruch ist kein Urteil: beim zweiten Scheitern endet der Lauf mit abgebrochen=ja
+# (Exit 0). urteil.sh wertet das als „abgebrochen“ (nie als bestanden, nie als „nicht bestanden“, keine Befunde), und der
+# Endjob abnahme bleibt nicht grün, bis der Prüf-Lauf wiederholt wurde. Jeder andere Fehler: keine Wiederholung, Exit 1.
 #
 # Aufruf:  PROMPT="…" bash .github/abnahme/pruefer.sh <claude-Argumente…>
 #   Die Argumente (--model, --effort, --max-turns, --permission-mode, --tools, --allowedTools, --disallowedTools,
@@ -43,8 +44,21 @@ versuch() {
   printf '%s' "$PROMPT" | ${ZEIT[@]+"${ZEIT[@]}"} claude -p --output-format json "$@" >"$O" 2>"$E"
 }
 
-# Rate-Limit: Exit ≠ 0 und rate_limit oder 429 (als eigene Zahl) in der Ausgabe.
-rate_limit() { grep -Eqs 'rate_limit|(^|[^0-9.])429([^0-9]|$)' "$O" "$E"; }
+# Rate-Limit nur aus der echten Fehlermeldung (nie aus beliebigem Text oder Hex-IDs mit „429“): Das Ergebnisobjekt ist
+# ein Fehler (is_error=true oder subtype beginnt mit error) und sein Meldungstext ist „API Error: 429 …“ oder ein
+# Fehlerobjekt mit "type":"rate_limit_error" bzw. "status":429; ohne Ergebnisobjekt gilt nur eine stderr-Zeile, die mit
+# „API Error: 429“ beginnt oder „rate_limit_error“ als Fehlertyp nennt. Wird der Exit-Code nicht geprüft, ist das
+# Aufrufers Sache: rate_limit gilt nur nach einem Exit ≠ 0 (siehe Schleife).
+rate_limit() {
+  local r; r=$(ergebnis || true)
+  if [ -n "$r" ]; then
+    jq -e '(.is_error == true or ((.subtype // "") | startswith("error")))
+           and ((.result // "") | tostring
+                | test("^API Error: *429([^0-9]|$)|\"type\" *: *\"rate_limit_error\"|\"status\" *: *429([^0-9]|$)"))' <<<"$r" >/dev/null 2>&1
+  else
+    grep -Eqs '^(API Error: *429([^0-9]|$)|.*"type" *: *"rate_limit_error"|rate_limit_error( |:|$))' "$E"
+  fi
+}
 
 n=0; rc=0; res=""
 while [ "$n" -lt 2 ]; do
@@ -72,8 +86,8 @@ done
 
 if [ "$rc" -ne 0 ]; then
   { echo "abgebrochen=ja"; echo "versuche=$n"; } >> "$OUT"
-  printf '\n**Prüfer abgebrochen** (zweimal Rate-Limit oder Zeitlimit): nicht rot, Meldung an die HQ.\n' >> "$SUM"
-  echo "pruefer.sh: abgebrochen nach $n Versuchen (nicht rot)." >&2
+  printf '\n**Prüfer abgebrochen** (zweimal Rate-Limit oder Zeitlimit): kein Urteil, der Prüf-Lauf muss wiederholt werden.\n' >> "$SUM"
+  echo "pruefer.sh: abgebrochen nach $n Versuchen (kein Urteil)." >&2
   exit 0
 fi
 

@@ -28,6 +28,10 @@ jobs:
           python3 -m json.tool plugins/work-convention/hooks/hooks.json > /dev/null
           echo "✅ All 3 manifests valid JSON"
 
+      - name: Workflows sind gültiges YAML (ein Syntaxfehler lässt Hook-Tests und Tor-Prüfungen still ins Leere laufen)
+        run: |
+          ruby -ryaml -e 'ARGV.each { |f| YAML.safe_load(File.read(f), aliases: true); puts "ok " + f }' .github/workflows/*.yml
+
       - name: Version-Konsistenz prüfen (marketplace.json vs. plugin.json)
         run: |
           MARKET_VER=$(jq -r '.plugins[0].version' .claude-plugin/marketplace.json)
@@ -70,6 +74,9 @@ jobs:
 
       - name: Run hook test suite
         run: bash plugins/work-convention/hooks/tests/test-runner.sh
+
+      - name: Beschreibungsbudget und Vorlage (v4 P2, gemessene Werte im Log)
+        run: bash plugins/work-convention/hooks/tests/test-beschreibungen.sh
 
       - name: Übergangsmodul (Merge-Wache aus v2.10.4)
         run: bash plugins/work-convention/hooks/uebergang/tests/test-merge-wache.sh

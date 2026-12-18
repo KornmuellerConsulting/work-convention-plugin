@@ -112,7 +112,7 @@ pruefen() {
   local t=0 RUNS offen z k c ROT h inhalt GL KLASSE MODELL DENK TURNS SEC SEC_TURNS MINUTEN SCHARF TESTS_ROT anz befunde pr_ids ticket_ids
   while :; do   # 1. Pflicht-Checks des Heads abwarten; alle grün, kein anderer Check rot
     RUNS=$(gh api --paginate "repos/$REPO/commits/$HEAD_SHA/check-runs?per_page=100" \
-      --jq '.check_runs[] | select(.name != "stufe1" and .name != "security" and .name != "pruefung" and .name != "urteil" and .name != "freigabe" and .name != "abnahme") | [.name, .status, (.conclusion // "-")] | @tsv')
+      --jq '.check_runs[] | select(.name != "stufe1" and .name != "security" and .name != "pruefung" and .name != "urteil" and .name != "freigabe" and .name != "warten" and .name != "abnahme") | [.name, .status, (.conclusion // "-")] | @tsv')
     offen=0
     for c in $PFLICHT; do z=$(awk -F'\t' -v n="$c" '$1==n' <<<"$RUNS" | tail -1); [ -n "$z" ] && [ "$(cut -f2 <<<"$z")" = completed ] || offen=1; done
     [ -n "$(awk -F'\t' '$2!="completed"' <<<"$RUNS")" ] && offen=1
