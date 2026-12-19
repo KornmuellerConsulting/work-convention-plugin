@@ -24,6 +24,7 @@ allowed-tools:
 Nur lesen. Nichts ändern, nichts senden.
 
 ## Quellen (in dieser Reihenfolge)
+0. **Zuerst** `git fetch origin`, damit `origin/main` aktuell ist, und die Tickets der letzten 48 h samt Kommentaren lesen (`gh issue list --state all --json number,title,updatedAt,comments`).
 1. **HQ.md:** im Worktree `hq-<projekt>…` (`git worktree list | grep -i hq-`). Notiere, wie alt „Zuletzt aktualisiert“ ist.
 2. **git:**
    - `git fetch --prune -q`

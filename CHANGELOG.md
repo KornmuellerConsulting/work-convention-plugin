@@ -7,6 +7,13 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [3.4.0] — 2026-12-19
+
+### Added: v4 P3, P4 und #52 (MIGRATE-031, MIGRATE-032, MIGRATE-036)
+- **P3:** `scripts/lauf.sh` (Kurzbericht, redigiertes Volllog), `scripts/warte.sh` (Warten auf PR/Lauf mit Rundenbremse und Rückfall bei HTTP 403), Sleep-Wache und Lese-Wache (`sleep_wache`, `lese_wache`, `kundendaten_pfade`), Wachen-Ablehnungen verändern den Solver-Zähler nicht.
+- **P4:** Ruhe-Wache (`ruhe_wache`), Skill `hq-wechsel` mit Tor und Marke, `scripts/hq-stand.sh`, `scripts/herzschlag.sh`, Nach-Compact-Hinweis für Bau-Sessions, `skills/hq` mit Deckeln 250000/200000.
+- **#52:** Regelblock mit gemeinsamen Regeln (unter 1000 Zeichen), Regeln in `fertig`, `hq` und Agents, Operator `saskia`, `docs/EINRICHTEN.md`.
+
 ## [3.3.0] — 2026-12-19
 
 - **Freigabe nur bei echter Außenwirkung, Tor grün = sofort mergen (MIGRATE-043):** Der Prüf-Agent setzt `freigabe_noetig` nur noch bei erstem Versand, höheren Limits, echten Zahlungen/Trades und löschenden Prod-Migrationen – nicht bei Neuladen interner Dienste, Wächtern, CI, Runnern oder Umzug. `abnahme`- und `hq`-Skill: Was das Tor durchlässt, wird sofort gemergt, nie für ein Ja gesammelt; Klick nur im Work-Plugin-Repo.

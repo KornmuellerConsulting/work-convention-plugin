@@ -13,6 +13,7 @@ Gilt für Justin und Patrick. Jeder räumt die eigenen Rechner und das eigene Ko
 - Nichts selbst entscheiden. Unklare Fälle werden gefragt, nicht eingeordnet.
 - Das **Auto-Archiv bleibt aus.** Die Einstellungen `auto_archive_*` nicht einschalten. Einzige Ausnahme: `/hq <projekt> wechsel` archiviert die abgelöste HQ selbst.
 - Archivieren ist der Standard, weil es sich rückgängig machen lässt. Löschen nur bei Gesichertem (siehe Tabelle).
+- Nur eigene Worktrees entfernen. Fremde (auch verwaiste) nie löschen, sondern melden.
 - Wird etwas abgelehnt: nicht umgehen, sondern fragen.
 - Das eigene Claude-Fenster nie per computer-use bedienen. Die Konto-Liste läuft über Claude in Chrome.
 
