@@ -7,6 +7,12 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [3.3.0] — 2026-12-19
+
+### Changed: Work-Plugin-Repo – jede Änderung braucht den Klick (MIGRATE-040)
+- **`freigabe.yml`:** Job `freigabe` läuft bei jedem bestandenen Urteil, der Endjob verlangt die Freigabe immer. Freigeber: Justin und Patrick (Environment `freigabe`). Tests: `angriffstest.sh`, drei Mutationen in `test-tor.sh`.
+- **Auslieferung:** v4 Teil A (P2 Startlast, P5 Vor-Tor) lag seit dem 18.12. in `main`, aber ohne neue Version; das Auto-Update holt erst mit 3.3.0.
+
 ### Added: v4 P5 Vor-Tor, Sammel-Branch, Tor ohne Abbruch (MIGRATE-033)
 - **`scripts/vor-tor.sh`:** deterministisches Vor-Tor (Arbeitsbaum, Belege zum HEAD, Kriterien im PR-Text, gitleaks über `BASE..HEAD`, Opus-Dateien gegen Tag `opus-tests/<ticket>` bzw. Basis); läuft lokal und als Job in `hook-tests.yml` aus `main`.
 - **`stufe1.sh`:** Opus-Dateien gegen den Tag, `Closes #N` Pflicht, Ticket-Text nur in gültiger Fassung (`.abnahme/ticket.md`), Kriterien-Abgleich, Staffelung von Turns und Zeitlimit nach Dateizahl (30/45/60).
