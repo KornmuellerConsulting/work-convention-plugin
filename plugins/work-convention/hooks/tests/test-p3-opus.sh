@@ -283,8 +283,8 @@ erwarte "B ohne ID → Exit ≠ 0" ja "$(rot "$(warte_l run)")"
 # ---------- C) Sleep-Wache ----------
 erwarte "C Sleep-Wache steht in guards.sh" ja "$(janein grep -q 'SLEEP_WACHE' "$H/guards.sh")"
 for c in 'sleep 30' 'sleep 300 && gh run view 5' 'cd /tmp && sleep 45' 'sleep 1m' 'sleep 2h' \
-         'while true; do gh run view 5 --json status; sleep 10; done' 'until gh pr checks 7; do sleep 5; done' \
-         'for i in 1 2 3; do gh run view 5; sleep 20; done'; do
+         'while true; do curl -s localhost:8080/status; sleep 10; done' 'until test -f fertig.txt; do sleep 5; done' \
+         'for i in 1 2 3; do curl -s localhost:8080/status; sleep 20; done'; do
   erwarte "C block: »$c« → Exit 2" 2 "$(hook PreToolUse Bash "$(pre_bash "$c")" CLAUDE_PLUGIN_OPTION_SLEEP_WACHE=block)"
   erwarte "C block: Meldung nennt warte.sh (»$c«)" ja "$(janein grep -qF warte.sh "$TMP/h.err")"
   erwarte "C warn: »$c« → Exit 0" 0 "$(hook PreToolUse Bash "$(pre_bash "$c")" CLAUDE_PLUGIN_OPTION_SLEEP_WACHE=warn)"
@@ -295,7 +295,7 @@ for c in 'sleep 5' 'sleep 29' 'ls -la' 'for f in a b; do echo "$f"; done' 'git s
 done
 erwarte "C block: sleep 60 mit run_in_background frei und still" "0 ja" "$(hook PreToolUse Bash "$(pre_bash 'sleep 60' s-t bg)" CLAUDE_PLUGIN_OPTION_SLEEP_WACHE=block) $(janein still)"
 erwarte "C aus: sleep 300 frei und still" "0 ja" "$(hook PreToolUse Bash "$(pre_bash 'sleep 300')" CLAUDE_PLUGIN_OPTION_SLEEP_WACHE=aus) $(janein still)"
-erwarte "C aus: Warteschleife frei und still" "0 ja" "$(hook PreToolUse Bash "$(pre_bash 'while true; do gh run view 5; sleep 10; done')" CLAUDE_PLUGIN_OPTION_SLEEP_WACHE=aus) $(janein still)"
+erwarte "C aus: Warteschleife frei und still" "0 ja" "$(hook PreToolUse Bash "$(pre_bash 'while true; do curl -s localhost:8080/status; sleep 10; done')" CLAUDE_PLUGIN_OPTION_SLEEP_WACHE=aus) $(janein still)"
 erwarte "C ohne Schalter = warn: Exit 0 mit Hinweis" "0 ja" "$(hook PreToolUse Bash "$(pre_bash 'sleep 300')") $(hinweis_json 'warte\.sh')"
 
 # ---------- D) Lese-Wache ----------

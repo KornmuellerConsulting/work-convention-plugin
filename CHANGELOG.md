@@ -7,6 +7,10 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [3.4.1] — 2026-12-19
+
+- **Rate-Limit-Wache (PLUGIN-047):** Alle Sessions teilen sich Justins GitHub-Konto (5000 Abfragen/h). `gh run watch` ohne `-i` fragt alle 3 s (~1200/h je Beobachter); mit 3–4 Beobachtern war das Limit am 19.12. zweimal nach ~20 Min leer und jede `gh`-Abfrage scheiterte. `guards.sh bash` blockt jetzt `gh run watch` und `gh pr checks --watch` ohne `-i`/`--interval` ≥ 60 sowie Schleifen (`while`/`until`/`for`), die `gh` mit `sleep` unter 60 aufrufen. Die Meldung nennt `gh run watch <id> -i 60 --exit-status`. Text in Anführungszeichen, Heredocs und Kommentare zählen nicht (`hooks/gh-wache/bereinigen.awk` liest den Befehl wie die Shell, `analyse.awk` prüft). Kein neues Hook-Ereignis (hooks.json unverändert). Skills `abnahme`, `hq`, `fertig`: Läufe nur mit `-i 60` beobachten. `scripts/warte.sh` (3.4.0) beobachtete selbst alle 3 s (`gh run watch`) bzw. fragte im Rückfall alle 5 s: jetzt `-i 60` und 60 s Pause. Nicht dabei: eigener GitHub-App-Token, Caching.
+
 ## [3.4.0] — 2026-12-19
 
 ### Added: v4 P3, P4 und #52 (MIGRATE-031, MIGRATE-032, MIGRATE-036)

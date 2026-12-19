@@ -269,7 +269,21 @@ if grep -qE 'supabase\s+(db|migration)|prisma\s+migrate|drizzle.*migrate' <<<"$C
   H=$(head -c 40 "$L" 2>/dev/null | LC_ALL=C tr -cd '[:alnum:]_.-'); [ -n "$H" ] && [ "$H" != "$OP" ] && block "Migrations-Slot belegt von $H. Nur wenn er sicher nicht migriert: rm $L"
   mkdir -p "$S" && T_=$(mktemp "$S/.migration.XXXXXX") && echo "$OP" > "$T_" && mv -f "$T_" "$L"
 fi
-# 5. Merge-Wache aus v2.10.4 als Übergangsmodul (hooks/uebergang/, fällt weg, sobald alle Repos ein Tor haben).
+# 5. Rate-Limit-Wache (PLUGIN-047, Justin 19.12.): Alle Sessions teilen 5000 GitHub-Abfragen/h. `gh run watch` ohne -i fragt alle 3 s
+#    (~1200/h je Beobachter) – mit 3–4 Beobachtern ist das Limit nach ~20 Min leer und jede gh-Abfrage aller Sessions scheitert.
+#    Geblockt: gh run watch / gh pr checks --watch ohne -i >= 60, Schleifen mit gh und sleep < 60. Text in Anführungszeichen,
+#    Heredocs und Kommentare zählen nicht (gh-wache/bereinigen.awk). Leitplanke wie die Merge-Wache, keine Garantie.
+if grep -qE '(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)' <<<"$CMD" && grep -qE 'watch|checks|sleep' <<<"$CMD"; then
+  GW="$(dirname "${BASH_SOURCE[0]}")/gh-wache"
+  RL=$(printf '%s\n' "$CMD" | awk -f "$GW/bereinigen.awk" 2>/dev/null | awk -f "$GW/analyse.awk" 2>/dev/null)
+  case "$RL" in
+    "WATCH "*) IV="${RL#WATCH }"; IV="${IV%%|*}"; AR="${RL#*|}"
+      if [ "$IV" = - ]; then W="ohne -i/--interval (Standard: alle 3 s)"; else W="mit Intervall $IV s (unter 60)"; fi
+      block "$AR $W = ~1200 Abfragen/h je Beobachter; das gemeinsame GitHub-Limit (5000/h für alle Sessions) ist mit 3–4 Beobachtern nach ~20 Min leer. Richtig: gh run watch <id> -i 60 --exit-status (bzw. gh pr checks <nr> --watch -i 60)." ;;
+    "LOOP "*) block "Polling-Schleife mit gh und sleep ${RL#LOOP } (unter 60 s): zu viele Abfragen auf das gemeinsame GitHub-Limit (5000/h für alle Sessions). Mit sleep 60 oder mehr pollen, besser gh run watch <id> -i 60 --exit-status." ;;
+  esac
+fi
+# 6. Merge-Wache aus v2.10.4 als Übergangsmodul (hooks/uebergang/, fällt weg, sobald alle Repos ein Tor haben).
 #    Gleicher Vorfilter wie v2.10.4: Text ohne Zitate/Maskierung, jedes „merge“ und jedes gh.
 NACKT=$(printf '%s' "$CMD" | tr -d "\"'\\\\")
 grep -qiE 'merge|(^|[^[:alnum:]_.-])gh([^[:alnum:]_.-]|$)' <<<"$NACKT" && { printf '%s' "$IN" | bash "$(dirname "${BASH_SOURCE[0]}")/uebergang/merge-wache.sh"; exit $?; }
