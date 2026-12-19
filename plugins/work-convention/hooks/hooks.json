@@ -47,6 +47,16 @@
         ]
       },
       {
+        "matcher": "mcp__ccd_session__start_session",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guards.sh\" session",
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
         "matcher": "mcp__.*|AskUserQuestion",
         "hooks": [
           {

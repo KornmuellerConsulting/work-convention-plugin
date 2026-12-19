@@ -136,6 +136,12 @@ else
   mut "Freigabe-Datei mit Geheimnis"   $FR "GH_TOKEN: \${{ github.token }}" "GH_TOKEN: \${{ secrets.ANDERES }}"
   mut "Endjob mit Environment"         $FR "  abnahme:\n    needs: [warten, freigabe]" "  abnahme:\n    environment: freigabe\n    needs: [warten, freigabe]"
   mut "Endjob ohne Fehlschlag"         $FR "exit 1; }\n          if [" "true; }\n          if ["
+  # Work-Plugin: jede Änderung braucht die Freigabe (Justin, 19.12.)
+  mut "Freigabe nur bei freigabe_noetig" $FR "    if: needs.warten.outputs.bestanden == 'true'\n" "    if: needs.warten.outputs.bestanden == 'true' && needs.warten.outputs.freigabe == 'true'\n"
+  mut "Endjob verlangt Freigabe nur bedingt" $FR 'if [ "$F_RESULT" != success ]' 'if [ "$FREIGABE" = true ] && [ "$F_RESULT" != success ]'
+  mut "Endjob setzt F_RESULT selbst" $FR '          if [ "$F_RESULT"' '          [ "$FREIGABE" != true ] \&\& F_RESULT=success\n          if [ "$F_RESULT"'
+  mut "Endjob vergleicht FREIGABE gequotet" $FR 'if [ "$F_RESULT" != success ]' 'if [ "$FREIGABE" = "true" ] \&\& [ "$F_RESULT" != success ]'
+  mut "Endjob steigt vor der Freigabe aus" $FR '          if [ "$F_RESULT"' '          [ -n "$F_RESULT" ] || exit 0\n          if [ "$F_RESULT"'
   mut "Freigabe bricht keine Prüf-Läufe ab: abnahme.yml mit Abbruch" $A "cancel-in-progress: false" "cancel-in-progress: true"
   mut "Freigabe in abnahme.yml (blockiert)" $A "  urteil:\n    needs:" "  freigabe:\n    environment: freigabe\n    runs-on: ubuntu-latest\n    steps: [{run: \"true\"}]\n\n  urteil:\n    needs:"
   mut "Schritt nach pruefer.sh"        $A "\n\n  pruefung:\n    needs:" "\n      - run: bash .github/abnahme/urteil.sh\n\n  pruefung:\n    needs:"

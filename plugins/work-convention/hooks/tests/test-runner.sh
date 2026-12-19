@@ -7,7 +7,7 @@ F=0; T=0; TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 erwarte() { T=$((T + 1)); if [ "$2" = "$3" ]; then echo "✔ $1"; else echo "✘ $1 (erwartet $2, bekommen $3)"; F=$((F + 1)); fi; }
 enthaelt() { T=$((T + 1)); if grep -qF -- "$2" <<<"$3"; then echo "✔ $1"; else echo "✘ $1 (fehlt: $2)"; F=$((F + 1)); fi; }
 APP="$TMP/app"; mkdir -p "$APP"; git -C "$APP" init -q; git -C "$APP" commit -q --allow-empty -m "feat(APP-1): start"
-lauf() { local skript="$1" modus=""; shift; case "${1:-}" in bash|edit) modus="$1"; shift ;; esac
+lauf() { local skript="$1" modus=""; shift; case "${1:-}" in bash|edit|session) modus="$1"; shift ;; esac
   printf '%s' "$EIN" | env -i HOME="$TMP" PATH="$PATH" CLAUDE_PROJECT_DIR="$APP" CLAUDE_PLUGIN_ROOT="$ROOT" "$@" bash "$H/$skript" $modus >"$TMP/out" 2>"$TMP/err"; echo $?; }
 bash_in() { EIN=$(jq -nc --arg c "$1" '{tool_name:"Bash",tool_input:{command:$c},cwd:"'"$APP"'"}'); }
 edit_in() { EIN=$(jq -nc --arg f "$1" --arg n "$2" '{tool_name:"Edit",tool_input:{file_path:$f,old_string:"x",new_string:$n}}'); }
@@ -116,6 +116,23 @@ erwarte "settings.json ohne Plugin-Schlüssel frei" 0 "$(lauf guards.sh edit)"
 echo "APP_NAME=shop" > "$APP/.env"
 edit_in "/x/apps/blog/src/a.ts" "x";                        erwarte "Cross-App blockt"             2 "$(lauf guards.sh edit)"
 edit_in "/x/apps/shop/src/a.ts" "x";                        erwarte "eigene App frei"              0 "$(lauf guards.sh edit)"
+
+echo "— guards.sh session (Modell-Wache, MIGRATE-042)"
+ss() { EIN=$(jq -nc --arg m "$1" --arg t "$2" --arg p "$3" '{tool_name:"mcp__ccd_session__start_session",tool_input:({title:$t,initiation:"user_asked"} + (if $m=="" then {} else {model:$m} end) + (if $p=="" then {} else {prompt:$p} end))}'); lauf guards.sh session; }
+erwarte "start_session ohne model blockt"           2 "$(ss "" "JOBR: Umzug" "Brief")"
+erwarte "start_session mit opus blockt"             2 "$(ss "opus" "JOBR: Umzug" "Brief")"
+erwarte "start_session mit claude-opus-5-5 blockt"  2 "$(ss "claude-opus-5-5" "JOBR: Umzug" "Brief")"
+erwarte "start_session mit fable blockt"            2 "$(ss "fable" "JOBR: Umzug" "Brief")"
+erwarte "start_session mit sonnet frei"             0 "$(ss "sonnet" "JOBR: Umzug" "Brief")"
+erwarte "start_session mit Sonnet (groß) frei"      0 "$(ss "Claude-Sonnet-5-5" "JOBR: Umzug" "Brief")"
+erwarte "start_session mit haiku frei"              0 "$(ss "haiku" "JOBR: Umzug" "Brief")"
+erwarte "neue HQ (Titel HQ …) frei"                 0 "$(ss "" "HQ Daytrading" "Brief")"
+erwarte "Angebots-Karte ohne Brief frei"            0 "$(ss "" "JOBR: Umzug" "")"
+sf() { EIN=$(jq -nc '{tool_name:"mcp__ccd_session__start_session",tool_input:{title:"JOBR: Umzug",initiation:"user_asked",context:"fork",model:"sonnet",prompt:"Brief"}}'); lauf guards.sh session; }
+erwarte "context fork blockt auch mit sonnet (fork erbt Opus)" 2 "$(sf)"
+sp() { EIN=$(jq -nc '{tool_name:"mcp__ccd_session__start_session",tool_input:{proposal_id:"task_ab12"}}'); lauf guards.sh session; }
+erwarte "Start per proposal_id frei"                0 "$(sp)"
+ss "" "JOBR: Umzug" "Brief" >/dev/null; enthaelt "Block nennt model sonnet" 'model: "sonnet"' "$(cat "$TMP/err")"
 rm -f "$APP/.env"
 
 echo "— Merge-Tor lokal (guards.sh → uebergang/merge-wache.sh; volle Suite: hooks/uebergang/tests/)"
