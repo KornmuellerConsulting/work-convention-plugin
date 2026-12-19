@@ -9,6 +9,8 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [3.3.0] — 2026-12-19
 
+- **Freigabe nur bei echter Außenwirkung, Tor grün = sofort mergen (MIGRATE-043):** Der Prüf-Agent setzt `freigabe_noetig` nur noch bei erstem Versand, höheren Limits, echten Zahlungen/Trades und löschenden Prod-Migrationen – nicht bei Neuladen interner Dienste, Wächtern, CI, Runnern oder Umzug. `abnahme`- und `hq`-Skill: Was das Tor durchlässt, wird sofort gemergt, nie für ein Ja gesammelt; Klick nur im Work-Plugin-Repo.
+
 - **Modell-Wache (MIGRATE-042):** `start_session` ohne `model: "sonnet"` (oder haiku) wird geblockt. Ohne Angabe erbt eine Unter-Session das Opus der HQ – so liefen Bau-Sessions der Bewerbungspipeline auf Opus (Justin, 19.12.). Frei bleiben neue HQs (Titel „HQ …“) und Aufrufe ohne Brief. hooks.json: 11 Registrierungen.
 
 ### Changed: Work-Plugin-Repo – jede Änderung braucht den Klick (MIGRATE-040)
