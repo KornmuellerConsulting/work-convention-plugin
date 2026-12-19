@@ -106,6 +106,12 @@ case "$SEVERITY" in
     ;;
 esac
 
+# Operator saskia (Bauerin ohne eigenen Menschen): weder ntfy noch Slack noch sonst ein Kanal; die HQ erfährt es über PR und Ticket
+SAS=0
+case "$(printf '%s' "${CURRENT_OPERATOR:-}" | tr '[:upper:]' '[:lower:]')" in
+  saskia) SAS=1; CHANNEL=""; NTFY_PRIO=""; PUSHOVER_PRIORITY=""; WHATSAPP=0 ;;
+esac
+
 # Slack
 SLACK_OK=0
 SLACK_ERR=""
@@ -146,7 +152,7 @@ fi
 echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) | severity=$SEVERITY | app=${APP_NAME:-?} | operator=${CURRENT_OPERATOR:-?} | subject=$SUBJECT | slack=$SLACK_OK ntfy=$NTFY_OK pushover=$PUSHOVER_OK whatsapp=$WA_OK" >> "$LOG"
 
 # Fail-loud bei blocker/confirm wenn ALLE Channels fail
-if [ "$SEVERITY" = "blocker" ] || [ "$SEVERITY" = "confirm" ]; then
+if [ "$SAS" -eq 0 ] && { [ "$SEVERITY" = "blocker" ] || [ "$SEVERITY" = "confirm" ]; }; then
   if [ "$SLACK_OK" -eq 0 ] && [ "$NTFY_OK" -eq 0 ] && [ "$PUSHOVER_OK" -eq 0 ] && [ "$WA_OK" -eq 0 ]; then
     echo "🚨 KRITISCH: Notification ($SEVERITY) konnte über KEINEN Channel gesendet werden!" >&2
     echo "    Subject: $SUBJECT" >&2

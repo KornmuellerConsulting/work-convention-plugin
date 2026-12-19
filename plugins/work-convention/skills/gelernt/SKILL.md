@@ -45,7 +45,7 @@ description: "Korrekturen und Vorlieben dauerhaft festhalten (Memory, Regeln fü
    **How to apply:** <wann und wie konkret anwenden>
    ```
    Dazu eine Zeile in `MEMORY.md`: `- [<Titel>](<datei>.md) — <Kurzbeschreibung>`
-5a. **Work-Plugin:** `list_sessions` → gibt es eine nicht archivierte Session mit dem Titel „HQ Work-Plugin“ (Groß- und Kleinschreibung egal), die nicht diese ist: ihr per `send_message` die Regel in einem Satz, das Zitat, das Datum und den Anlass schicken. Fertig – sie baut, nimmt ab und mergt. Keine Unter-Session, keine Abnahme.
+5a. **Work-Plugin:** Ist der Operator `saskia`: kein eigener Plugin-PR und kein Rückfall. Die Regel in einem Satz mit Zitat und Datum geht als Meldung an die HQ (per PR-Kommentar oder Ticket); die HQ baut den PR. Sonst: `list_sessions` → gibt es eine nicht archivierte Session mit dem Titel „HQ Work-Plugin“ (Groß- und Kleinschreibung egal), die nicht diese ist: ihr per `send_message` die Regel in einem Satz, das Zitat, das Datum und den Anlass schicken. Fertig – sie baut, nimmt ab und mergt. Keine Unter-Session, keine Abnahme.
    **Rückfall** (keine HQ Work-Plugin, etwa bei <Partner>, oder diese Session ist sie selbst): Eine Unter-Session (`start_session`, `fresh`, eigener Worktree) im Repo `KornmuellerConsulting/work-convention-plugin` starten. Liegt das Repo lokal nicht vor, kommt der Auftrag an die Mutter- bzw. HQ-Session. Der Brief enthält:
    - die Regel in einem Satz, das Zitat und das Datum;
    - den Ort: `hooks/session-start.sh` (Regelblock), wenn es in jede Session gehört, sonst den passenden Skill;

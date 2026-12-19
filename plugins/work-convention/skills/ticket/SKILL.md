@@ -40,6 +40,7 @@ Es gab schon doppelte Nummern. Darum: erst prüfen, dann sofort pushen.
 7. **Melden:** Ticket-ID mit Link, Branch-Name und die **Akzeptanzkriterien als Liste** – mit dem Satz „Sag Bescheid, wenn etwas nicht passt.“ Weiterarbeiten, nicht auf Antwort warten. Kommt Widerspruch: Kriterien im Ticket anpassen und kurz bestätigen. In einer HQ: unter „Offene Punkte“ in HQ.md eintragen und die Bau-Session mit `start_session(model: "claude-sonnet-5-5")` starten (Brief mit Rolle-Datei, siehe /hq).
 
 ## Harte Regeln
+- Vorher prüfen, ob das Ticket schon gemergt ist: `git log --grep "<P>-<nr>" origin/main`. Gibt es Treffer, kein neues Ticket und nicht noch einmal bauen.
 - Keine Nummer ohne die Prüfung aus Schritt 3.
 - Zwischen Prüfung und Push nichts anderes tun.
 - Commits auf dem Branch: `<type>(<P>-<nr>): …`
