@@ -147,7 +147,7 @@ regeln_neu() {
   grep -qxE "    if: needs\.warten\.outputs\.bestanden == 'true' *" <<<"$fj" && ! grep -q 'outputs\.freigabe' <<<"$fj" \
     && ok "Job freigabe läuft bei jedem bestandenen Urteil (jede Änderung braucht den Klick)" || nein "Job freigabe an eine Bedingung außer bestanden geknüpft"
   ej=$(jobblock "$FR" abnahme)
-  grep -qE '^          if \[ "\$F_RESULT" != success \]; then .*exit 1; fi' <<<"$ej" && ! grep -qE 'exit 0|FREIGABE" *= *(true|false)' <<<"$ej" \
+  grep -qE '^          if \[ "\$F_RESULT" != success \]; then .*exit 1; fi' <<<"$ej" && ! grep -qE 'exit 0|F_RESULT=|FREIGABE"? *!?= *"?(true|false)' <<<"$ej" \
     && ok "Endjob verlangt die Freigabe immer" || nein "Endjob verlangt die Freigabe nur bedingt oder gar nicht"
   grep -q 'environment: freigabe' "$A" && nein "abnahme.yml wartet auf die Freigabe (blockiert neue Läufe)" || ok "abnahme.yml: kein Warten auf den Menschen"
   grep -qE 'secrets\.|environment: *abnahme|CLAUDE_CODE_OAUTH' "$FR" && nein "freigabe.yml: Geheimnis, Abo-Token oder Environment abnahme" || ok "freigabe.yml: ohne Geheimnis und Abo-Token"

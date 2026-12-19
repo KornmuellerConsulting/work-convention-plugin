@@ -13,8 +13,10 @@ j() { jq -r "$1 // empty" <<<"$IN" 2>/dev/null; }
 # HQ. Frei: sonnet/haiku; Titel „HQ …“ (neue HQ); Aufrufe ohne Brief (Angebots-Karte, Start eines Vorschlags per proposal_id).
 if [ "$MODUS" = session ]; then
   M=$(j .tool_input.model | tr '[:upper:]' '[:lower:]')
-  case "$M" in *sonnet*|*haiku*) exit 0 ;; esac
   case "$(j .tool_input.title)" in "HQ "*) exit 0 ;; esac
+  [ -n "$(j .tool_input.proposal_id)" ] && exit 0   # Start eines Vorschlags: model wurde beim Vorschlag geprüft bzw. ist hier nicht setzbar
+  [ "$(j .tool_input.context)" = fork ] && block "start_session mit context \"fork\" ignoriert model und erbt Opus – context \"fresh\" mit model: \"sonnet\" nehmen (Justin, 19.12.)."
+  case "$M" in *sonnet*|*haiku*) exit 0 ;; esac
   [ -z "$(j .tool_input.prompt)" ] && exit 0
   block "start_session mit model \"${M:-(fehlt: erbt Opus)}\" – Unter-Sessions laufen auf Sonnet (Justin, 19.12.). model: \"sonnet\" angeben; Opus nur für die HQ und die Prüfer."
 fi

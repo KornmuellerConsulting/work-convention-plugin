@@ -139,6 +139,8 @@ else
   # Work-Plugin: jede Änderung braucht die Freigabe (Justin, 19.12.)
   mut "Freigabe nur bei freigabe_noetig" $FR "    if: needs.warten.outputs.bestanden == 'true'\n" "    if: needs.warten.outputs.bestanden == 'true' && needs.warten.outputs.freigabe == 'true'\n"
   mut "Endjob verlangt Freigabe nur bedingt" $FR 'if [ "$F_RESULT" != success ]' 'if [ "$FREIGABE" = true ] && [ "$F_RESULT" != success ]'
+  mut "Endjob setzt F_RESULT selbst" $FR '          if [ "$F_RESULT"' '          [ "$FREIGABE" != true ] \&\& F_RESULT=success\n          if [ "$F_RESULT"'
+  mut "Endjob vergleicht FREIGABE gequotet" $FR 'if [ "$F_RESULT" != success ]' 'if [ "$FREIGABE" = "true" ] \&\& [ "$F_RESULT" != success ]'
   mut "Endjob steigt vor der Freigabe aus" $FR '          if [ "$F_RESULT"' '          [ -n "$F_RESULT" ] || exit 0\n          if [ "$F_RESULT"'
   mut "Freigabe bricht keine Prüf-Läufe ab: abnahme.yml mit Abbruch" $A "cancel-in-progress: false" "cancel-in-progress: true"
   mut "Freigabe in abnahme.yml (blockiert)" $A "  urteil:\n    needs:" "  freigabe:\n    environment: freigabe\n    runs-on: ubuntu-latest\n    steps: [{run: \"true\"}]\n\n  urteil:\n    needs:"

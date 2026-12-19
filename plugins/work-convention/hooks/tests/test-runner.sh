@@ -128,6 +128,10 @@ erwarte "start_session mit Sonnet (groß) frei"      0 "$(ss "Claude-Sonnet-5-5"
 erwarte "start_session mit haiku frei"              0 "$(ss "haiku" "JOBR: Umzug" "Brief")"
 erwarte "neue HQ (Titel HQ …) frei"                 0 "$(ss "" "HQ Daytrading" "Brief")"
 erwarte "Angebots-Karte ohne Brief frei"            0 "$(ss "" "JOBR: Umzug" "")"
+sf() { EIN=$(jq -nc '{tool_name:"mcp__ccd_session__start_session",tool_input:{title:"JOBR: Umzug",initiation:"user_asked",context:"fork",model:"sonnet",prompt:"Brief"}}'); lauf guards.sh session; }
+erwarte "context fork blockt auch mit sonnet (fork erbt Opus)" 2 "$(sf)"
+sp() { EIN=$(jq -nc '{tool_name:"mcp__ccd_session__start_session",tool_input:{proposal_id:"task_ab12"}}'); lauf guards.sh session; }
+erwarte "Start per proposal_id frei"                0 "$(sp)"
 ss "" "JOBR: Umzug" "Brief" >/dev/null; enthaelt "Block nennt model sonnet" 'model: "sonnet"' "$(cat "$TMP/err")"
 rm -f "$APP/.env"
 
