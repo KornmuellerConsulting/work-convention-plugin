@@ -5,7 +5,7 @@
 # Ein neuer Push ersetzt eine wartende Freigabe (sie verfällt, der Klick muss neu kommen). Die Prüf-Jobs in abnahme.yml
 # werden dadurch nie abgebrochen.
 # Ablauf: "warten" liest das Urteil des Prüf-Laufs für denselben Head aus der Actions-API (abnahme.yml, urteil.sh);
-# "freigabe" wartet nur bei nötiger Freigabe im Environment "freigabe" auf den Menschen; "abnahme" entscheidet und
+# "freigabe" wartet bei jedem bestandenen Urteil im Environment "freigabe" auf den Menschen; "abnahme" entscheidet und
 # schlägt im Zweifel fehl.
 # Sicherheit: Auslöser nur pull_request_target (Datei aus main, nie aus dem PR). Kein Head-Checkout, kein Abo-Token,
 # kein Geheimnis außer dem Workflow-Token (nur lesend). Ein PR-Lauf kann den Check "abnahme" nicht selbst setzen.
@@ -46,8 +46,11 @@ jobs:
         run: bash .github/abnahme/urteil-lesen.sh
 
   freigabe:
+    # Work-Plugin: JEDE Änderung braucht den Klick eines Menschen (Justin, 19.12.), nicht nur Klasse tor oder
+    # freigabe_noetig. Grund: Das Plugin legt die Regeln aller Sessions fest; ohne Klick könnte eine Session sie selbst
+    # umschreiben. Wer freigeben darf, steht in den Pflicht-Prüfern des Environments "freigabe" (Justin, Patrick).
     needs: warten
-    if: needs.warten.outputs.bestanden == 'true' && needs.warten.outputs.freigabe == 'true'
+    if: needs.warten.outputs.bestanden == 'true'
     runs-on: ubuntu-latest
     environment: freigabe
     permissions: { contents: read }
@@ -80,5 +83,5 @@ jobs:
             if [ "$W_RESULT" = success ] && [ "$ABGEBROCHEN" = true ]; then
               echo "::error::Abnahme abgebrochen (Rate-Limit oder Zeitlimit des Prüfers): kein Urteil, kein Befund. Neuer Push oder beide Läufe neu starten (abnahme.yml und freigabe.yml, je Re-run all jobs); ein Re-run nur von abnahme.yml reicht nicht."
             else echo "::error::Abnahme nicht bestanden."; fi; exit 1; }
-          if [ "$FREIGABE" = true ] && [ "$F_RESULT" != success ]; then echo "::error::Freigabe des Menschen fehlt."; exit 1; fi
+          if [ "$F_RESULT" != success ]; then echo "::error::Freigabe fehlt: Justin oder Patrick klickt im Lauf von freigabe.yml auf Review deployments."; exit 1; fi   # immer Pflicht (Grund am Job "freigabe")
           echo "Abnahme bestanden."
