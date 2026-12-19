@@ -212,6 +212,22 @@ regeln_neu() {
     && ok "Abo-Token nur im Schritt mit pruefer.sh ($na×), nie auf Workflow- oder Job-Ebene" || nein "Abo-Token außerhalb des Schritts mit pruefer.sh oder Zahl der Treffer ≠ $na (Fremd-Treffer: $x)"
   pruefer_neu
   security_weg
+  abnahme_weg
+}
+
+# Format neu (MIGRATE-039): Dasselbe für das Abnahme-Ergebnis des Jobs pruefung – nur als base64 im Job-Output, urteil.sh dekodiert.
+abnahme_weg() {
+  local pj uj
+  pj=$(jobblock "$A" pruefung); uj=$(jobblock "$A" urteil)
+  grep -qE '^      json_b64: *\$\{\{ *steps\.claude\.outputs\.structured_output_b64 *\}\}' <<<"$pj" && ! grep -qE '^      json:' <<<"$pj" \
+    && ok "Job pruefung: Output json_b64 aus structured_output_b64, kein Klartext-Output json" || nein "Job pruefung: Output json_b64 fehlt oder Klartext-Output json noch da"
+  grep -qE 'needs\.pruefung\.outputs\.json([^_[:alnum:]]|$)' "$A" && nein "abnahme.yml liest den Klartext-Output needs.pruefung.outputs.json" || ok "abnahme.yml: kein Klartext-Output needs.pruefung.outputs.json"
+  grep -qE 'fromJSON\(needs\.pruefung\.outputs' "$A" && nein "abnahme.yml: fromJSON auf dem Abnahme-Output (nicht auf dem base64-Wert erlaubt)" || ok "abnahme.yml: kein fromJSON auf dem Abnahme-Output"
+  grep -qE 'ABNAHME_B64: *\$\{\{ *needs\.pruefung\.outputs\.json_b64 *\}\}' <<<"$uj" && grep -qE 'ABNAHME_JOB: *\$\{\{ *needs\.pruefung\.result *\}\}' <<<"$uj" \
+    && ! grep -qE '^ +ABNAHME: ' <<<"$uj" \
+    && ok "Job urteil: ABNAHME_B64 und ABNAHME_JOB, kein Klartext ABNAHME" || nein "Job urteil: ABNAHME_B64 oder ABNAHME_JOB fehlt, oder Klartext ABNAHME gesetzt"
+  grep -qF 'printf '"'"'%s'"'"' "$ABNAHME_B64" | base64 -d' <<<"$(grep -vE '^[[:space:]]*#' .github/abnahme/urteil.sh)" && grep -q 'Abnahme-Ergebnis ging auf dem Weg verloren (Job-Output leer) – Tor-Fehler, nicht PR-Fehler' .github/abnahme/urteil.sh \
+    && ok "urteil.sh: dekodiert ABNAHME_B64 und meldet den Verlust des Abnahme-Ergebnisses als Tor-Fehler" || nein "urteil.sh: Dekodierung von ABNAHME_B64 oder Tor-Fehler-Meldung bei verlorenem Abnahme-Ergebnis fehlt"
 }
 
 # Format neu (MIGRATE-038): Das Security-Ergebnis geht nur als base64 durch den Job-Output (GitHub verwirft Klartext-Outputs,

@@ -62,6 +62,26 @@ pruef "Security base64: nicht nötig (doku), leer → bestanden, kein Satz"     
 pruef "Security base64: B64 gültig rot gewinnt gegen Klartext-SECURITY grün"       "bestanden=false freigabe=false |0" \
   "$(o=$(mktemp); GITHUB_OUTPUT=$o GITHUB_STEP_SUMMARY=/dev/null SECURITY_B64="$B64ROT" SECURITY='{"ampel":"gruen"}' ABNAHME="$OK" KLASSE=code SECURITY_NOETIG=ja bash .github/abnahme/urteil.sh >/dev/null 2>&1; printf '%s |0' "$(tr '\n' ' ' < "$o" | sed 's/ $//')"; rm -f "$o")"
 
+# Abnahme-Ergebnis als base64 (MIGRATE-039): urteil.sh dekodiert ABNAHME_B64 selbst. Ergebnis: Ausgabe |Zahl der Zeilen mit dem Tor-Fehler-Satz.
+ASATZ='Abnahme-Ergebnis ging auf dem Weg verloren (Job-Output leer) – Tor-Fehler, nicht PR-Fehler'
+urteil_ab64() { local o s; o=$(mktemp); s=$(mktemp); GITHUB_OUTPUT=$o GITHUB_STEP_SUMMARY=$s ABNAHME_B64="$1" ABNAHME_JOB="${2:-}" KLASSE=doku SECURITY_NOETIG=nein \
+  bash .github/abnahme/urteil.sh >/dev/null 2>&1; printf '%s |%s' "$(tr '\n' ' ' < "$o" | sed 's/ $//')" "$(grep -cF -- "$ASATZ" "$s")"; rm -f "$o" "$s"; }
+AB64OK=$(b64 "$OK")
+AB64FREI=$(b64 "$OKF")
+AB64FALSCH=$(b64 "{\"pass\":false,$K}")
+pruef "Abnahme base64: grün → bestanden, kein Tor-Fehler"                          "bestanden=true freigabe=false |0"  "$(urteil_ab64 "$AB64OK" success)"
+pruef "Abnahme base64: freigabe_noetig → Freigabe"                                 "bestanden=true freigabe=true |0"   "$(urteil_ab64 "$AB64FREI" success)"
+pruef "Abnahme base64: pass=false → nicht bestanden, kein Tor-Fehler"              "bestanden=false freigabe=false |0" "$(urteil_ab64 "$AB64FALSCH" success)"
+pruef "Abnahme base64 (K2): leer → nicht bestanden + Tor-Fehler-Satz"              "bestanden=false freigabe=false |1" "$(urteil_ab64 "" success)"
+pruef "Abnahme base64 (K2): leer, ABNAHME_JOB unbekannt → ebenfalls Tor-Fehler-Satz" "bestanden=false freigabe=false |1" "$(urteil_ab64 "" "")"
+pruef "Abnahme base64 (K2): nicht dekodierbar → nicht bestanden + Tor-Fehler-Satz" "bestanden=false freigabe=false |1" "$(urteil_ab64 '%%%kein-base64%%%' success)"
+pruef "Abnahme base64 (K2): dekodiert zu Text statt JSON → nicht bestanden + Satz" "bestanden=false freigabe=false |1" "$(urteil_ab64 "$(b64 'hallo')" success)"
+pruef "Abnahme base64 (K2): dekodiert zu JSON ohne Objekt → nicht bestanden + Satz" "bestanden=false freigabe=false |1" "$(urteil_ab64 "$(b64 'true')" success)"
+pruef "Abnahme base64: Job pruefung fehlgeschlagen (kein Verlust) → nicht bestanden ohne Tor-Fehler-Satz" "bestanden=false freigabe=false |0" "$(urteil_ab64 "" failure)"
+pruef "Abnahme base64: Job pruefung übersprungen → nicht bestanden ohne Tor-Fehler-Satz" "bestanden=false freigabe=false |0" "$(urteil_ab64 "" skipped)"
+pruef "Abnahme base64: B64 gültig falsch gewinnt gegen Klartext-ABNAHME grün"      "bestanden=false freigabe=false |0" \
+  "$(o=$(mktemp); GITHUB_OUTPUT=$o GITHUB_STEP_SUMMARY=/dev/null ABNAHME_B64="$AB64FALSCH" ABNAHME="$OK" KLASSE=doku SECURITY_NOETIG=nein bash .github/abnahme/urteil.sh >/dev/null 2>&1; printf '%s |0' "$(tr '\n' ' ' < "$o" | sed 's/ $//')"; rm -f "$o")"
+
 if [ -f .github/workflows/freigabe.yml ]; then FORMAT=neu; else FORMAT=alt; fi
 echo "Format des Tors im Head: $FORMAT"
 
@@ -191,6 +211,16 @@ else
   mut "Security: pruefer.sh gibt b64 eines anderen Werts aus" $PR "b64=\$(printf '%s' \"\$so\"" "b64=\$(printf '%s' \"pass\""
   mut "Security: pruefer.sh ohne base64-Kodierung"       $PR '| base64 | tr' '| cat | tr'
   mut "Security: pruefer.sh gibt zusätzlich ein Urteil aus" $PR 'echo "structured_output_b64=$b64"' 'echo "structured_output_b64=$b64"; echo "pass=true"'
+  # Abnahme-Ergebnis über den base64-Weg (MIGRATE-039)
+  mut "Abnahme (K1): Output json_b64 von pruefung fehlt"           $A 'ABNAHME_B64: ${{ needs.pruefung.outputs.json_b64 }}' 'ABNAHME_B64: ${{ needs.pruefung.outputs.x_b64 }}'
+  mut "Abnahme (K1): urteil liest Klartext-Output json von pruefung" $A 'ABNAHME_B64: ${{ needs.pruefung.outputs.json_b64 }}' 'ABNAHME: ${{ needs.pruefung.outputs.json }}'
+  mut "Abnahme (K1): urteil setzt zusätzlich Klartext ABNAHME"     $A 'ABNAHME_JOB: ${{ needs.pruefung.result }}' "ABNAHME_JOB: \${{ needs.pruefung.result }}\n          ABNAHME: \${{ needs.pruefung.outputs.json_b64 }}"
+  mut "Abnahme (K1): urteil ohne ABNAHME_JOB"                      $A 'ABNAHME_JOB: ${{ needs.pruefung.result }}' 'X_JOB: ${{ needs.pruefung.result }}'
+  mut "Abnahme (K1): fromJSON auf dem Abnahme-Output"              $A 'Fehlt die Datei:' "\${{ fromJSON(needs.pruefung.outputs.json_b64).pass }} Fehlt die Datei:"
+  AKOM='# base64 statt Klartext (MIGRATE-039, wie bei security): GitHub verwirft Job-Outputs, die es für ein Geheimnis hält.'
+  mut "Abnahme (K1): Klartext-Output json kommt zurück"            $A "$AKOM" "$AKOM\n      json: \${{ steps.claude.outputs.structured_output }}"
+  mut "Abnahme (K2): urteil.sh ohne Tor-Fehler-Satz"               .github/abnahme/urteil.sh 'Abnahme-Ergebnis ging auf dem Weg verloren' 'Abnahme-Ergebnis ging unter'
+  mut "Abnahme (K2): urteil.sh ohne Dekodierung von ABNAHME_B64"   .github/abnahme/urteil.sh '"$ABNAHME_B64" | base64 -d 2>/dev/null' '"$ABNAHME_B64" | cat 2>/dev/null'
 
   # Der Entpack-Schritt selbst (MIGRATE-038, Runde 10): den run:-Block des Schritts "Security-Ergebnis entpacken" aus abnahme.yml
   # ziehen und mit SECURITY_B64 ausführen (wie auf dem Runner: bash -eo pipefail). Der Angriffstest prüft nur den Text, dieser Test das Verhalten.

@@ -97,7 +97,8 @@ jobs:
     environment: abnahme
     permissions: { contents: read, pull-requests: read }
     outputs:
-      json: ${{ steps.claude.outputs.structured_output }}
+      # base64 statt Klartext (MIGRATE-039, wie bei security): GitHub verwirft Job-Outputs, die es für ein Geheimnis hält.
+      json_b64: ${{ steps.claude.outputs.structured_output_b64 }}
       abgebrochen: ${{ steps.claude.outputs.abgebrochen }}
     env:
       CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
@@ -156,7 +157,8 @@ jobs:
         with: { persist-credentials: false }
       - id: u
         env:
-          ABNAHME: ${{ needs.pruefung.outputs.json }}
+          ABNAHME_B64: ${{ needs.pruefung.outputs.json_b64 }}   # urteil.sh dekodiert (base64 -d, jq -e), siehe MIGRATE-039
+          ABNAHME_JOB: ${{ needs.pruefung.result }}
           SECURITY_B64: ${{ needs.security.outputs.json_b64 }}   # urteil.sh dekodiert (base64 -d, jq -e), siehe MIGRATE-038
           SECURITY_JOB: ${{ needs.security.result }}
           KLASSE: ${{ needs.stufe1.outputs.klasse }}

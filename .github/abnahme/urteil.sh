@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Urteil des Merge-Tors aus den strukturierten Ausgaben von Stufe 2 (fail-closed).
-# Env: ABNAHME (JSON oder leer), SECURITY_B64 (Security-JSON als base64, MIGRATE-038; alternativ SECURITY = JSON direkt),
+# Env: ABNAHME_B64 (Abnahme-JSON als base64, MIGRATE-039; alternativ ABNAHME = JSON direkt), ABNAHME_JOB (Ergebnis des Jobs pruefung, optional),
+#      SECURITY_B64 (Security-JSON als base64, MIGRATE-038; alternativ SECURITY = JSON direkt),
 #      SECURITY_JOB (Ergebnis des Jobs security, optional), KLASSE, SECURITY_NOETIG (ja|nein)
 set -uo pipefail
 OUT="${GITHUB_OUTPUT:-/dev/stdout}"; SUM="${GITHUB_STEP_SUMMARY:-/dev/stderr}"
@@ -23,6 +24,15 @@ if [ "${ABGEBROCHEN:-nein}" = ja ]; then
   } >> "$SUM"
   echo "bestanden=false freigabe=false abgebrochen=true"
   exit 0
+fi
+# Abnahme-Ergebnis (MIGRATE-039): kommt wie das Security-Ergebnis als base64 aus dem Job-Output pruefung (ABNAHME_B64).
+# ABNAHME (JSON direkt) gilt nur, wenn ABNAHME_B64 leer ist (Aufruf aus den Tests); der Workflow setzt nur ABNAHME_B64.
+if [ -n "${ABNAHME_B64:-}" ]; then
+  ABNAHME=$(printf '%s' "$ABNAHME_B64" | base64 -d 2>/dev/null | jq -ec 'select(type == "object")' 2>/dev/null) || ABNAHME=""
+fi
+# Die Abnahme lief durch (ABNAHME_JOB leer = unbekannt = wie success), aber nichts Brauchbares kam an: Tor-Fehler, nicht PR-Fehler.
+if [ "${ABNAHME_JOB:-success}" = success ] && ! jq -e 'type == "object"' <<<"${ABNAHME:-}" >/dev/null 2>&1; then
+  BEST=false; GRUND+=("Abnahme-Ergebnis ging auf dem Weg verloren (Job-Output leer) – Tor-Fehler, nicht PR-Fehler")
 fi
 [ "$(j "${ABNAHME:-}" '.pass == true')" = true ] || { BEST=false; GRUND+=("Abnahme: pass ist nicht true (oder keine Ausgabe)"); }
 [ "$(j "${ABNAHME:-}" '[.kriterien[]? | select(.status != "erfuellt")] | length')" = 0 ] \
