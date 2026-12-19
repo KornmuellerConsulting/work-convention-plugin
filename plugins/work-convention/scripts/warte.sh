@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # warte.sh pr <nr> [--timeout <s>]  |  warte.sh run <id> [--timeout <s>]  –  auf CI warten, ohne Modell-Runden (v4 P3, MIGRATE-031).
 # Exit 0 nur bei grünem Abschluss. Rot, Timeout (124), Fehler und unbekannter Modus (2) sind nie Erfolg.
-# Wartet per „gh run watch --exit-status“ bzw. „gh pr checks --watch“; bei „HTTP 403“ (Token ohne Recht „Checks“) Rückfall
+# Wartet per „gh run watch -i 60 --exit-status“ bzw. „gh pr checks --watch -i 60“ (PLUGIN-047: nie im 3-s-Takt); bei „HTTP 403“ (Token ohne Recht „Checks“) Rückfall
 # auf „gh run list“ / „gh run view“. Der Timeout gilt auch im Rückfall (Standard 1800 s).
 # Rundenbremse (nur pr): Bei rotem Ergebnis zählt warte.sh die Läufe von abnahme.yml mit conclusion „failure“ auf dem
 # Head-Branch des PRs (grüne dazwischen setzen nicht zurück). Ab 2 steht eine Meldung an die HQ in der Ausgabe.
@@ -58,7 +58,7 @@ rueckfall_run() {   # Exit 0 grün, 1 rot, 124 Frist
       completed/*) printf 'Lauf %s: %s\n' "$ID" "${s#completed/}"; return 1 ;;
     esac
     abgelaufen && return 124
-    schlafe 5
+    schlafe 60   # PLUGIN-047: höchstens 60 Abfragen pro Stunde je Wartender
   done
 }
 rueckfall_pr() {    # Läufe des Head-Commits, je Workflow der neueste
@@ -72,7 +72,7 @@ rueckfall_pr() {    # Läufe des Head-Commits, je Workflow der neueste
     [ "$rot" = 0 ] || { printf 'PR %s: %s von %s Workflows rot\n' "$ID" "$rot" "$n"; return 1; }
     [ "$n" = 0 ] || [ "$offen" != 0 ] || { printf 'PR %s: %s Workflows grün\n' "$ID" "$n"; return 0; }
     abgelaufen && return 124
-    schlafe 5
+    schlafe 60   # PLUGIN-047: höchstens 60 Abfragen pro Stunde je Wartender
   done
 }
 
@@ -85,7 +85,7 @@ ergebnis() {   # ergebnis <rc> <fallback-funktion>: setzt RC auf das Endergebnis
 
 BRANCH=""; OID=""
 if [ "$MODUS" = run ]; then
-  mit_frist gh run watch "$ID" --exit-status
+  mit_frist gh run watch "$ID" -i 60 --exit-status
   ergebnis "$RC" rueckfall_run
   [ "$RC" = 124 ] && timeout_ende
   [ "$RC" = 0 ] && { printf 'Lauf %s: grün\n' "$ID"; exit 0; }
@@ -99,8 +99,8 @@ BRANCH="${INFO%% *}"; OID="${INFO##* }"
 [ -n "$BRANCH" ] || fehler "PR $ID ohne Head-Branch"
 RC=1
 while :; do
-  mit_frist gh pr checks "$ID" --watch
-  if [ "$RC" != 0 ] && [ "$RC" != 124 ] && grep -qi 'no checks reported' "$T/err" 2>/dev/null && ! abgelaufen; then schlafe 15; continue; fi
+  mit_frist gh pr checks "$ID" --watch -i 60
+  if [ "$RC" != 0 ] && [ "$RC" != 124 ] && grep -qi 'no checks reported' "$T/err" 2>/dev/null && ! abgelaufen; then schlafe 60; continue; fi
   break
 done
 ergebnis "$RC" rueckfall_pr
