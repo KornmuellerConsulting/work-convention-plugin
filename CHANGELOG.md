@@ -9,6 +9,8 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [3.3.0] — 2026-12-19
 
+- **Modell-Wache (MIGRATE-042):** `start_session` ohne `model: "sonnet"` (oder haiku) wird geblockt. Ohne Angabe erbt eine Unter-Session das Opus der HQ – so liefen Bau-Sessions der Bewerbungspipeline auf Opus (Justin, 19.12.). Frei bleiben neue HQs (Titel „HQ …“) und Aufrufe ohne Brief. hooks.json: 11 Registrierungen.
+
 ### Changed: Work-Plugin-Repo – jede Änderung braucht den Klick (MIGRATE-040)
 - **`freigabe.yml`:** Job `freigabe` läuft bei jedem bestandenen Urteil, der Endjob verlangt die Freigabe immer. Freigeber: Justin und Patrick (Environment `freigabe`). Tests: `angriffstest.sh`, drei Mutationen in `test-tor.sh`.
 - **Auslieferung:** v4 Teil A (P2 Startlast, P5 Vor-Tor) lag seit dem 18.12. in `main`, aber ohne neue Version; das Auto-Update holt erst mit 3.3.0.

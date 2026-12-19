@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# guards.sh bash|edit — PreToolUse-Wachen (v3.0). Blocken mit exit 2, schweigen sonst.
+# guards.sh bash|edit|session — PreToolUse-Wachen (v3.0). Blocken mit exit 2, schweigen sonst.
 # hooks.json setzt onFailure "block": Absturz oder Timeout lässt nichts durch.
 set -uo pipefail
 MODUS="${1:-bash}"; IN=$(cat 2>/dev/null)
@@ -9,6 +9,15 @@ block() { printf '🚫 BLOCKED: %s\n' "$*" >&2; exit 2; }
 envwert() { [ -f "$P/.env" ] && sed -n "s/^$1=//p" "$P/.env" 2>/dev/null | head -1 | tr -d "\"'"; }
 command -v jq >/dev/null 2>&1 || block "jq fehlt – die work-convention-Wachen können nicht prüfen (brew install jq)."
 j() { jq -r "$1 // empty" <<<"$IN" 2>/dev/null; }
+# Modell-Wache (MIGRATE-042, Justin 19.12.): Unter-Sessions bauen auf Sonnet. start_session ohne model erbt das Opus der
+# HQ. Frei: sonnet/haiku; Titel „HQ …“ (neue HQ); Aufrufe ohne Brief (Angebots-Karte, Start eines Vorschlags per proposal_id).
+if [ "$MODUS" = session ]; then
+  M=$(j .tool_input.model | tr '[:upper:]' '[:lower:]')
+  case "$M" in *sonnet*|*haiku*) exit 0 ;; esac
+  case "$(j .tool_input.title)" in "HQ "*) exit 0 ;; esac
+  [ -z "$(j .tool_input.prompt)" ] && exit 0
+  block "start_session mit model \"${M:-(fehlt: erbt Opus)}\" – Unter-Sessions laufen auf Sonnet (Justin, 19.12.). model: \"sonnet\" angeben; Opus nur für die HQ und die Prüfer."
+fi
 GEHEIM='sk-[A-Za-z0-9_-]{20,}|xoxb-[0-9]{10,}-[A-Za-z0-9]{20,}|xox[aprs]-[0-9A-Za-z-]{20,}|xapp-[0-9]-[A-Za-z0-9-]{20,}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{50,}|AIza[0-9A-Za-z_-]{35}|AKIA[0-9A-Z]{16}|[rs]k_(live|test)_[A-Za-z0-9]{24,}|pk_[0-9]{6,}_[A-Z0-9]{30,}|glpat-[A-Za-z0-9_-]{20}'
 geheim() { local m; m=$(grep -oE -m1 -e "$1" <<<"$2") || return 0
   [ -n "$m" ] && block "Geheimnis im $3 (${m:0:6}…). Geheimnisse gehören in die .env und werden per \$VAR gelesen."; }
