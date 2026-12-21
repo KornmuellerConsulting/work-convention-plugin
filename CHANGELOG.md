@@ -10,6 +10,7 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 ## [3.4.2] — 2026-12-21
 
 - **Ruhe-Wache sagt den HQ-Wechsel an (PLUGIN-048):** Liegt in einer HQ eine gültige Marke `hq-wechsel-marke` (höchstens 2 h alt, kein Symlink, HQ-Erkennung wie beim Setzen), gibt `ruhe-wache.sh` bei jeder Nachricht des Menschen die Zeile „HQ-Wechsel fällig: laufenden Schritt abschließen, HQ.md auf Stand bringen, dann Skill work-convention:hq-wechsel ausführen.“ aus. Peer- und App-Turns, `ruhe_wache=aus`, fehlende oder abgelaufene Marke und Sessions außerhalb einer HQ bleiben still; Exit immer 0. Bisher lief eine HQ mit gesetzter Marke einfach weiter. Schwellen, `hq-wechsel-tor.sh` und Skill unverändert. Tests in `hooks/tests/test-runde6.sh`.
+- **Einfrier-Stand (MIGRATE-037):** Definition „Reparatur“ in `docs/WORKING_AGREEMENT.md` und `CLAUDE.md`, Belege und offene Punkte in `docs/belege/MIGRATE-037-einfrieren.md`.
 
 ## [3.4.1] — 2026-12-19
 
