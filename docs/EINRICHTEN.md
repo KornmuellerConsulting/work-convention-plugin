@@ -4,7 +4,7 @@ Was alle Operatoren (justin, patrick, saskia) gleich haben wollen, steht im Plug
 
 | Wert | Gemeinsamer Sollwert | Wo | Healthcheck |
 |---|---|---|---|
-| Modell | `"model": "sonnet"`; HQs stellt `/hq` auf Opus (`set_session_model`), Bau-Sessions starten als Sonnet | `~/.claude/settings.json` | warnt bei Abweichung |
+| Modell | `"model": "opusplan"` (Plan-Modus auf Opus, alles andere auf Sonnet; Begründung: `docs/MODEL_ROUTING.md`); HQs stellt `/hq` auf Opus (`set_session_model`), Bau-Sessions starten als Sonnet | `~/.claude/settings.json` | ok bei `opusplan` und `sonnet`, warnt bei `opus` oder fehlendem Wert |
 | Subagent-Modell | `"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"}`; `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` und `CLAUDE_CODE_EFFORT_LEVEL` nicht setzen (sie überstimmen die Opus-Prüfer) | `~/.claude/settings.json` | warnt |
 | Denkstufe (Effort) | `"effortLevel": "high"` | `~/.claude/settings.json` | warnt |
 | Compact-Deckel | alle `modelSettings.*.autoCompactWindow` auf 300000 (wirkt erst nach Neustart laufender Sessions) | `~/.claude/settings.json` | warnt |

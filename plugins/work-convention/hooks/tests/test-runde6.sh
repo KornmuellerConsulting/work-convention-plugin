@@ -118,4 +118,26 @@ rm -f "$HQW/HQ.md"; printf '%s\n' "$((RJ - 60))" > "$HQW/.claude/state/hq-wechse
 pruef "Ansage: HQ ohne HQ.md → keine Zeile" "0|" "$(ansage "$HQW" human)"
 pruef "Ansage: kaputte Eingabe → Exit 0, still" "0|" "$(printf 'kein json {' | env -i HOME="$T/home" PATH="$PATH" bash "$RW" >"$T/o" 2>/dev/null; echo "$?|$(cat "$T/o")")"
 
+echo "— opusplan als vereinbarte Modellwahl (PLUGIN-049)"
+PL="$ROOT/plugins/work-convention"
+hcm() {   # $1 settings.json → Ausgabe des Healthchecks (Modellzeile)
+  local h="$T/hcm-home"; rm -rf "$h"; mkdir -p "$h/.claude" "$h/app"; printf '%s' "$1" > "$h/.claude/settings.json"; git -C "$h/app" init -q
+  env -u CLAUDE_CODE_SUBAGENT_MODEL HOME="$h" CLAUDE_PROJECT_DIR="$h/app" bash "$PL/scripts/healthcheck.sh" 2>&1 </dev/null | grep -iE 'Modell|Standardmodell' | grep -viE 'Subagent|Agent'; }
+pruef "Healthcheck opusplan: ok mit Haken" "ja nein" "$(o=$(hcm '{"model":"opusplan","effortLevel":"high"}'); echo "$(grep -q '✅ Modell opusplan' <<<"$o" && echo ja || echo nein) $(grep -q '⚠' <<<"$o" && echo ja || echo nein)")"
+pruef "Healthcheck opus: Warnung mit Hinweis auf opusplan" "ja ja" "$(o=$(hcm '{"model":"opus","effortLevel":"high"}'); echo "$(grep -q '⚠.*Standardmodell' <<<"$o" && echo ja || echo nein) $(grep -q 'opusplan' <<<"$o" && echo ja || echo nein)")"
+pruef "Healthcheck ohne Modell: Warnung mit Hinweis auf opusplan" "ja ja" "$(o=$(hcm '{"effortLevel":"high"}'); echo "$(grep -q '⚠.*Standardmodell' <<<"$o" && echo ja || echo nein) $(grep -q 'opusplan' <<<"$o" && echo ja || echo nein)")"
+pruef "Healthcheck sonnet: bleibt ok" "ja" "$(grep -q '✅ Modell Sonnet' <<<"$(hcm '{"model":"sonnet","effortLevel":"high"}')" && echo ja || echo nein)"
+pruef "Healthcheck: Aufwand-Prüfung unverändert (high ok, sonst Warnung)" "ja ja" "$(h=$T/hcm-home; hcm '{"model":"opusplan","effortLevel":"high"}' >/dev/null; a=$(env -u CLAUDE_CODE_SUBAGENT_MODEL HOME="$h" CLAUDE_PROJECT_DIR="$h/app" bash "$PL/scripts/healthcheck.sh" 2>&1 </dev/null | grep -c '✅ Aufwand high'); hcm '{"model":"opusplan"}' >/dev/null; b=$(env -u CLAUDE_CODE_SUBAGENT_MODEL HOME="$h" CLAUDE_PROJECT_DIR="$h/app" bash "$PL/scripts/healthcheck.sh" 2>&1 </dev/null | grep -c '⚠️  Aufwand nicht high'); echo "$([ "$a" = 1 ] && echo ja || echo nein) $([ "$b" = 1 ] && echo ja || echo nein)")"
+rb() {   # $1 Operator → Regelblock (Ausgabe des echten session-start.sh)
+  local d="$T/rb-$1x"; rm -rf "$d"; mkdir -p "$d/p" "$d/h" "$d/daten"; git -C "$d/p" init -q
+  printf '{"cwd":"%s","source":"startup","session_id":"s-rb"}' "$d/p" | (cd "$d/p" && env -i HOME="$d/h" PATH="$PATH" CLAUDE_PROJECT_DIR="$d/p" CLAUDE_PLUGIN_ROOT="$PL" CLAUDE_PLUGIN_DATA="$d/daten" CLAUDE_PLUGIN_OPTION_OPERATOR="$1" bash "$PL/hooks/session-start.sh") 2>/dev/null; }
+for op in justin patrick ""; do
+  b=$(rb "$op")
+  z=$(grep -iE 'plan-modus' <<<"$b")
+  pruef "Regelblock ${op:-ohne Operator}: Plan-Modus-Satz (Neues, Architektur, knifflige Fehler, Opus, Sonnet)" "ja" "$(grep -qi 'architektur' <<<"$z" && grep -qi 'knifflig' <<<"$z" && grep -qi 'opus' <<<"$z" && grep -qi 'sonnet' <<<"$z" && echo ja || echo nein)"
+done
+for op in justin patrick saskia ""; do pruef "Regelblock ${op:-ohne Operator}: unter 1000 Zeichen" "ja" "$([ "$(rb "$op" | jq -Rs length)" -lt 1000 ] && echo ja || echo nein)"; done
+pruef "Pins unverändert: abnahme und security-reviewer Opus, builder Sonnet" "opus opus sonnet" "$(for a in abnahme security-reviewer builder; do sed -n 's/^model: *//p' "$PL/agents/$a.md" | head -1 | tr -d ' \r'; done | tr '\n' ' ' | sed 's/ $//')"
+pruef "Doku: MODEL_ROUTING.md und EINRICHTEN.md nennen opusplan mit Begründung" "ja ja" "$(grep -q 'opusplan' "$ROOT/docs/MODEL_ROUTING.md" && grep -q 'Warum `opusplan`' "$ROOT/docs/MODEL_ROUTING.md" && echo ja || echo nein) $(grep -q 'opusplan' "$ROOT/docs/EINRICHTEN.md" && echo ja || echo nein)"
+
 echo "test-runde6: $((N - F))/$N grün"; [ "$F" = 0 ]
