@@ -25,7 +25,7 @@ Gemeint ist: „erfüllt“ nur mit Link auf den PR oder Beleg. Alles andere ste
 
 ### 2. Endmessung gegen die Baseline
 
-**Nicht erfüllt.** Grund: Die Endmessung läuft über 6 Tage nach dem Merge des Bündels (#55, 19.12. 17:32 UTC), also frühestens bis 25.12. Heute liegt nur ein Zwischenwert vor (Abschnitt „K2“). Ticket: #53.
+**Zwischenmessung erfüllt, Endmessung nicht erfüllt (kommt als Nachtrag).** Die Endmessung läuft über 6 Tage nach dem Merge des Bündels (#55, 19.12. 17:32 UTC), also frühestens bis 25.12. Sie kommt als Nachtrag in diesen Beleg und blockt das Einfrieren nicht (Justin, 21.12.). Heute liegt die Zwischenmessung vor (Abschnitt „K2“). Ticket: #53.
 
 ### 3. Kanarien-Auswertung
 
@@ -41,9 +41,9 @@ Gemeint ist: „erfüllt“ nur mit Link auf den PR oder Beleg. Alles andere ste
 | #46 K5: Startlast frische Bau-Session höchstens 45k | erfüllt mit Einschränkung: 43,6k, aber nur ohne Fremd-Plugins (Messung 18.12., vorher 33,0k nach Summe aus input, cache_creation und cache_read). Nicht neu gemessen. | [Kommentar in #54](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/54) |
 | #46 K5: Startlast frische HQ höchstens 50k | **nicht erfüllt.** Stand 18.12.: 56–59k (Angabe aus #53, seitdem nicht neu gemessen). Ticket: #53. | [#53](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/53) |
 
-## K2 – Endmessung (Zwischenwert) gegen die Baseline
+## K2 – Zwischenmessung gegen die Baseline und Termin der Endmessung
 
-Die Endmessung selbst steht aus (siehe K1, Punkt 2). Heute gibt es zwei Zahlenreihen. Keine davon ist die Endmessung, deshalb wird **keine Ersparnis behauptet**.
+**Termin der Endmessung: frühestens 25.12.2026** (6 Tage nach dem Merge des Bündels am 19.12.). Sie kommt als Nachtrag unter diesen Abschnitt und blockt das Einfrieren nicht. Bis dahin gibt es die Zwischenmessung und den Bericht zu v3.4.1. Keine davon ist die Endmessung, deshalb wird **keine Ersparnis behauptet**.
 
 ### Baseline (MIGRATE-027, 09.–14.12.)
 
@@ -84,9 +84,9 @@ Der Bericht des Plugins zu v3.4.1 (24 Stunden, 19.12. 20:35 UTC bis 20.12. 20:35
 
 Token-Anteil je Modell (Summe 534.158.198): Opus 22,6 %, Sonnet 76,9 %, Haiku 0,5 %. Das ist ein Anteil an Tokens, nicht an Kosten, und liegt nicht neben dem Kostenanteil der Baseline (99,5 % Opus).
 
-### Was fehlt
+### Was noch fehlt
 
-- Die Endmessung über 6 Tage nach dem Merge des Bündels (frühestens bis 25.12.) und ihre Differenz zur Baseline.
+- Nachtrag ab 25.12.: die Endmessung über 6 Tage nach dem Merge des Bündels und ihre Differenz zur Baseline.
 - Eine Baseline im Format des Verbrauchsberichts (Tokens je 24 h): Weder #47 noch #49 noch #45 nennen eine solche Zahl. Vergleichbar ist deshalb nur `verbrauch.py bericht`.
 
 ## K4 – Kanarien-Auswertung und Messungen aus #47 und #49
@@ -103,5 +103,5 @@ Neue `opus-tests`-Tags setzt die HQ ab jetzt nur nach Justins Ja. Dafür schalte
 
 ## Bekannte Restrisiken beim Einfrieren
 
-1. **apps hat auf main keinen Schutz, und das ist Absicht, solange #51 offen ist.** Grund: Die Datenbrücke (JOBR-260), das Stellen-Radar (JOBR-012) und Ingest (INGEST-023) pushen seit dem 19.12. direkt auf main, mit Justins Konto; Patricks Stellen-Gespräche (JOBR-029) pushen mit seinem. Ein Schutz auf main würde alle diese Pushes stoppen. Voraussetzung für den Schutz ist, dass diese Daten auf eigene Branches statt auf main gehen. Das gehört zu #51.
+1. Restrisiko: Der Branch-Schutz im privaten App-Repo steht aus. Voraussetzung ist ein Umbau automatischer Daten-Pushes (#51).
 2. Die übrigen gelben Punkte stehen in [#57](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/57) (Prüfer-Skript gegen `main`, `tests-main` ohne Kopf-Code, YAML strukturiert prüfen) und werden dort nach dem Einfrieren als Reparatur bearbeitet.
