@@ -7,6 +7,8 @@
 #  2. Marke (nur in einer HQ = hq-*-Worktree mit HQ.md, unabhängig von der Herkunft): bei Kontext ≥ 240k oder bei Pause > 60 min und
 #     Kontext > 150k legt der Hook .claude/state/hq-wechsel-marke an (Zeile 1 = Unix-Sekunden). Sie öffnet dem Skill hq-wechsel
 #     (hq-wechsel-tor.sh) den Weg, auch wenn der Turn nicht vom Menschen kommt. Nie durch einen Symlink.
+#  3. Ansage (PLUGIN-048): liegt in einer HQ eine gültige Marke (höchstens 2 h alt), bei einer Nachricht des Menschen und ruhe_wache
+#     nicht aus eine Zeile „HQ-Wechsel fällig …“ auf stdout. Peer- und App-Turns bleiben still.
 # Pause = Zeit seit dem Ende der letzten Antwort im Transkript, Kontext = deren usage (input + cache_read + cache_creation + output).
 exec 2>/dev/null
 command -v jq >/dev/null || exit 0
@@ -39,8 +41,18 @@ if { [ "$KONTEXT" -ge 240000 ] || [ "$LANG_PAUSE" = ja ]; } && [ -f "$P/HQ.md" ]
   esac
 fi
 
-# --- 1. Hinweis (nur Nachricht des Menschen) ---
 [ "${CLAUDE_PLUGIN_OPTION_RUHE_WACHE:-warn}" = aus ] && exit 0
+# --- 3. Ansage (PLUGIN-048): gültige Marke in einer HQ → eine Zeile, nur bei Nachricht des Menschen und nicht bei ruhe_wache=aus ---
+if [ "$HUMAN" = ja ] && [ -f "$MK" ] && [ ! -L "$MK" ] && [ ! -L "$P/.claude" ] && [ ! -L "$S" ] && [ -f "$P/HQ.md" ] && [ ! -L "$P/HQ.md" ]; then
+  case "$(basename "$P")|$(git -C "$P" branch --show-current 2>/dev/null)" in hq-*|*"|hq-"*|*"/hq-"*)
+    MW=$(head -n 1 "$MK" 2>/dev/null | tr -d '[:space:]')
+    case "$MW" in ''|*[!0-9]*) ;; *)
+      [ "${#MW}" -le 12 ] && [ "$MW" -le "$JETZT" ] && [ $((JETZT - MW)) -le 7200 ] \
+        && echo "🔁 HQ-Wechsel fällig: laufenden Schritt abschließen, HQ.md auf Stand bringen, dann Skill work-convention:hq-wechsel ausführen." ;;
+    esac ;;
+  esac
+fi
+# --- 1. Hinweis (nur Nachricht des Menschen) ---
 if [ "$HUMAN" = ja ] && [ "$LANG_PAUSE" = ja ]; then
   echo "💤 Ruhe-Wache: $PAUSE min Pause, Kontext rund $((KONTEXT / 1000))k – der Cache ist kalt, jeder Turn schreibt ihn jetzt neu. Vorschlag: /clear (bei Themenwechsel) oder /compact; die HQ lädt HQ.md danach selbst neu. Ein Hinweis, kein Block."
 fi

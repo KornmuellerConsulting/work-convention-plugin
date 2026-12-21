@@ -4,6 +4,7 @@
 #      wieder her, wenn `claude plugin disable … --scope project` doch dorthin schreibt (claude-Attrappe, kein echtes claude).
 #   2. Runner-Regel (opus_befunde in stufe1.sh UND vor-tor.sh): Zeilen von test-runner.sh, die im Tag-Stand genauso entfernt oder
 #      geändert sind, sind erlaubt; alle anderen Änderungen bleiben rot.
+#   3. ruhe-wache.sh sagt in einer HQ mit gültiger Marke bei einer Nachricht des Menschen „HQ-Wechsel fällig“ (PLUGIN-048).
 # Eigene Datei, nicht test-runner.sh: Der Runner ist eine Opus-Datei (byte-gleich mit dem Tag), neue Tests kommen nicht hinein.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
@@ -83,5 +84,38 @@ for S in .github/abnahme/stufe1.sh plugins/work-convention/scripts/vor-tor.sh; d
   pruef "$n: nur angehängte Zeile, nicht wie im Tag → rot" "ja" "$(hat "$S" "$HC" T-1 'test-runner.sh')"
   pruef "$n: Runner unverändert, Ticket ohne Tag → grün" "" "$(befunde "$S" "$BASIS" "")"
 done
+
+echo "— ruhe-wache.sh: Ansage HQ-Wechsel fällig (PLUGIN-048)"
+RW="$ROOT/plugins/work-convention/hooks/ruhe-wache.sh"
+HQW="$T/hq-ansage"; mkdir -p "$HQW/.claude/state"; git -C "$HQW" init -q; git -C "$HQW" commit -q --allow-empty -m "chore(DEMO-1): start"
+git -C "$HQW" checkout -q -b hq-ansage; printf '# HQ\nZeile 2\n' > "$HQW/HQ.md"
+NHQ="$T/normal-ansage"; mkdir -p "$NHQ/.claude/state"; git -C "$NHQ" init -q; git -C "$NHQ" commit -q --allow-empty -m "chore(DEMO-1): start"; printf '# x\n' > "$NHQ/HQ.md"
+RJ=$(date +%s)
+iso() { date -u -d "@$1" +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null || date -u -r "$1" +%Y-%m-%dT%H:%M:%S.000Z; }
+TPR="$T/ansage.jsonl"   # letzte Antwort vor 5 min, Kontext 100k: legt selbst keine Marke an und löst keinen Pausenhinweis aus
+jq -nc --arg ts "$(iso $((RJ - 300)))" '{type:"assistant",timestamp:$ts,isSidechain:false,message:{role:"assistant",usage:{input_tokens:10,cache_read_input_tokens:99990,cache_creation_input_tokens:0,output_tokens:100},content:[{type:"text",text:"ok"}]}}' > "$TPR"
+ZEILE="HQ-Wechsel fällig: laufenden Schritt abschließen, HQ.md auf Stand bringen, dann Skill work-convention:hq-wechsel ausführen."
+ansage() {   # $1 Ordner $2 Herkunft (human|peer) [env…] → „<Exit>|<stdout>“
+  local d="$1" k="$2"; shift 2
+  local ein; ein=$(jq -nc --arg d "$d" --arg t "$TPR" --arg k "$k" '{cwd:$d,transcript_path:$t,prompt:"x",origin:{kind:$k}}')
+  local o; o=$(printf '%s' "$ein" | env -i HOME="$T/home" PATH="$PATH" "$@" bash "$RW" 2>/dev/null); echo "$?|$o"; }
+marke() { rm -f "$HQW/.claude/state/hq-wechsel-marke"; [ -z "${1:-}" ] || printf '%s\n' "$1" > "$HQW/.claude/state/hq-wechsel-marke"; }
+marke "$((RJ - 60))"
+pruef "Ansage: gültige Marke, Mensch → genau die Zeile, Exit 0" "0|🔁 $ZEILE" "$(ansage "$HQW" human)"
+pruef "Ansage: Marke 1 h 59 min alt, Mensch → Zeile" "0|🔁 $ZEILE" "$(marke "$((RJ - 7140))"; ansage "$HQW" human)"
+pruef "Ansage: Marke 3 h alt → keine Zeile, Exit 0" "0|" "$(marke "$((RJ - 10800))"; ansage "$HQW" human)"
+pruef "Ansage: Marke aus der Zukunft → keine Zeile" "0|" "$(marke "$((RJ + 600))"; ansage "$HQW" human)"
+pruef "Ansage: Marke ohne Ziffern → keine Zeile" "0|" "$(marke "gestern"; ansage "$HQW" human)"
+pruef "Ansage: keine Marke → keine Zeile, Exit 0" "0|" "$(marke; ansage "$HQW" human)"
+printf '%s\n' "$((RJ - 60))" > "$T/marke-ziel"; rm -f "$HQW/.claude/state/hq-wechsel-marke"; ln -s "$T/marke-ziel" "$HQW/.claude/state/hq-wechsel-marke"
+pruef "Ansage: Marke als Symlink → keine Zeile, Exit 0" "0|" "$(ansage "$HQW" human)"
+marke "$((RJ - 60))"
+pruef "Ansage: Turn ohne Mensch (peer) → still" "0|" "$(ansage "$HQW" peer)"
+pruef "Ansage: ruhe_wache=aus → still" "0|" "$(ansage "$HQW" human CLAUDE_PLUGIN_OPTION_RUHE_WACHE=aus)"
+printf '%s\n' "$((RJ - 60))" > "$NHQ/.claude/state/hq-wechsel-marke"
+pruef "Ansage: kein HQ-Worktree (Marke liegt trotzdem) → keine Zeile, Exit 0" "0|" "$(ansage "$NHQ" human)"
+rm -f "$HQW/HQ.md"; printf '%s\n' "$((RJ - 60))" > "$HQW/.claude/state/hq-wechsel-marke"
+pruef "Ansage: HQ ohne HQ.md → keine Zeile" "0|" "$(ansage "$HQW" human)"
+pruef "Ansage: kaputte Eingabe → Exit 0, still" "0|" "$(printf 'kein json {' | env -i HOME="$T/home" PATH="$PATH" bash "$RW" >"$T/o" 2>/dev/null; echo "$?|$(cat "$T/o")")"
 
 echo "test-runde6: $((N - F))/$N grün"; [ "$F" = 0 ]
