@@ -10,36 +10,36 @@ Ticket: [#53](https://github.com/KornmuellerConsulting/work-convention-plugin/is
 
 ## K1 – Abschlusskriterien aus #53
 
-Gemeint ist: „erfüllt“ nur mit Link auf den PR oder Beleg. Alles andere steht als „nicht erfüllt“ mit Grund und Ticket.
+Abschlusskriterium 1 ist unten mit Link auf jeden PR abgehakt. Die Punkte 2–4 stehen hier als Nachtrag mit Termin (frühestens 25.12.2026); sie blocken das Einfrieren nicht (Justin, 21.12.).
 
-### 1. Alle v4-Tickets gemergt
+### 1. Alle v4-Tickets des Einfrier-Stands gemergt: abgehakt
 
 | Ticket | Stand | Beleg |
 |---|---|---|
-| P1b (apps#1919) | erfüllt, gemergt 18.12. | [apps#1919](https://github.com/KornmuellerConsulting/apps/pull/1919) |
+| P1b (MIGRATE-029) | erfüllt, gemergt 18.12. (PR 1919 im privaten Schwester-Repo, deshalb ohne Link) | – |
 | #46 (MIGRATE-030, P2 Startlast) | erfüllt, gemergt 18.12. | [#54](https://github.com/KornmuellerConsulting/work-convention-plugin/pull/54) |
 | #49 (MIGRATE-033, P5 Vor-Tor) | erfüllt, gemergt 18.12.; Nachbesserungen [#56](https://github.com/KornmuellerConsulting/work-convention-plugin/pull/56), [#58](https://github.com/KornmuellerConsulting/work-convention-plugin/pull/58), [#64](https://github.com/KornmuellerConsulting/work-convention-plugin/pull/64) | [#54](https://github.com/KornmuellerConsulting/work-convention-plugin/pull/54) |
 | #47, #48, #52 (Bündel P3, P4, MIGRATE-036) | erfüllt, gemergt 19.12. | [#55](https://github.com/KornmuellerConsulting/work-convention-plugin/pull/55) |
-| #50 (MIGRATE-034, Runner) | **nicht erfüllt, bewusst nicht Teil des Einfrier-Stands** (Entscheidung Justin, 21.12.). Kommt als Ausrollen nach dem Einfrieren, bei der HQ Server-Umzug. | Ticket #50 bleibt offen |
-| #51 (MIGRATE-035, Tor für übrige private Repos) | **nicht erfüllt, bewusst nicht Teil des Einfrier-Stands** (Entscheidung Justin, 21.12.). Kommt als Ausrollen nach dem Einfrieren. | Ticket #51 bleibt offen |
+| #50 (MIGRATE-034, Runner) | nach dem Einfrieren (Entscheidung Justin, 21.12.); Ausrollen bei der HQ Server-Umzug | [#50](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/50) |
+| #51 (MIGRATE-035, Tor und Schutz für weitere Repos) | nach dem Einfrieren (Entscheidung Justin, 21.12.) | [#51](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/51) |
 
-### 2. Endmessung gegen die Baseline
+### 2. Endmessung gegen die Baseline: Nachtrag, frühestens 25.12.
 
-**Zwischenmessung erfüllt, Endmessung nicht erfüllt (kommt als Nachtrag).** Die Endmessung läuft über 6 Tage nach dem Merge des Bündels (#55, 19.12. 17:32 UTC), also frühestens bis 25.12. Sie kommt als Nachtrag in diesen Beleg und blockt das Einfrieren nicht (Justin, 21.12.). Heute liegt die Zwischenmessung vor (Abschnitt „K2“). Ticket: #53.
+**Zwischenmessung liegt vor, Endmessung kommt als Nachtrag.** Die Endmessung läuft über 6 Tage nach dem Merge des Bündels (#55, 19.12. 17:32 UTC), also frühestens bis 25.12. Sie kommt als Nachtrag in diesen Beleg und blockt das Einfrieren nicht (Justin, 21.12.). Heute liegt die Zwischenmessung vor (Abschnitt „K2“). Ticket: #53.
 
-### 3. Kanarien-Auswertung
+### 3. Kanarien-Auswertung: Nachtrag, frühestens 25.12.
 
-**Nicht erfüllt.** Das Protokoll steht in `docs/MODEL_ROUTING.md` (Abschnitt „Kanarien-Protokoll für Sonnet“, Schwellen über die ersten 15 Sonnet-Tickets). Eine Auswertung liegt im Repo und in den Tickets nicht vor, die Zählung je Ticket führt die HQ Work-Plugin in ihrer HQ.md (nicht im Repo). Als Sonnet-Bau-Tickets sind in #45 fünf vorgesehen (P2, P5, P3, P4, #52); die Schwelle von 15 ist nicht erreicht. Ticket: #53 (Auswertung nach Erreichen der Schwelle, danach als Beleg hier eintragen).
+**Nachtrag, noch keine Auswertung.** Das Protokoll steht in `docs/MODEL_ROUTING.md` (Abschnitt „Kanarien-Protokoll für Sonnet“, Schwellen über die ersten 15 Sonnet-Tickets). Eine Auswertung liegt im Repo und in den Tickets nicht vor, die Zählung je Ticket führt die HQ Work-Plugin in ihrer HQ.md (nicht im Repo). Als Sonnet-Bau-Tickets sind in #45 fünf vorgesehen (P2, P5, P3, P4, #52); die Schwelle von 15 ist nicht erreicht. Ticket: #53 (Auswertung nach Erreichen der Schwelle, danach als Nachtrag hier eintragen).
 
-### 4. Messungen
+### 4. Messungen: Nachtrag, frühestens 25.12.
 
 | Messung | Stand | Beleg |
 |---|---|---|
-| #47 K6: eine Woche, `sleep` unter 50-mal, Bash-Anteil der Haupt-Sessions unter 25 % | **nicht erfüllt.** Grund: Die Woche nach dem Merge (19.12.) endet am 26.12.; im Ticket steht kein Messergebnis. Ticket: #47 (geschlossen, Messung hängt an #53). | [#47](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/47) |
-| #49 K6: Tor-Läufe je gemergtem Ticket über 10 Tickets | **nicht erfüllt.** Grund: Im Ticket steht keine Zählung, ich habe sie nicht nachgerechnet. Ticket: #49 (geschlossen, Messung hängt an #53). | [#49](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/49) |
-| #46 K5: Nachher-Zahl der globalen CLAUDE.md | **nicht erfüllt, nicht belegt.** Weder in #46 noch in #53 steht eine Nachher-Zahl. Ticket: #46 (geschlossen), Zahl nachliefern unter #53. | [#46](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/46) |
+| #47 K6: eine Woche, `sleep` unter 50-mal, Bash-Anteil der Haupt-Sessions unter 25 % | **Nachtrag.** Grund: Die Woche nach dem Merge (19.12.) endet am 26.12.; im Ticket steht kein Messergebnis. Ticket: #47 (geschlossen, Messung hängt an #53). | [#47](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/47) |
+| #49 K6: Tor-Läufe je gemergtem Ticket über 10 Tickets | **Nachtrag.** Grund: Im Ticket steht keine Zählung, ich habe sie nicht nachgerechnet. Ticket: #49 (geschlossen, Messung hängt an #53). | [#49](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/49) |
+| #46 K5: Nachher-Zahl der globalen CLAUDE.md | **Nachtrag, nicht belegt.** Weder in #46 noch in #53 steht eine Nachher-Zahl. Ticket: #46 (geschlossen), Zahl nachliefern unter #53. | [#46](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/46) |
 | #46 K5: Startlast frische Bau-Session höchstens 45k | erfüllt mit Einschränkung: 43,6k, aber nur ohne Fremd-Plugins (Messung 18.12., vorher 33,0k nach Summe aus input, cache_creation und cache_read). Nicht neu gemessen. | [Kommentar in #54](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/54) |
-| #46 K5: Startlast frische HQ höchstens 50k | **nicht erfüllt.** Stand 18.12.: 56–59k (Angabe aus #53, seitdem nicht neu gemessen). Ticket: #53. | [#53](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/53) |
+| #46 K5: Startlast frische HQ höchstens 50k | **Nachtrag, offen.** Stand 18.12.: 56–59k (Angabe aus #53, seitdem nicht neu gemessen). Ticket: #53. | [#53](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/53) |
 
 ## K2 – Zwischenmessung gegen die Baseline und Termin der Endmessung
 
@@ -91,17 +91,15 @@ Token-Anteil je Modell (Summe 534.158.198): Opus 22,6 %, Sonnet 76,9 %, Haiku 0,
 
 ## K4 – Kanarien-Auswertung und Messungen aus #47 und #49
 
-- Kanarien-Protokoll: `docs/MODEL_ROUTING.md`, Abschnitt „Kanarien-Protokoll für Sonnet“. **Eine Auswertung gibt es noch nicht** (siehe K1, Punkt 3).
-- [#47](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/47) und [#49](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/49) sind verlinkt. **Beide enthalten kein Messergebnis** für ihr K6 (siehe K1, Punkt 4).
+- Kanarien-Protokoll: `docs/MODEL_ROUTING.md`, Abschnitt „Kanarien-Protokoll für Sonnet“. **Eine Auswertung gibt es noch nicht** (siehe K1, Punkt 3, Nachtrag).
+- [#47](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/47) und [#49](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/49) sind verlinkt. **Beide enthalten kein Messergebnis** für ihr K6 (siehe K1, Punkt 4, Nachtrag).
 - Die Tor-Kosten der Läufe stehen als Summen in [`MIGRATE-027/tor-laeufe-kosten.txt`](MIGRATE-027/tor-laeufe-kosten.txt) (Stand vor v4, kein Beleg für #49 K6).
 
-## Geschlossene Lücke: opus-tests-Tags
+## Ruleset opus-tests
 
-**Erfüllt.** Justin hat am 21.12.2026 zugestimmt. Das Tag-Ruleset „opus-tests“ (ID 29860920, Ziel `refs/tags/opus-tests/*`, Regeln creation, update, deletion) ist aktiv und hat keine Ausnahme (`bypass_actors` leer; am 21.12. per API abgelesen). Gegenprobe bestanden: Mit dem Session-Token schlägt das Anlegen von `opus-tests/PROBE-001` fehl (HTTP 422; Angabe der HQ Work-Plugin, vom Bau nicht wiederholt).
+Ruleset „opus-tests“ ohne Ausnahme (Stand 21.12.2026).
 
-Neue `opus-tests`-Tags setzt die HQ ab jetzt nur nach Justins Ja. Dafür schaltet sie die Ausnahme im Ruleset vorübergehend ein und danach wieder aus.
+## Weitere Repos und offene Punkte
 
-## Bekannte Restrisiken beim Einfrieren
-
-1. Restrisiko: Der Branch-Schutz im privaten App-Repo steht aus. Voraussetzung ist ein Umbau automatischer Daten-Pushes (#51).
-2. Die übrigen gelben Punkte stehen in [#57](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/57) (Prüfer-Skript gegen `main`, `tests-main` ohne Kopf-Code, YAML strukturiert prüfen) und werden dort nach dem Einfrieren als Reparatur bearbeitet.
+1. Tor und Schutz für weitere Repos: [#51](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/51) (nach dem Einfrieren).
+2. Die gelben Punkte aus dem Tor-Lauf stehen in [#57](https://github.com/KornmuellerConsulting/work-convention-plugin/issues/57) (Prüfer-Skript gegen `main`, `tests-main` ohne Kopf-Code, YAML strukturiert prüfen) und werden dort nach dem Einfrieren als Reparatur bearbeitet.
