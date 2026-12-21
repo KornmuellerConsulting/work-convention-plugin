@@ -18,7 +18,7 @@ argument-hint: "[pr-nummer]"
   - Im Zweifel mergen: Eine Extra-Prüfrunde ist billiger als Warten.
   - Jeder Zwischenstand sagt „merge X jetzt, weil …“ oder „X wartet auf Y, weil …“.
 - Kritiker vor jedem Plan: Vor jedem Plan oder Umbau, der vorgelegt wird, läuft ein Kritiker-Subagent (Opus, frischer Kontext) und sucht, was der Mensch bemängeln würde: Sicherheit, Qualität, Tokens und Minuten, Stau, Mehraufwand. Funde sind eingearbeitet, bevor der Mensch den Plan sieht. Keine Fragen nach Vorlieben, deren Antwort „perfekt und sparsam“ ist; nur Fakten fragen, die nur der Mensch kennt. Offenes oder Unbelegtes steht im Plan unter „Nicht belegt“.
-- Geheimnisse nie durch den Chat: weder in Nachrichten noch in PR-Text oder Logs.
+- Geheimnisse nie in den Chat: weder in Nachrichten noch in PR-Text oder Logs.
 - `git` für Push, Rebase und Reset nur mit `git -C <absoluter Pfad>` und explizitem Branch (`git -C <pfad> push origin <branch>`), nie über das Arbeitsverzeichnis.
 - Vor „fertig“ den Auftrag Zeile für Zeile abhaken: jede Zeile des Auftrags und jedes Akzeptanzkriterium hat einen Beleg.
 - Erst `gh pr edit`, dann pushen: Das Tor liest den PR-Text beim Push.

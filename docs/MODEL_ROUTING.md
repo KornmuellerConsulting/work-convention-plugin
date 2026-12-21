@@ -41,13 +41,13 @@ Der Spar-Umbau (Spec „Work-Plugin v4“) trennt Planen und Bauen: Opus plant u
 
 | Einstellung | Soll | Warum |
 |---|---|---|
-| `"model"` | `"sonnet"` | Standard für Bau-Sessions und Hilfs-Sessions |
+| `"model"` | `"opusplan"` | vereinbart seit v3.4.2 (PLUGIN-049): Opus nur dort, wo es gebraucht wird – im Plan-Modus (neue Aufgaben, Architektur, knifflige Fehler); alles andere läuft auf Sonnet. `"sonnet"` bleibt zulässig, `"opus"` und ein fehlender Wert warnen |
 | `"effortLevel"` | `"high"` | wie bisher |
 | `"env": {"CLAUDE_CODE_SUBAGENT_MODEL": "sonnet"}` | `sonnet` | Subagenten ohne eigenen Pin laufen auf Sonnet statt auf dem Hauptmodell |
 | `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` | **nicht gesetzt** | würde den Pin der Opus-Prüfer (`abnahme`, `security-reviewer`, `solver`, `deployer`) überstimmen |
 | `CLAUDE_CODE_EFFORT_LEVEL` | **nicht gesetzt** | würde `xhigh` der Prüfer überstimmen |
 
-Ein Plugin kann Hauptmodell und Aufwand nicht vorgeben (Plugin-`settings.json` kennt nur `agent` und `subagentStatusLine`). `healthcheck.sh` sagt nur, was gesetzt sein soll, und warnt bei Abweichung; die Datei ändert nur der Mensch. Chat bleibt Opus/mittel (Modellmenü der App). Fable nur gezielt per `/model` in Chat-Sessions, nicht in HQs und Bau-Sessions.
+Ein Plugin kann Hauptmodell und Aufwand nicht vorgeben (Plugin-`settings.json` kennt nur `agent` und `subagentStatusLine`). `healthcheck.sh` sagt nur, was gesetzt sein soll, und warnt bei Abweichung; die Datei ändert nur der Mensch. **Warum `opusplan`:** In der Woche 15.–21.12. entfielen 75 % der Kosten auf Opus, die HQs allein auf 38 %. `opusplan` nutzt Opus im Plan-Modus und Sonnet beim Ausführen und spart so Opus-Kosten ohne Qualitätsverlust beim Planen; es gilt für Justin und Patrick gleich. Unverändert bleiben die Pins der Prüfer (`abnahme`, `security-reviewer`, `solver`, `deployer` = Opus) und des `builder` (Sonnet); Bau-Sessions und HQs bekommen ihr Modell weiter ausdrücklich (`start_session`, `set_session_model`), nicht über `opusplan`. Chat bleibt Opus/mittel (Modellmenü der App). Fable nur gezielt per `/model` in Chat-Sessions, nicht in HQs und Bau-Sessions.
 
 ### Rollen-Register und Rollen-Wache
 

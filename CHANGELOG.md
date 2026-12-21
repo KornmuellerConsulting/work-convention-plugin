@@ -7,6 +7,12 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [3.4.2] — 2026-12-21
+
+- **Ruhe-Wache sagt den HQ-Wechsel an (PLUGIN-048):** Liegt in einer HQ eine gültige Marke `hq-wechsel-marke` (höchstens 2 h alt, kein Symlink, HQ-Erkennung wie beim Setzen), gibt `ruhe-wache.sh` bei jeder Nachricht des Menschen die Zeile „HQ-Wechsel fällig: laufenden Schritt abschließen, HQ.md auf Stand bringen, dann Skill work-convention:hq-wechsel ausführen.“ aus. Peer- und App-Turns, `ruhe_wache=aus`, fehlende oder abgelaufene Marke und Sessions außerhalb einer HQ bleiben still; Exit immer 0. Bisher lief eine HQ mit gesetzter Marke einfach weiter. Schwellen, `hq-wechsel-tor.sh` und Skill unverändert. Tests in `hooks/tests/test-runde6.sh`.
+- **Einfrier-Stand (MIGRATE-037):** Definition „Reparatur“ in `docs/WORKING_AGREEMENT.md` und `CLAUDE.md`, Belege und offene Punkte in `docs/belege/MIGRATE-037-einfrieren.md`.
+- **opusplan als vereinbarte Modellwahl (PLUGIN-049):** `healthcheck.sh` meldet `"model": "opusplan"` als ok (Sonnet bleibt ok), `opus` und ein fehlendes Modell warnen („Standardmodell nicht opusplan“) mit Hinweis auf `opusplan`. Der Regelblock sagt in einem Satz: Neues, Architektur und knifflige Fehler zuerst im Plan-Modus (Opus), sonst Sonnet (nicht für Bauerin `saskia`; Block bleibt unter 1000 Zeichen, dafür zwei Regeltexte gekürzt). `docs/MODEL_ROUTING.md` und `docs/EINRICHTEN.md` nennen `opusplan` mit Begründung. Skill `fertig` angeglichen („Geheimnisse nie in den Chat“). Pins der Prüfer und des `builder` sowie das Tor unverändert.
+
 ## [3.4.1] — 2026-12-19
 
 - **Rate-Limit-Wache (PLUGIN-047):** Alle Sessions teilen sich Justins GitHub-Konto (5000 Abfragen/h). `gh run watch` ohne `-i` fragt alle 3 s (~1200/h je Beobachter); mit 3–4 Beobachtern war das Limit am 19.12. zweimal nach ~20 Min leer und jede `gh`-Abfrage scheiterte. `guards.sh bash` blockt jetzt `gh run watch` und `gh pr checks --watch` ohne `-i`/`--interval` ≥ 60 sowie Schleifen (`while`/`until`/`for`), die `gh` mit `sleep` unter 60 aufrufen. Die Meldung nennt `gh run watch <id> -i 60 --exit-status`. Text in Anführungszeichen, Heredocs und Kommentare zählen nicht (`hooks/gh-wache/bereinigen.awk` liest den Befehl wie die Shell, `analyse.awk` prüft). Kein neues Hook-Ereignis (hooks.json unverändert). Skills `abnahme`, `hq`, `fertig`: Läufe nur mit `-i 60` beobachten. `scripts/warte.sh` (3.4.0) beobachtete selbst alle 3 s (`gh run watch`) bzw. fragte im Rückfall alle 5 s: jetzt `-i 60` und 60 s Pause. Nicht dabei: eigener GitHub-App-Token, Caching.

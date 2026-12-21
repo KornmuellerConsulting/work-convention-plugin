@@ -48,9 +48,12 @@ if [ -x "$HOME/.local/bin/gh" ]; then
 else warn "kein gh-Wrapper ~/.local/bin/gh – Sessions nutzen sonst das globale gh (Einrichten B6)"
 fi
 US="$HOME/.claude/settings.json"
-# Globale Sollwerte (v4 P1, MIGRATE-028): Standard Sonnet/high, Subagenten Sonnet; HQs stellt /hq per set_session_model auf Opus.
+# Globale Sollwerte (v4 P1, MIGRATE-028; PLUGIN-049: vereinbart ist opusplan, Sonnet bleibt ok): Standard opusplan/high, Subagenten Sonnet; HQs stellt /hq per set_session_model auf Opus.
 # Bewusst NICHT gesetzt: die Erzwingen-Variante für Subagent-Modelle und die globale Aufwand-Variable (beide überstimmen die Opus-Prüfer).
-case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in sonnet*|claude-sonnet*) ok "Modell Sonnet (Standard ab v3.2.0)" ;; *) warn "Standardmodell nicht Sonnet (Sollwert: \"model\": \"sonnet\" in $US; HQs laufen über /hq auf Opus)" ;; esac
+case "$(jq -r '.model // empty' "$US" 2>/dev/null)" in
+  opusplan) ok "Modell opusplan (vereinbart: Plan-Modus läuft auf Opus, alles andere auf Sonnet)" ;;
+  sonnet*|claude-sonnet*) ok "Modell Sonnet (Standard ab v3.2.0)" ;;
+  *) warn "Standardmodell nicht opusplan (vereinbart ist \"model\": \"opusplan\" in $US: Plan-Modus auf Opus, alles andere auf Sonnet; HQs laufen über /hq auf Opus)" ;; esac
 [ "$(jq -r '.effortLevel // empty' "$US" 2>/dev/null)" = high ] && ok "Aufwand high" || warn "Aufwand nicht high (\"effortLevel\": \"high\" in $US)"
 SM=$(jq -r '.env.CLAUDE_CODE_SUBAGENT_MODEL // empty' "$US" 2>/dev/null); SM="${SM:-$(printenv CLAUDE_CODE_SUBAGENT_MODEL)}"
 case "$SM" in sonnet*|claude-sonnet*) ok "Subagent-Standardmodell Sonnet" ;; *) warn "Subagent-Standardmodell nicht Sonnet (Sollwert: \"env\": {\"CLAUDE_CODE_SUBAGENT_MODEL\": \"sonnet\"} in $US)" ;; esac

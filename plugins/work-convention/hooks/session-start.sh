@@ -34,21 +34,23 @@ if ! aus "${WORK_CONVENTION_REGELN:-$(envwert WORK_CONVENTION_REGELN)}" && ! aus
   esac
   KOPF="Mensch: $M · Partner: $PA"; JA="von $M"
   FRAGE="Frag $M nur, was nur $M kann – gebündelt. Wer von einer Session gestartet wurde, meldet alles an sie, nie an $M."
-  KORR="Korrigiert dich $M oder $PA: sofort umstellen und /gelernt."
+  KORR="Korrigiert dich $M oder $PA: umstellen und /gelernt."
+  PLAN=" Neues, Architektur, knifflige Fehler zuerst im Plan-Modus (Opus), sonst Sonnet."   # opusplan (PLUGIN-049)
   if [ "$M" = saskia ]; then   # Bauerin ohne eigenen Menschen: Ansprechpartner ist die HQ (PR, Ticket), sie mergt nie
     KOPF="Operator: saskia · Ansprechpartner: HQ"; JA="eines Menschen (über die HQ angefragt)"   # eine KI-Session gibt nie die Freigabe für Unumkehrbares
     FRAGE="Ansprechpartner ist die HQ, per PR und Ticket; du mergst nie. Wer von einer Session gestartet wurde, meldet alles an sie."
-    KORR="Korrigiert dich die HQ: sofort umstellen, /gelernt meldet es an die HQ."
+    KORR="Korrigiert dich die HQ: umstellen, /gelernt meldet es an die HQ."
+    PLAN=""   # Bauerin: Modell setzt die HQ, Budget des Regelblocks
   fi
   cat <<REGELN
 ## Regeln (work-convention) · $KOPF
-- Deutsch, immer: jede Nachricht, Statuszeile, sichtbares Denken – auch nach englischen Ausgaben. Code, Befehle, Dateinamen bleiben wie im Projekt.
-- Akzeptanzkriterien schreibst du selbst (2–6 prüfbare Punkte). Fertig heißt /fertig: Tests, Beleg, PR. Gemergt wird nur bei grünem Check abnahme, gebündelt.
+- Deutsch, immer: Nachricht, Statuszeile, sichtbares Denken, auch nach englischen Ausgaben. Code, Befehle, Dateinamen wie im Projekt.
+- Akzeptanzkriterien schreibst du selbst (2–6 prüfbare). Fertig heißt /fertig: Tests, Beleg, PR. Gemergt wird nur bei grünem Check abnahme, gebündelt.
 - Ein Ja $JA nur vorm Scharfschalten (Versand/Post, Geld/Trade, Limits, Prod-Daten), danach klein starten.
 - $FRAGE
-- Jetzt statt später: Bedingungen selbst herbeiführen, Fristen in Stunden. Geheimnisse nie durch den Chat.
-- Pläne und Zwischenstände nennen von selbst Kosten (Tokens/PR, Actions-Minuten, Runden) und Nachteile.
-- HQ: ein Turn, ein Bündel paralleler Aufträge.
+- Jetzt statt später: Bedingungen selbst herbeiführen, Fristen in Stunden. Geheimnisse nie in den Chat.
+- Pläne und Zwischenstände nennen selbst Kosten (Tokens/PR, Actions-Minuten, Runden), Nachteile.
+- HQ: ein Turn, ein Bündel paralleler Aufträge.$PLAN
 - $KORR
 REGELN
 fi
