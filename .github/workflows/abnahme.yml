@@ -25,7 +25,7 @@ env:
   BASE_SHA: ${{ github.event.pull_request.base.sha }}
   PR_BODY: ${{ github.event.pull_request.body }}
   PR_TITLE: ${{ github.event.pull_request.title }}
-  CLAUDE_CODE_VERSION: "2.1.332"   # fest gepinnt (npm); ein Wechsel ist eine Änderung am Tor
+  CLAUDE_CODE_VERSION: "2.1.354"   # fest gepinnt (npm); ein Wechsel ist eine Änderung am Tor
 
 jobs:
   stufe1:

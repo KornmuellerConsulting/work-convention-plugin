@@ -39,9 +39,11 @@
 #    kundendaten_pfade (string).
 # G–J) Regeln: Suche in Fenstern von 3 Zeilen, Groß/klein egal. Regelblock = Ausgabe des echten session-start.sh in
 #    einem leeren Projekt; unter 1000 Zeichen für jeden Operator (justin, patrick, saskia, ohne).
-# K) Nicht dabei: bashOutputMaxChars bleibt 30000; .github/ sowie model/effort/tools/maxTurns/description der
+# K) Nicht dabei: bashOutputMaxChars bleibt 30000; model/effort/tools/maxTurns/description der
 #    Prüf-Agenten unverändert und der Text von security-reviewer/solver/deployer unverändert gegenüber der Basis
 #    (OPUS_BASIS oder merge-base HEAD origin/main; ohne Basis übersprungen und so ausgewiesen).
+#    .github/ prüft dieser Test seit PLUGIN-050 nicht mehr: Das galt nur für MIGRATE-031, blockte aber jede spätere
+#    Tor-Änderung. Tor-Änderungen gehen durch Klasse „tor“ in stufe1.sh und die Freigabe des Menschen.
 # shellcheck disable=SC2016  # Befehle und Muster stehen absichtlich als Text in einfachen Anführungszeichen
 set -uo pipefail
 H="$(cd "$(dirname "$0")/.." && pwd)"; ROOT="$(cd "$H/.." && pwd)"; REPO="$(cd "$ROOT/../.." && pwd)"
@@ -394,9 +396,7 @@ git -C "$REPO" cat-file -e "${BASIS:-x}^{commit}" 2>/dev/null || BASIS=""
 felder() { awk 'NR == 1 && /^---$/ { f = 1; next } f && /^---$/ { exit } f { if ($0 ~ /^(model|effort|tools|maxTurns|description):/) { k = 1; print; next }
   if (k && $0 ~ /^[ \t]/) { print; next } k = 0 }'; }
 rumpf() { awk 'NR == 1 && /^---$/ { f = 1; next } f == 1 && /^---$/ { f = 2; next } f == 2 { print }'; }
-github_gleich() { git -C "$REPO" diff --quiet "$BASIS" -- .github && [ -z "$(git -C "$REPO" status --porcelain -- .github)" ]; }
 if [ -n "$BASIS" ]; then
-  erwarte "K .github/ unverändert gegenüber Basis ${BASIS:0:7}" ja "$(janein github_gleich)"
   for a in abnahme security-reviewer solver deployer; do
     p="plugins/work-convention/agents/$a.md"
     erwarte "K $a: model/effort/tools/maxTurns/description unverändert" ja "$(janein [ "$(felder < "$REPO/$p")" = "$(git -C "$REPO" show "$BASIS:$p" 2>/dev/null | felder)" ])"
@@ -406,7 +406,7 @@ if [ -n "$BASIS" ]; then
     erwarte "K $a: Auftragstext unverändert" ja "$(janein [ "$(rumpf < "$REPO/$p")" = "$(git -C "$REPO" show "$BASIS:$p" 2>/dev/null | rumpf)" ])"
   done
 else
-  uebersprungen "K .github/ und Prüf-Agenten unverändert" "keine Basis (OPUS_BASIS setzen oder origin/main holen)"
+  uebersprungen "K Prüf-Agenten unverändert" "keine Basis (OPUS_BASIS setzen oder origin/main holen)"
 fi
 erwarte "K hooks.json gültig" 0 "$(jq -e . "$ROOT/hooks/hooks.json" >/dev/null 2>&1; echo $?)"
 

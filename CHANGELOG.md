@@ -7,6 +7,11 @@ Versionierung folgt [Semver](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [3.4.3] — 2026-12-22
+
+- **Tor auf Claude Code 2.1.354 (PLUGIN-050):** `CLAUDE_CODE_VERSION` in `.github/workflows/abnahme.yml` von 2.1.332 auf 2.1.354. Dort lösen `opus`, `opusplan` und `sonnet` auf `claude-opus-5-6` bzw. `claude-sonnet-5-6` auf (gemessen 22.12. über `modelUsage`; 2.1.332 löste auf 5-5 auf), `haiku` bleibt `claude-haiku-5-5`. Sonst ändert sich am Tor nichts: Modelle als Alias, Denkstufen und Prüfer-Texte gleich. Die Agent-Pins sind Aliasse und bleiben.
+- **Geschützter Test blockt Tor-Änderungen nicht mehr (PLUGIN-050):** `test-p3-opus.sh` verlangte bei jedem PR ein unverändertes `.github/`. Das war eine Abgrenzung nur für MIGRATE-031 und hätte jede spätere Tor-Änderung gestoppt. Die Zeile ist raus; die Prüf-Agenten vergleicht der Test weiter mit der Basis. Tor-Änderungen brauchen unverändert die Freigabe des Menschen.
+
 ## [3.4.2] — 2026-12-21
 
 - **Ruhe-Wache sagt den HQ-Wechsel an (PLUGIN-048):** Liegt in einer HQ eine gültige Marke `hq-wechsel-marke` (höchstens 2 h alt, kein Symlink, HQ-Erkennung wie beim Setzen), gibt `ruhe-wache.sh` bei jeder Nachricht des Menschen die Zeile „HQ-Wechsel fällig: laufenden Schritt abschließen, HQ.md auf Stand bringen, dann Skill work-convention:hq-wechsel ausführen.“ aus. Peer- und App-Turns, `ruhe_wache=aus`, fehlende oder abgelaufene Marke und Sessions außerhalb einer HQ bleiben still; Exit immer 0. Bisher lief eine HQ mit gesetzter Marke einfach weiter. Schwellen, `hq-wechsel-tor.sh` und Skill unverändert. Tests in `hooks/tests/test-runde6.sh`.
